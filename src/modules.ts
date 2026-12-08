@@ -1,6 +1,6 @@
 import type { FactoryModule } from "./kernel/types.js"
-import { analyticsModule } from "./modules/analytics/index.js"
 import { demoModule } from "./modules/demo/index.js"
+import { exportModule } from "./modules/export/index.js"
 import { llmModule } from "./modules/llm/index.js"
 import { picturesModule } from "./modules/pictures/index.js"
 import { qcModule } from "./modules/qc/index.js"
@@ -12,14 +12,13 @@ import { thumbnailModule } from "./modules/thumbnail/index.js"
 import { topicsModule } from "./modules/topics/index.js"
 import { videoModule } from "./modules/video/index.js"
 import { voiceModule } from "./modules/voice/index.js"
-import { youtubeModule } from "./modules/youtube/index.js"
 
 /**
  * Every module the factory loads. To add a stage or provider, create
  * src/modules/<name>/index.ts exporting a FactoryModule and list it here.
  *
- * Build order: llm, topics, research, script, storyboard, voice, pictures,
- * video, shorts, thumbnail, qc, youtube, analytics.
+ * Upload/analytics modules live in src/modules/youtube and src/modules/analytics
+ * and stay unplugged until local video quality is verified.
  */
 export const modules: FactoryModule[] = [
   demoModule,
@@ -34,6 +33,5 @@ export const modules: FactoryModule[] = [
   shortsModule,
   thumbnailModule,
   qcModule,
-  youtubeModule,
-  analyticsModule,
+  exportModule,
 ]

@@ -19,22 +19,152 @@ export interface TtsProvider {
   synthesize(req: TtsRequest): Promise<TtsResult>
 }
 
-/** Parse PCM WAV duration from its RIFF header; returns null if not a standard WAV. */
-export function wavDurationSec(buf: Buffer): number | null {
+interface ParsedWav {
+  fmtChunk: Buffer
+  data: Buffer
+  byteRate: number
+}
+
+/** Extract fmt + data chunks from a RIFF PCM WAV buffer. */
+function parseWav(buf: Buffer): ParsedWav | null {
   if (buf.length < 44 || buf.toString("ascii", 0, 4) !== "RIFF" || buf.toString("ascii", 8, 12) !== "WAVE") {
     return null
   }
-  const byteRate = buf.readUInt32LE(28)
-  if (!byteRate) return null
-  // Locate the "data" chunk.
+  let fmtChunk: Buffer | null = null
+  let data: Buffer | null = null
+  let byteRate = 0
   let offset = 12
   while (offset + 8 <= buf.length) {
     const id = buf.toString("ascii", offset, offset + 4)
     const size = buf.readUInt32LE(offset + 4)
-    if (id === "data") return size / byteRate
+    const end = Math.min(buf.length, offset + 8 + size)
+    if (id === "fmt ") {
+      fmtChunk = buf.subarray(offset, end)
+      if (offset + 20 <= buf.length) byteRate = buf.readUInt32LE(offset + 16)
+    } else if (id === "data") {
+      data = buf.subarray(offset + 8, end)
+    }
     offset += 8 + size + (size % 2)
   }
-  return (buf.length - 44) / byteRate
+  if (!fmtChunk || !data || !byteRate) return null
+  return { fmtChunk, data, byteRate }
+}
+
+/** Parse PCM WAV duration from its RIFF header; returns null if not a standard WAV. */
+export function wavDurationSec(buf: Buffer): number | null {
+  const parsed = parseWav(buf)
+  return parsed ? parsed.data.length / parsed.byteRate : null
+}
+
+/** Concatenate multiple identically formatted PCM WAV buffers into one valid WAV. */
+export function concatWavBuffers(buffers: Buffer[]): Buffer {
+  if (buffers.length === 0) throw new Error("cannot concatenate zero WAV buffers")
+  if (buffers.length === 1) return buffers[0]!
+  const parsed = buffers.map((b) => {
+    const p = parseWav(b)
+    if (!p) throw new Error("invalid WAV chunk during concatenation")
+    return p
+  })
+  const first = parsed[0]!
+  const combinedData = Buffer.concat(parsed.map((p) => p.data))
+  const dataHeader = Buffer.alloc(8)
+  dataHeader.write("data", 0, "ascii")
+  dataHeader.writeUInt32LE(combinedData.length, 4)
+
+  const bodyLen = 4 + first.fmtChunk.length + dataHeader.length + combinedData.length
+  const riffHeader = Buffer.alloc(12)
+  riffHeader.write("RIFF", 0, "ascii")
+  riffHeader.writeUInt32LE(bodyLen, 4)
+  riffHeader.write("WAVE", 8, "ascii")
+
+  return Buffer.concat([riffHeader, first.fmtChunk, dataHeader, combinedData])
+}
+
+/** Split narration into natural sentence/clause chunks <= maxLen chars (Groq Orpheus limit is 200). */
+export function chunkTextForTts(text: string, maxLen = 180): string[] {
+  const clean = text.replace(/\s+/g, " ").trim()
+  if (!clean) return []
+  const sentences = clean.split(/(?<=[.!?])\s+/)
+  const chunks: string[] = []
+  let current = ""
+
+  const pushCurrent = () => {
+    if (current.trim()) chunks.push(current.trim())
+    current = ""
+  }
+
+  for (const s of sentences) {
+    if (s.length <= maxLen) {
+      if ((current ? `${current} ${s}` : s).length <= maxLen) {
+        current = current ? `${current} ${s}` : s
+      } else {
+        pushCurrent()
+        current = s
+      }
+      continue
+    }
+    // Split an oversized sentence on word boundaries.
+    pushCurrent()
+    for (const word of s.split(" ")) {
+      if ((current ? `${current} ${word}` : word).length <= maxLen) {
+        current = current ? `${current} ${word}` : word
+      } else {
+        pushCurrent()
+        current = word.slice(0, maxLen)
+      }
+    }
+    pushCurrent()
+  }
+  pushCurrent()
+  return chunks
+}
+
+/**
+ * Free TTS via Groq's Orpheus model (`canopylabs/orpheus-v1-english`).
+ * Uses your existing GROQ_API_KEY and automatically chunks long scripts under the 200-char limit.
+ */
+export function createGroqOrpheusProvider(
+  opts: { apiKey?: () => string; defaultVoice?: string; fetchImpl?: typeof fetch } = {},
+): TtsProvider {
+  const getKey = opts.apiKey ?? (() => (process.env.GROQ_API_KEY ?? "").trim())
+  const fetchImpl = opts.fetchImpl ?? fetch
+
+  return {
+    async synthesize(req: TtsRequest): Promise<TtsResult> {
+      const apiKey = getKey()
+      if (!apiKey) throw new StageError("GROQ_API_KEY is not set", false)
+
+      const voice = req.voice ?? opts.defaultVoice ?? ((process.env.GROQ_TTS_VOICE ?? "").trim() || "autumn")
+      const chunks = chunkTextForTts(req.text, 180)
+      if (chunks.length === 0) throw new StageError("TTS input text is empty", false)
+
+      const wavParts: Buffer[] = []
+      for (const chunk of chunks) {
+        const res = await fetchImpl("https://api.groq.com/openai/v1/audio/speech", {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+          body: JSON.stringify({
+            model: "canopylabs/orpheus-v1-english",
+            voice,
+            input: chunk,
+            response_format: "wav",
+          }),
+          signal: req.signal,
+        })
+        if (!res.ok) {
+          const msg = (await res.text()).slice(0, 300) || res.statusText
+          const retryable = res.status === 429 || res.status >= 500
+          throw new StageError(`Groq Orpheus HTTP ${res.status}: ${msg}`, retryable)
+        }
+        wavParts.push(Buffer.from(await res.arrayBuffer()))
+      }
+
+      const audio = concatWavBuffers(wavParts)
+      const est = Math.max(1, Math.round((req.text.trim().split(/\s+/).length || 1) / 2.5))
+      const durationSec = wavDurationSec(audio) ?? est
+      return { audio, contentType: "audio/wav", durationSec }
+    },
+  }
 }
 
 /**
@@ -108,15 +238,18 @@ export interface VoiceManifest {
 
 export const voiceModule: FactoryModule = {
   name: "voice",
-  providers: [{ capability: "tts", name: "kokoro", impl: createKokoroProvider() }],
-  providerOrder: { tts: ["kokoro"] },
+  providers: [
+    { capability: "tts", name: "groq-orpheus", impl: createGroqOrpheusProvider() },
+    { capability: "tts", name: "kokoro", impl: createKokoroProvider() },
+  ],
+  providerOrder: { tts: ["groq-orpheus", "kokoro"] },
   stages: [
     {
       name: "voice",
       description: "Synthesizes main + Short narration WAVs and timed SRT captions via the configured TTS provider.",
       needs: ["script.json", "narration.txt"],
       produces: ["narration.wav", "narration.srt", "short-narration.wav", "voice.json"],
-      defaults: { maxAttempts: 3, timeoutMs: 180_000 },
+      defaults: { maxAttempts: 3, timeoutMs: 240_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const narration = await ctx.readText("narration.txt")
@@ -133,7 +266,7 @@ export const voiceModule: FactoryModule = {
         const manifest: VoiceManifest = {
           mainDurationSec: Number(main.durationSec.toFixed(2)),
           shortDurationSec: Number(short.durationSec.toFixed(2)),
-          voice: voice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "af_heart"),
+          voice: voice ?? ((process.env.GROQ_TTS_VOICE ?? "").trim() || "autumn"),
         }
 
         ctx.log(`main=${manifest.mainDurationSec}s short=${manifest.shortDurationSec}s`)

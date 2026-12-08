@@ -21,6 +21,89 @@ export interface ImageProvider {
   generate(req: ImageRequest): Promise<ImageResult>
 }
 
+interface WikimediaResponse {
+  query?: {
+    pages?: Record<
+      string,
+      {
+        title?: string
+        imageinfo?: {
+          url?: string
+          thumburl?: string
+          mime?: string
+          descriptionurl?: string
+          extmetadata?: { Artist?: { value?: string }; LicenseShortName?: { value?: string } }
+        }[]
+      }
+    >
+  }
+}
+
+const DEFAULT_UA = "YouTubeFactory/1.0 (https://github.com/Muntajir11/yt-automation)"
+
+/**
+ * Free real-photo provider using Wikimedia Commons (no API key required).
+ * Great for documentary/history/science topics and avoids generic AI-slop visuals.
+ */
+export function createWikimediaProvider(opts: { fetchImpl?: typeof fetch; userAgent?: () => string } = {}): ImageProvider {
+  const fetchImpl = opts.fetchImpl ?? fetch
+  const getUa = opts.userAgent ?? (() => (process.env.WIKIMEDIA_USER_AGENT ?? "").trim() || DEFAULT_UA)
+
+  async function searchCommons(query: string, width: number, signal?: AbortSignal) {
+    const url = new URL("https://commons.wikimedia.org/w/api.php")
+    url.searchParams.set("action", "query")
+    url.searchParams.set("generator", "search")
+    url.searchParams.set("gsrnamespace", "6") // File: namespace
+    url.searchParams.set("gsrsearch", query)
+    url.searchParams.set("gsrlimit", "8")
+    url.searchParams.set("prop", "imageinfo")
+    url.searchParams.set("iiprop", "url|mime|extmetadata")
+    url.searchParams.set("iiurlwidth", String(Math.max(width, 1280)))
+    url.searchParams.set("format", "json")
+
+    const res = await fetchImpl(url, { headers: { "user-agent": getUa(), accept: "application/json" }, signal })
+    if (!res.ok) {
+      throw new StageError(`Wikimedia Commons HTTP ${res.status}`, res.status === 429 || res.status >= 500)
+    }
+    const body = (await res.json()) as WikimediaResponse
+    const pages = Object.values(body.query?.pages ?? {})
+    for (const p of pages) {
+      const info = p.imageinfo?.[0]
+      if (!info) continue
+      const mime = (info.mime ?? "").toLowerCase()
+      if (mime !== "image/jpeg" && mime !== "image/png") continue
+      const downloadUrl = info.thumburl || info.url
+      if (!downloadUrl) continue
+      const license = info.extmetadata?.LicenseShortName?.value ?? "Wikimedia Commons"
+      const credit = `${p.title ?? "Image"} (${license}) — ${info.descriptionurl ?? downloadUrl}`
+      return { downloadUrl, mime, credit }
+    }
+    return null
+  }
+
+  return {
+    async generate(req: ImageRequest): Promise<ImageResult> {
+      const primary = (req.stockQuery || req.prompt.slice(0, 60)).trim()
+      const fallback = primary.split(/\s+/).slice(0, 2).join(" ")
+
+      const hit =
+        (await searchCommons(primary, req.width, req.signal)) ??
+        (fallback && fallback !== primary ? await searchCommons(fallback, req.width, req.signal) : null)
+
+      if (!hit) throw new StageError(`Wikimedia Commons found no JPEG/PNG for "${primary}"`, true)
+
+      const imgRes = await fetchImpl(hit.downloadUrl, { headers: { "user-agent": getUa() }, signal: req.signal })
+      if (!imgRes.ok) throw new StageError(`Wikimedia image download HTTP ${imgRes.status}`, true)
+
+      return {
+        data: Buffer.from(await imgRes.arrayBuffer()),
+        contentType: imgRes.headers.get("content-type") ?? hit.mime,
+        credit: hit.credit,
+      }
+    },
+  }
+}
+
 interface RunPodResponse {
   status?: string
   output?: { image?: string; image_url?: string; images?: string[] } | string
@@ -140,14 +223,15 @@ export interface PicturesManifest {
 export const picturesModule: FactoryModule = {
   name: "pictures",
   providers: [
+    { capability: "image", name: "wikimedia", impl: createWikimediaProvider() },
     { capability: "image", name: "runpod", impl: createRunPodImageProvider() },
     { capability: "image", name: "pexels", impl: createPexelsProvider() },
   ],
-  providerOrder: { image: ["runpod", "pexels"] },
+  providerOrder: { image: ["wikimedia", "runpod", "pexels"] },
   stages: [
     {
       name: "pictures",
-      description: "Generates or fetches images for every storyboard scene + the Short, packed into pictures.bin.",
+      description: "Fetches or generates images for every storyboard scene + the Short, packed into pictures.bin.",
       needs: ["storyboard.json"],
       produces: ["pictures.json", "pictures.bin"],
       defaults: { maxAttempts: 3, timeoutMs: 300_000 },

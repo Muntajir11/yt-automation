@@ -1,9 +1,11 @@
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
-import { writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { packBundle, unpackBundle } from "../src/kernel/bundle.js"
 import type { FactoryModule } from "../src/kernel/types.js"
-import { analyticsModule } from "../src/modules/analytics/index.js"
+import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
 import { qcModule, runQcChecks } from "../src/modules/qc/index.js"
@@ -14,19 +16,33 @@ import { storyboardModule } from "../src/modules/storyboard/index.js"
 import { thumbnailModule } from "../src/modules/thumbnail/index.js"
 import { topicsModule } from "../src/modules/topics/index.js"
 import { videoModule, type MediaProvider } from "../src/modules/video/index.js"
-import { voiceModule, type TtsProvider } from "../src/modules/voice/index.js"
-import {
-  assertPrivateUpload,
-  youtubeModule,
-  type YouTubeProvider,
-  type YouTubeUploadRequest,
-} from "../src/modules/youtube/index.js"
+import { chunkTextForTts, concatWavBuffers, voiceModule, wavDurationSec, type TtsProvider } from "../src/modules/voice/index.js"
+import { assertPrivateUpload } from "../src/modules/youtube/index.js"
 import { testKernel } from "./helpers.js"
 
 const FAKE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
-const FAKE_WAV = Buffer.concat([Buffer.from("RIFF"), Buffer.alloc(64)])
 
-describe("full episode pipeline", () => {
+function makeSilentWav(seconds: number, sampleRate = 24000): Buffer {
+  const bytesPerSample = 2
+  const dataLen = Math.round(seconds * sampleRate) * bytesPerSample
+  const buf = Buffer.alloc(44 + dataLen)
+  buf.write("RIFF", 0, "ascii")
+  buf.writeUInt32LE(36 + dataLen, 4)
+  buf.write("WAVE", 8, "ascii")
+  buf.write("fmt ", 12, "ascii")
+  buf.writeUInt32LE(16, 16)
+  buf.writeUInt16LE(1, 20) // PCM
+  buf.writeUInt16LE(1, 22) // mono
+  buf.writeUInt32LE(sampleRate, 24)
+  buf.writeUInt32LE(sampleRate * bytesPerSample, 28)
+  buf.writeUInt16LE(bytesPerSample, 32)
+  buf.writeUInt16LE(16, 34)
+  buf.write("data", 36, "ascii")
+  buf.writeUInt32LE(dataLen, 40)
+  return buf
+}
+
+describe("full local episode pipeline", () => {
   test("binary bundle round-trip", () => {
     const packed = packBundle([
       { name: "scene-01.png", data: FAKE_PNG },
@@ -35,6 +51,16 @@ describe("full episode pipeline", () => {
     const out = unpackBundle(packed)
     assert.deepEqual(out.get("scene-01.png"), FAKE_PNG)
     assert.equal(out.get("short-01.png")?.toString(), "abc")
+  })
+
+  test("TTS chunking stays under 180 chars and WAV concatenation preserves duration", () => {
+    const longText = "First sentence is here. Second sentence is a bit longer so we can verify splitting works cleanly across boundaries. Third sentence finishes it up."
+    const chunks = chunkTextForTts(longText, 90)
+    assert.ok(chunks.length >= 2)
+    for (const c of chunks) assert.ok(c.length <= 90)
+
+    const combined = concatWavBuffers([makeSilentWav(1), makeSilentWav(2)])
+    assert.equal(Math.round(wavDurationSec(combined) ?? 0), 3)
   })
 
   test("youtube upload guard refuses non-private or scheduled uploads", () => {
@@ -87,7 +113,7 @@ describe("full episode pipeline", () => {
     assert.ok(failedNames.includes("sources_attributed"))
   })
 
-  test("runs all 15 steps end-to-end with 3 human gates and private-only YouTube upload", async () => {
+  test("runs end-to-end and exports video.mp4, short.mp4, and thumbnail.jpg locally without uploading", async () => {
     let llmTurn = 0
     const fakeLlm: LlmProvider = {
       async complete() {
@@ -147,8 +173,8 @@ describe("full episode pipeline", () => {
           model: "fake-groq",
           text: JSON.stringify({
             scenes: [
-              { beatId: 1, durationSec: 35, prompt: "1918 concrete ship launch, archival monochrome", stockQuery: "vintage ship", motion: "zoom-in", caption: "1918 launch" },
-              { beatId: 2, durationSec: 40, prompt: "clean blueprint cutaway of ship buoyancy", stockQuery: "blueprint diagram", motion: "pan-right", caption: "Displacement" },
+              { beatId: 1, durationSec: 35, prompt: "1918 concrete ship launch, archival monochrome", stockQuery: "SS Atlantus", motion: "zoom-in", caption: "1918 launch" },
+              { beatId: 2, durationSec: 40, prompt: "clean blueprint cutaway of ship buoyancy", stockQuery: "buoyancy diagram", motion: "pan-right", caption: "Displacement" },
               { beatId: 3, durationSec: 35, prompt: "weathered concrete ship hull in coastal surf", stockQuery: "shipwreck coast", motion: "zoom-out", caption: "Cape May wreck" },
             ],
             shortScene: { prompt: "vertical diagram of concrete hull floating", stockQuery: "cargo ship", caption: "How it floats" },
@@ -166,7 +192,7 @@ describe("full episode pipeline", () => {
     const fakeTts: TtsProvider = {
       async synthesize(req) {
         const isShort = req.text.length < 130
-        return { audio: FAKE_WAV, contentType: "audio/wav", durationSec: isShort ? 32 : 108 }
+        return { audio: makeSilentWav(1), contentType: "audio/wav", durationSec: isShort ? 32 : 108 }
       },
     }
     const fakeImage: ImageProvider = {
@@ -183,22 +209,6 @@ describe("full episode pipeline", () => {
         await writeFile(req.outputPath, Buffer.from("FAKE-JPG-DATA"))
       },
     }
-    let uploadedReq: YouTubeUploadRequest | null = null
-    const fakeYoutube: YouTubeProvider = {
-      async uploadPrivate(req) {
-        assertPrivateUpload(req)
-        uploadedReq = req
-        return {
-          videoId: "yt_test_123",
-          url: "https://studio.youtube.com/video/yt_test_123/edit",
-          privacyStatus: "private",
-          uploadedAt: new Date().toISOString(),
-        }
-      },
-      async fetchStats(videoId) {
-        return { videoId, views: 42, likes: 5, comments: 1, fetchedAt: new Date().toISOString() }
-      },
-    }
 
     const mockProviders: FactoryModule = {
       name: "mocks",
@@ -208,10 +218,10 @@ describe("full episode pipeline", () => {
         { capability: "tts", name: "mock-tts", impl: fakeTts },
         { capability: "image", name: "mock-img", impl: fakeImage },
         { capability: "media", name: "mock-media", impl: fakeMedia },
-        { capability: "youtube", name: "mock-yt", impl: fakeYoutube },
       ],
     }
 
+    const outDir = await mkdtemp(join(tmpdir(), "yf-export-"))
     const { kernel, cleanup } = await testKernel([
       mockProviders,
       topicsModule,
@@ -224,8 +234,7 @@ describe("full episode pipeline", () => {
       shortsModule,
       thumbnailModule,
       qcModule,
-      youtubeModule,
-      analyticsModule,
+      exportModule,
     ])
 
     try {
@@ -235,9 +244,8 @@ describe("full episode pipeline", () => {
       await kernel.store.setSetting(ws, "providers.tts", ["mock-tts"])
       await kernel.store.setSetting(ws, "providers.image", ["mock-img"])
       await kernel.store.setSetting(ws, "providers.media", ["mock-media"])
-      await kernel.store.setSetting(ws, "providers.youtube", ["mock-yt"])
 
-      const ep = await kernel.createEpisode({ pipeline: "episode", params: { niche: "engineering" } })
+      const ep = await kernel.createEpisode({ pipeline: "episode", params: { niche: "engineering", outputDir: outDir } })
 
       // Gate 1: topic.review
       await kernel.drain()
@@ -249,27 +257,20 @@ describe("full episode pipeline", () => {
       assert.equal((await kernel.detail(ep.id)).episode.currentStage, "script.review")
       await kernel.approve(ep.id)
 
-      // Production stages -> Gate 3: upload.review
+      // Production -> qc -> local export -> done
       await kernel.drain()
-      let d = await kernel.detail(ep.id)
-      assert.equal(d.episode.status, "waiting")
-      assert.equal(d.episode.currentStage, "upload.review")
-      assert.equal(uploadedReq, null, "must not upload before human approval")
-
-      // Approve upload -> private upload + analytics -> done
-      await kernel.approve(ep.id)
-      await kernel.drain()
-
-      d = await kernel.detail(ep.id)
+      const d = await kernel.detail(ep.id)
       assert.equal(d.episode.status, "done")
-      assert.equal((uploadedReq as YouTubeUploadRequest | null)?.privacyStatus, "private")
 
-      const statsArt = await kernel.store.latestArtifact(ep.id, "analytics.json")
-      assert.ok(statsArt)
-      const stats = JSON.parse((await kernel.storage.get(statsArt.storageKey)).toString("utf8")) as { views: number }
-      assert.equal(stats.views, 42)
+      const expArt = await kernel.store.latestArtifact(ep.id, "export.json")
+      assert.ok(expArt)
+      const exp = JSON.parse((await kernel.storage.get(expArt.storageKey)).toString("utf8")) as ExportManifest
+      assert.equal((await readFile(join(exp.folder, "video.mp4"))).toString(), "FAKE-MP4-DATA")
+      assert.equal((await readFile(join(exp.folder, "short.mp4"))).toString(), "FAKE-MP4-DATA")
+      assert.equal((await readFile(join(exp.folder, "thumbnail.jpg"))).toString(), "FAKE-JPG-DATA")
     } finally {
       await cleanup()
+      await rm(outDir, { recursive: true, force: true })
     }
   })
 })

@@ -20,27 +20,4 @@ export const analyticsModule: FactoryModule = {
       },
     },
   ],
-  pipelines: [
-    {
-      name: "episode",
-      description: "Full end-to-end episode pipeline with human review gates before research, production, and private upload.",
-      steps: [
-        { stage: "topics" },
-        { gate: "topic.review" },
-        { stage: "research" },
-        { stage: "script" },
-        { gate: "script.review" },
-        { stage: "storyboard" },
-        { stage: "voice" },
-        { stage: "pictures" },
-        { stage: "video" },
-        { stage: "shorts" },
-        { stage: "thumbnail" },
-        { stage: "qc" },
-        { gate: "upload.review" },
-        { stage: "youtube" },
-        { stage: "analytics" },
-      ],
-    },
-  ],
 }
