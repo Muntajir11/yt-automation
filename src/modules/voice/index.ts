@@ -247,21 +247,35 @@ function fmtSrtTime(sec: number): string {
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")},${String(rem).padStart(3, "0")}`
 }
 
-/** Build SRT captions proportionally distributed across script beats to match actual audio duration. */
-export function buildSrt(script: ScriptDoc, totalDurationSec: number): string {
-  const weights = script.beats.map((b) => Math.max(1, b.narration.trim().split(/\s+/).length))
+/**
+ * Build crisp SRT captions by splitting narration into short ~6-9 word lines
+ * proportionally timed across the actual audio duration.
+ */
+export function buildSrtFromText(text: string, totalDurationSec: number, wordsPerCue = 8): string {
+  const words = text.replace(/\s+/g, " ").trim().split(" ").filter(Boolean)
+  if (words.length === 0) return ""
+  const cues: string[] = []
+  for (let i = 0; i < words.length; i += wordsPerCue) {
+    cues.push(words.slice(i, i + wordsPerCue).join(" "))
+  }
+  const weights = cues.map((c) => c.split(" ").length)
   const totalWeight = weights.reduce((a, b) => a + b, 0)
   let cursor = 0
   const blocks: string[] = []
 
-  script.beats.forEach((b, i) => {
+  cues.forEach((cue, i) => {
     const share = (weights[i]! / totalWeight) * totalDurationSec
     const start = cursor
-    const end = i === script.beats.length - 1 ? totalDurationSec : cursor + share
+    const end = i === cues.length - 1 ? totalDurationSec : cursor + share
     cursor = end
-    blocks.push(`${i + 1}\n${fmtSrtTime(start)} --> ${fmtSrtTime(end)}\n${b.narration.trim()}`)
+    blocks.push(`${i + 1}\n${fmtSrtTime(start)} --> ${fmtSrtTime(end)}\n${cue}`)
   })
   return blocks.join("\n\n") + "\n"
+}
+
+/** Build SRT captions proportionally distributed across script narration to match actual audio duration. */
+export function buildSrt(script: ScriptDoc, totalDurationSec: number): string {
+  return buildSrtFromText(script.fullNarration, totalDurationSec, 8)
 }
 
 export interface VoiceManifest {

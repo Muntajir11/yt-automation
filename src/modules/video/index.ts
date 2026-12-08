@@ -47,7 +47,7 @@ export const videoModule: FactoryModule = {
           if (!imgPath) throw new StageError(`missing scene image "${ps.file}" in pictures.bin`, false)
           const scene = sb.scenes.find((s) => s.id === ps.sceneId)
           const dur = Math.max(2, (scene?.durationSec ?? 10) * scale)
-          return { imagePath: imgPath, durationSec: dur }
+          return { imagePath: imgPath, durationSec: dur, motion: scene?.motion ?? "zoom-in" }
         })
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>

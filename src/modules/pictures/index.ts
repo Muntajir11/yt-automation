@@ -21,6 +21,43 @@ export interface ImageProvider {
   generate(req: ImageRequest): Promise<ImageResult>
 }
 
+/**
+ * Free custom AI image provider via Pollinations.ai (no API key, no credit card, no watermark).
+ * Generates visuals directly from storyboard prompts.
+ */
+export function createPollinationsProvider(opts: { fetchImpl?: typeof fetch } = {}): ImageProvider {
+  const fetchImpl = opts.fetchImpl ?? fetch
+
+  return {
+    async generate(req: ImageRequest): Promise<ImageResult> {
+      const prompt = req.prompt.trim().slice(0, 400)
+      if (!prompt) throw new StageError("image prompt is empty", false)
+      // Deterministic positive integer seed from prompt so retries stay coherent.
+      let hash = 0
+      for (let i = 0; i < prompt.length; i++) hash = (hash * 31 + prompt.charCodeAt(i)) | 0
+      const seed = Math.abs(hash) % 1_000_000
+
+      const url = new URL(`https://image.pollinations.ai/prompt/${encodeURIComponent(prompt)}`)
+      url.searchParams.set("width", String(req.width))
+      url.searchParams.set("height", String(req.height))
+      url.searchParams.set("nologo", "true")
+      url.searchParams.set("seed", String(seed))
+
+      const res = await fetchImpl(url, { signal: req.signal })
+      if (!res.ok) {
+        const retryable = res.status === 429 || res.status >= 500
+        throw new StageError(`Pollinations HTTP ${res.status}`, retryable)
+      }
+      const data = Buffer.from(await res.arrayBuffer())
+      if (data.length < 1000) throw new StageError("Pollinations returned an empty or tiny image", true)
+      return {
+        data,
+        contentType: res.headers.get("content-type") ?? "image/jpeg",
+      }
+    },
+  }
+}
+
 interface WikimediaResponse {
   query?: {
     pages?: Record<
@@ -223,11 +260,12 @@ export interface PicturesManifest {
 export const picturesModule: FactoryModule = {
   name: "pictures",
   providers: [
+    { capability: "image", name: "pollinations", impl: createPollinationsProvider() },
     { capability: "image", name: "wikimedia", impl: createWikimediaProvider() },
     { capability: "image", name: "runpod", impl: createRunPodImageProvider() },
     { capability: "image", name: "pexels", impl: createPexelsProvider() },
   ],
-  providerOrder: { image: ["wikimedia", "runpod", "pexels"] },
+  providerOrder: { image: ["pollinations", "wikimedia", "runpod", "pexels"] },
   stages: [
     {
       name: "pictures",

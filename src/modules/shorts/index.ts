@@ -1,3 +1,4 @@
+import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { extractBundleToDir } from "../../kernel/bundle.js"
 import { StageError } from "../../kernel/errors.js"
@@ -5,7 +6,7 @@ import type { FactoryModule } from "../../kernel/types.js"
 import type { PicturesManifest } from "../pictures/index.js"
 import type { ScriptDoc } from "../script/index.js"
 import type { MediaProvider } from "../video/index.js"
-import type { VoiceManifest } from "../voice/index.js"
+import { buildSrtFromText, type VoiceManifest } from "../voice/index.js"
 
 export interface ShortManifest {
   title: string
@@ -33,12 +34,15 @@ export const shortsModule: FactoryModule = {
         if (!imgPath) throw new StageError(`missing short image "${pics.shortFile}" in pictures.bin`, false)
 
         const audioPath = await ctx.download("short-narration.wav")
+        const shortSrtPath = join(ctx.workDir, "short.srt")
+        await writeFile(shortSrtPath, buildSrtFromText(script.shortScript.narration, voice.shortDurationSec, 5), "utf8")
         const outputPath = join(ctx.workDir, "short.mp4")
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
-            slides: [{ imagePath: imgPath, durationSec: Math.max(5, voice.shortDurationSec) }],
+            slides: [{ imagePath: imgPath, durationSec: Math.max(5, voice.shortDurationSec), motion: "zoom-in" }],
             audioPath,
+            srtPath: shortSrtPath,
             outputPath,
             workDir: ctx.workDir,
             width: 1080,
