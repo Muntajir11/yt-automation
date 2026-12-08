@@ -15,7 +15,7 @@ interface OpenAiChatResponse {
   error?: { message?: string }
 }
 
-export const DEFAULT_GROQ_MODEL = "llama-3.3-70b-versatile"
+export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b"
 
 /**
  * Groq provider using its OpenAI-compatible chat completions endpoint.

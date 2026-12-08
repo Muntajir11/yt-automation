@@ -176,7 +176,7 @@ export const scriptModule: FactoryModule = {
                 { role: "user", content: user },
               ],
               temperature: 0.7,
-              maxTokens: 2000,
+              maxTokens: 4096,
               signal: ctx.signal,
             }),
         )

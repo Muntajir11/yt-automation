@@ -135,7 +135,7 @@ export const topicsModule: FactoryModule = {
                 { role: "user", content: userLines.join("\n") },
               ],
               temperature: 0.8,
-              maxTokens: 900,
+              maxTokens: 2500,
               signal: ctx.signal,
             }),
         )

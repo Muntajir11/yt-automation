@@ -133,7 +133,7 @@ export const storyboardModule: FactoryModule = {
                 { role: "user", content: user },
               ],
               temperature: 0.6,
-              maxTokens: 1800,
+              maxTokens: 4096,
               signal: ctx.signal,
             }),
         )

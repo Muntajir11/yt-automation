@@ -137,7 +137,7 @@ export const researchModule: FactoryModule = {
                 { role: "user", content: user },
               ],
               temperature: 0.3,
-              maxTokens: 1400,
+              maxTokens: 3000,
               signal: ctx.signal,
             }),
         )
