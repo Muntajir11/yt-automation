@@ -4,6 +4,7 @@ import type { WordTiming } from "../modules/voice/index.js"
 export interface RemotionScene {
   id: number
   imageUrl: string
+  videoUrl?: string
   durationSec: number
   layout: SceneLayout
   kicker: string

@@ -116,6 +116,7 @@ export function createRemotionProvider(): MediaProvider {
             scenes: req.slides.map((s, i) => ({
               id: i + 1,
               imageUrl: assets.urlFor(s.imagePath),
+              videoUrl: s.videoPath ? assets.urlFor(s.videoPath) : undefined,
               durationSec: s.durationSec,
               layout: s.layout ?? (i % 2 === 0 ? "image-framed" : "hero-stat"),
               kicker: s.kicker ?? `SCENE ${i + 1}`,

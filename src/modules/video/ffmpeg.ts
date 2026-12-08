@@ -8,6 +8,7 @@ const execFileAsync = promisify(execFile)
 
 export interface SlideInput {
   imagePath: string
+  videoPath?: string
   durationSec: number
   motion?: MotionKind
   layout?: SceneLayout

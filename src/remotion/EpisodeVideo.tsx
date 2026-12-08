@@ -1,5 +1,5 @@
 import React from "react"
-import { AbsoluteFill, Audio, Img, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion"
+import { AbsoluteFill, Audio, Img, Loop, OffthreadVideo, Sequence, interpolate, spring, useCurrentFrame, useVideoConfig } from "remotion"
 import type { MotionKind } from "../modules/storyboard/index.js"
 import { Captions } from "./Captions.js"
 import type { EpisodeVideoProps, RemotionScene } from "./types.js"
@@ -44,6 +44,22 @@ const KenBurnsImage: React.FC<{ src: string; motion: MotionKind; durationFrames:
       }}
     />
   )
+}
+
+const SceneVisual: React.FC<{ scene: RemotionScene; durationFrames: number }> = ({ scene, durationFrames }) => {
+  if (scene.videoUrl) {
+    // 8s Veo clips at 30fps = 240 frames; Loop cleanly if a scene runs slightly longer.
+    return (
+      <Loop durationInFrames={240}>
+        <OffthreadVideo
+          src={scene.videoUrl}
+          muted
+          style={{ width: "100%", height: "100%", objectFit: "cover" }}
+        />
+      </Loop>
+    )
+  }
+  return <KenBurnsImage src={scene.imageUrl} motion={scene.motion} durationFrames={durationFrames} />
 }
 
 const SceneCard: React.FC<{ scene: RemotionScene; index: number; total: number; durationFrames: number }> = ({
@@ -132,7 +148,7 @@ const SceneCard: React.FC<{ scene: RemotionScene; index: number; total: number; 
             position: "relative",
           }}
         >
-          <KenBurnsImage src={scene.imageUrl} motion={scene.motion} durationFrames={durationFrames} />
+          <SceneVisual scene={scene} durationFrames={durationFrames} />
         </div>
       </AbsoluteFill>
     )
@@ -143,7 +159,7 @@ const SceneCard: React.FC<{ scene: RemotionScene; index: number; total: number; 
     return (
       <AbsoluteFill style={{ opacity }}>
         <AbsoluteFill style={{ opacity: 0.32 }}>
-          <KenBurnsImage src={scene.imageUrl} motion={scene.motion} durationFrames={durationFrames} />
+          <SceneVisual scene={scene} durationFrames={durationFrames} />
         </AbsoluteFill>
         <AbsoluteFill
           style={{

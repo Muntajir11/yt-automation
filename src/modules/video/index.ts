@@ -1,4 +1,6 @@
-import { join } from "node:path"
+import { copyFile, mkdir, readdir } from "node:fs/promises"
+import { existsSync } from "node:fs"
+import { join, resolve } from "node:path"
 import { extractBundleToDir } from "../../kernel/bundle.js"
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
@@ -17,6 +19,32 @@ export interface VideoManifest {
   height: number
   durationSec: number
   sceneCount: number
+}
+
+/** Look for optional manually dropped Veo/B-roll clips (scene-01.mp4, ...) in clips/ or output/. */
+async function findClipOverride(episodeId: number, sceneId: number, destDir: string): Promise<string | undefined> {
+  const filename = `scene-${String(sceneId).padStart(2, "0")}.mp4`
+  const candidates: string[] = [resolve("./clips", `episode-${episodeId}`, filename)]
+
+  const outRoot = resolve((process.env.OUTPUT_DIR ?? "").trim() || "./output")
+  if (existsSync(outRoot)) {
+    const dirs = await readdir(outRoot).catch(() => [])
+    for (const d of dirs) {
+      if (d === `episode-${episodeId}` || d.startsWith(`episode-${episodeId}-`)) {
+        candidates.push(join(outRoot, d, filename))
+      }
+    }
+  }
+
+  for (const src of candidates) {
+    if (existsSync(src)) {
+      await mkdir(destDir, { recursive: true })
+      const dest = join(destDir, filename)
+      await copyFile(src, dest)
+      return dest
+    }
+  }
+  return undefined
 }
 
 export const videoModule: FactoryModule = {
@@ -47,13 +75,18 @@ export const videoModule: FactoryModule = {
         const rawTotal = sb.scenes.reduce((a, s) => a + Math.max(1, s.durationSec), 0)
         const scale = rawTotal > 0 ? voice.mainDurationSec / rawTotal : 1
 
-        const slides: SlideInput[] = pics.scenes.map((ps) => {
+        const clipsDir = join(ctx.workDir, "clips")
+        const slides: SlideInput[] = []
+        for (const ps of pics.scenes) {
           const imgPath = paths.get(ps.file)
           if (!imgPath) throw new StageError(`missing scene image "${ps.file}" in pictures.bin`, false)
           const scene = sb.scenes.find((s) => s.id === ps.sceneId)
           const dur = Math.max(2, (scene?.durationSec ?? 10) * scale)
-          return {
+          const videoPath = await findClipOverride(ctx.episode.id, ps.sceneId, clipsDir)
+          if (videoPath) ctx.log(`scene ${ps.sceneId}: using local video clip ${videoPath}`)
+          slides.push({
             imagePath: imgPath,
+            videoPath,
             durationSec: dur,
             motion: scene?.motion ?? "zoom-in",
             layout: scene?.layout,
@@ -61,8 +94,8 @@ export const videoModule: FactoryModule = {
             headline: scene?.headline,
             statValue: scene?.statValue,
             statLabel: scene?.statLabel,
-          }
-        })
+          })
+        }
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
