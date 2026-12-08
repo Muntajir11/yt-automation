@@ -40,9 +40,12 @@ export const shortsModule: FactoryModule = {
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
+            title: script.shortScript.title,
             slides: [{ imagePath: imgPath, durationSec: Math.max(5, voice.shortDurationSec), motion: "zoom-in" }],
             audioPath,
             srtPath: shortSrtPath,
+            words: voice.shortWords ?? [],
+            durationSec: voice.shortDurationSec,
             outputPath,
             workDir: ctx.workDir,
             width: 1080,

@@ -4,6 +4,11 @@
 
 A **side hustle**, tuned for low upkeep and low risk, not maximum volume. A human reviews every video before anything goes public.
 
+## Channel identity
+
+- **Niche:** Engineering & Tech Stories (how things broke, worked, or changed the world).
+- **Visual style:** Dark Minimalist Tech (charcoal `#0b0d11`, subtle engineering grid, high-contrast amber/cyan stat cards, framed visuals, exact word-synced captions rendered via Remotion).
+
 ## What it is
 
 A cloud YouTube pipeline that keeps running with the laptop off:

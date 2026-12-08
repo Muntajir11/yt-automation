@@ -6,9 +6,11 @@ import type { PicturesManifest } from "../pictures/index.js"
 import type { StoryboardDoc } from "../storyboard/index.js"
 import type { VoiceManifest } from "../voice/index.js"
 import { createFfmpegProvider, type MediaProvider, type SlideInput } from "./ffmpeg.js"
+import { createRemotionProvider } from "./remotion.js"
 
 export type { MediaProvider, RenderThumbnailRequest, RenderVideoRequest, SlideInput } from "./ffmpeg.js"
 export { createFfmpegProvider } from "./ffmpeg.js"
+export { createRemotionProvider } from "./remotion.js"
 
 export interface VideoManifest {
   width: number
@@ -19,8 +21,11 @@ export interface VideoManifest {
 
 export const videoModule: FactoryModule = {
   name: "video",
-  providers: [{ capability: "media", name: "ffmpeg", impl: createFfmpegProvider() }],
-  providerOrder: { media: ["ffmpeg"] },
+  providers: [
+    { capability: "media", name: "remotion", impl: createRemotionProvider() },
+    { capability: "media", name: "ffmpeg", impl: createFfmpegProvider() },
+  ],
+  providerOrder: { media: ["remotion", "ffmpeg"] },
   stages: [
     {
       name: "video",
@@ -47,14 +52,26 @@ export const videoModule: FactoryModule = {
           if (!imgPath) throw new StageError(`missing scene image "${ps.file}" in pictures.bin`, false)
           const scene = sb.scenes.find((s) => s.id === ps.sceneId)
           const dur = Math.max(2, (scene?.durationSec ?? 10) * scale)
-          return { imagePath: imgPath, durationSec: dur, motion: scene?.motion ?? "zoom-in" }
+          return {
+            imagePath: imgPath,
+            durationSec: dur,
+            motion: scene?.motion ?? "zoom-in",
+            layout: scene?.layout,
+            kicker: scene?.kicker,
+            headline: scene?.headline,
+            statValue: scene?.statValue,
+            statLabel: scene?.statLabel,
+          }
         })
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
+            title: sb.title,
             slides,
             audioPath,
             srtPath,
+            words: voice.mainWords ?? [],
+            durationSec: voice.mainDurationSec,
             outputPath,
             workDir: ctx.workDir,
             width: 1920,

@@ -1,7 +1,8 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { StageError } from "../../kernel/errors.js"
-import type { MotionKind } from "../storyboard/index.js"
+import type { MotionKind, SceneLayout } from "../storyboard/index.js"
+import type { WordTiming } from "../voice/index.js"
 
 const execFileAsync = promisify(execFile)
 
@@ -9,12 +10,20 @@ export interface SlideInput {
   imagePath: string
   durationSec: number
   motion?: MotionKind
+  layout?: SceneLayout
+  kicker?: string
+  headline?: string
+  statValue?: string
+  statLabel?: string
 }
 
 export interface RenderVideoRequest {
+  title?: string
   slides: SlideInput[]
   audioPath: string
   srtPath?: string
+  words?: WordTiming[]
+  durationSec?: number
   outputPath: string
   workDir: string
   width: number
@@ -23,6 +32,8 @@ export interface RenderVideoRequest {
 }
 
 export interface RenderThumbnailRequest {
+  title?: string
+  kicker?: string
   imagePath: string
   outputPath: string
   signal?: AbortSignal

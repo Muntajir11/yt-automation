@@ -26,7 +26,7 @@ export interface TopicSpec {
   searchQueries: string[]
 }
 
-const DEFAULT_NICHE = "specific, verifiable stories in science, history, and engineering"
+const DEFAULT_NICHE = "engineering and tech stories: how things broke, worked, or changed the world"
 
 function strList(v: unknown): string[] {
   if (!Array.isArray(v)) return []

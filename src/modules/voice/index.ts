@@ -10,10 +10,17 @@ export interface TtsRequest {
   signal?: AbortSignal
 }
 
+export interface WordTiming {
+  text: string
+  startSec: number
+  endSec: number
+}
+
 export interface TtsResult {
   audio: Buffer
   contentType: string
   durationSec: number
+  words?: WordTiming[]
 }
 
 export interface TtsProvider {
@@ -273,8 +280,23 @@ export function buildSrtFromText(text: string, totalDurationSec: number, wordsPe
   return blocks.join("\n\n") + "\n"
 }
 
+/** Build SRT captions directly from exact word-level timings (zero audio drift). */
+export function buildSrtFromWords(words: WordTiming[], wordsPerCue = 7): string {
+  if (words.length === 0) return ""
+  const blocks: string[] = []
+  let idx = 1
+  for (let i = 0; i < words.length; i += wordsPerCue) {
+    const group = words.slice(i, i + wordsPerCue)
+    const start = group[0]!.startSec
+    const end = Math.max(start + 0.25, group.at(-1)!.endSec)
+    blocks.push(`${idx++}\n${fmtSrtTime(start)} --> ${fmtSrtTime(end)}\n${group.map((w) => w.text).join(" ")}`)
+  }
+  return blocks.join("\n\n") + "\n"
+}
+
 /** Build SRT captions proportionally distributed across script narration to match actual audio duration. */
-export function buildSrt(script: ScriptDoc, totalDurationSec: number): string {
+export function buildSrt(script: ScriptDoc, totalDurationSec: number, words?: WordTiming[]): string {
+  if (words && words.length > 0) return buildSrtFromWords(words, 7)
   return buildSrtFromText(script.fullNarration, totalDurationSec, 8)
 }
 
@@ -282,6 +304,8 @@ export interface VoiceManifest {
   mainDurationSec: number
   shortDurationSec: number
   voice: string
+  mainWords: WordTiming[]
+  shortWords: WordTiming[]
 }
 
 /**
@@ -297,18 +321,43 @@ export function createEdgeTtsProvider(opts: { defaultVoice?: string } = {}): Tts
 
       const tts = new MsEdgeTTS()
       try {
-        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3)
-        const { audioStream } = tts.toStream(clean)
+        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3, { wordBoundaryEnabled: true })
+        const { audioStream, metadataStream } = tts.toStream(clean)
         const chunks: Buffer[] = []
+        const words: WordTiming[] = []
+        metadataStream?.on("data", (raw: Buffer | string) => {
+          try {
+            const parsed = JSON.parse(raw.toString()) as {
+              Metadata?: { Type?: string; Data?: { Offset?: number; Duration?: number; text?: { Text?: string } } }[]
+            }
+            for (const item of parsed.Metadata ?? []) {
+              if (item.Type !== "WordBoundary") continue
+              const offset = item.Data?.Offset
+              const dur = item.Data?.Duration
+              const word = item.Data?.text?.Text?.trim()
+              if (typeof offset === "number" && typeof dur === "number" && word) {
+                const startSec = Number((offset / 10_000_000).toFixed(3))
+                const endSec = Number(((offset + dur) / 10_000_000).toFixed(3))
+                words.push({ text: word, startSec, endSec })
+              }
+            }
+          } catch {
+            // ignore malformed metadata frames
+          }
+        })
+        metadataStream?.on("error", () => {})
+
         for await (const chunk of audioStream) {
           if (req.signal?.aborted) throw new StageError("Edge TTS aborted", true)
           chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array))
         }
         const audio = Buffer.concat(chunks)
         if (audio.length < 100) throw new StageError("Edge TTS returned empty audio", true)
-        // 48 kbps CBR = 6,000 bytes/sec
-        const durationSec = Number((audio.length / 6000).toFixed(2))
-        return { audio, contentType: "audio/mpeg", durationSec }
+        const lastEnd = words.at(-1)?.endSec ?? 0
+        // 48 kbps CBR = 6,000 bytes/sec; prefer exact last word end + 0.35s tail when available.
+        const byteDur = Number((audio.length / 6000).toFixed(2))
+        const durationSec = Math.max(byteDur, Number((lastEnd + 0.35).toFixed(2)))
+        return { audio, contentType: "audio/mpeg", durationSec, words }
       } catch (err) {
         if (err instanceof StageError) throw err
         throw new StageError(`Edge TTS failed: ${err instanceof Error ? err.message : String(err)}`, true, { cause: err })
@@ -346,14 +395,16 @@ export const voiceModule: FactoryModule = {
           p.synthesize({ text: script.shortScript.narration, voice, signal: ctx.signal }),
         )
 
-        const srt = buildSrt(script, main.durationSec)
+        const srt = buildSrt(script, main.durationSec, main.words)
         const manifest: VoiceManifest = {
           mainDurationSec: Number(main.durationSec.toFixed(2)),
           shortDurationSec: Number(short.durationSec.toFixed(2)),
           voice: voice ?? ((process.env.EDGE_TTS_VOICE ?? "").trim() || "en-US-AndrewNeural"),
+          mainWords: main.words ?? [],
+          shortWords: short.words ?? [],
         }
 
-        ctx.log(`main=${manifest.mainDurationSec}s short=${manifest.shortDurationSec}s`)
+        ctx.log(`main=${manifest.mainDurationSec}s (${manifest.mainWords.length} word timings) short=${manifest.shortDurationSec}s`)
         await ctx.write("narration.wav", main.audio, main.contentType)
         await ctx.write("narration.srt", srt, "application/x-subrip")
         await ctx.write("short-narration.wav", short.audio, short.contentType)

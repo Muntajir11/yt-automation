@@ -44,7 +44,13 @@ export const thumbnailModule: FactoryModule = {
 
         const outPath = join(ctx.workDir, "thumbnail.jpg")
         await ctx.call<MediaProvider, void>("media", (m) =>
-          m.renderThumbnail({ imagePath: sourcePath, outputPath: outPath, signal: ctx.signal }),
+          m.renderThumbnail({
+            title: sb.title,
+            kicker: sb.scenes[0]?.kicker ?? "ENGINEERING STORY",
+            imagePath: sourcePath,
+            outputPath: outPath,
+            signal: ctx.signal,
+          }),
         )
         await ctx.upload("thumbnail.jpg", outPath, "image/jpeg")
       },
