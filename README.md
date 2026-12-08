@@ -44,18 +44,32 @@ npm run cli -- show 1
    ```
 3. Point your Cloudflare Tunnel at `http://127.0.0.1:3000`.
 
+## Web monitoring interface
+
+Start the server + worker locally:
+
+```bash
+npm run dev
+```
+
+Open `http://127.0.0.1:3000` (Basic Auth with `ADMIN_EMAIL` and `ADMIN_PASSWORD` from `.env`). From the dashboard you can:
+- See database, storage, queue depth, and missing env keys.
+- Start new episodes (`episode`, `draft`, `topics`, or `demo`).
+- Track which stage each episode is in, expand per-attempt logs and errors, preview/download artifacts (JSON, text, audio, video, images), approve human review gates, rerun from any stage, or switch providers in workspace settings.
+
 ## Build order
 
 1. **Kernel** (done)
 2. **LLM (`groq`) + Topics** (done)
 3. **Research (`wikipedia` / optional `brave`)** (done)
 4. **Script (`script.json` + `narration.txt`, `draft` pipeline)** (done)
-5. Storyboard
-6. Voice (Kokoro)
-7. Pictures (FLUX / Pexels)
-8. Video assembly (FFmpeg)
-9. Shorts
-10. Thumbnail
-11. Quality check
-12. YouTube upload (strictly `private`)
-13. Analytics
+5. **Storyboard** (done)
+6. **Voice (`kokoro` TTS + `.srt` captions)** (done)
+7. **Pictures (`runpod` FLUX / `pexels` stock)** (done)
+8. **Video assembly (`ffmpeg` 1920x1080)** (done)
+9. **Shorts (`ffmpeg` 1080x1920 standalone Short)** (done)
+10. **Thumbnail (1280x720)** (done)
+11. **Quality check (automated duration, cliché, and attribution checks)** (done)
+12. **YouTube upload (strictly `private`, no public scheduling)** (done)
+13. **Analytics (`episode` full pipeline)** (done)
+14. **Web monitoring interface (`GET /`)** (done)

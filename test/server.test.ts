@@ -40,6 +40,14 @@ describe("api server", () => {
       assert.equal(h.status, 200)
       assert.deepEqual(await h.json(), { ok: true })
 
+      const unauthRoot = await fetch(`${base}/`)
+      assert.equal(unauthRoot.status, 401)
+
+      const ui = await fetch(`${base}/`, { headers: { authorization: AUTH } })
+      assert.equal(ui.status, 200)
+      assert.match(ui.headers.get("content-type") ?? "", /text\/html/)
+      assert.match(await ui.text(), /YouTube Factory/)
+
       const unauth = await fetch(`${base}/api/ready`)
       assert.equal(unauth.status, 401)
 

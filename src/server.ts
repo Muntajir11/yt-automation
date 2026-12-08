@@ -3,6 +3,7 @@ import { timingSafeEqual, createHash } from "node:crypto"
 import { missingProviderEnv, type AppConfig } from "./config.js"
 import { errorMessage } from "./kernel/errors.js"
 import { Kernel, KernelError } from "./kernel/kernel.js"
+import { DASHBOARD_HTML } from "./ui.js"
 
 /**
  * Admin API. Reached only through the Cloudflare Tunnel (+ Cloudflare Access).
@@ -95,7 +96,8 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
     try {
       if (method === "GET" && path === "/health") return send(res, 200, { ok: true })
 
-      if (!path.startsWith("/api/")) return send(res, 404, { ok: false, error: "not found" })
+      const isDashboard = method === "GET" && path === "/"
+      if (!isDashboard && !path.startsWith("/api/")) return send(res, 404, { ok: false, error: "not found" })
 
       const ip = clientIp(req)
       const f = failures.get(ip)
@@ -106,6 +108,15 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
         return send(res, 401, { ok: false, error: "unauthorized" }, { "www-authenticate": 'Basic realm="yt-factory"' })
       }
       failures.delete(ip)
+
+      if (isDashboard) {
+        res.writeHead(200, {
+          "content-type": "text/html; charset=utf-8",
+          "cache-control": "no-store",
+          "x-content-type-options": "nosniff",
+        })
+        return res.end(DASHBOARD_HTML)
+      }
 
       const wsId = await kernel.workspaceId()
       let m: RegExpMatchArray | null

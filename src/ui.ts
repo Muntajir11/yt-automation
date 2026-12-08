@@ -1,0 +1,398 @@
+/**
+ * Simple, zero-dependency monitoring UI served at GET / (behind Basic Auth).
+ * Plain developer-tool layout: no frameworks, no build step, no visual clutter.
+ */
+export const DASHBOARD_HTML = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>YouTube Factory — Monitor</title>
+<style>
+  :root {
+    --bg: #f7f7f5;
+    --panel: #ffffff;
+    --border: #dfdfd9;
+    --text: #18181b;
+    --muted: #64646c;
+    --accent: #1d4ed8;
+    --ok: #15803d;
+    --warn: #b45309;
+    --err: #b91c1c;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --sans: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 var(--sans); background: var(--bg); color: var(--text); }
+  header {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 12px 18px; background: var(--panel); border-bottom: 1px solid var(--border);
+  }
+  header h1 { margin: 0; font-size: 16px; font-weight: 600; }
+  .meta { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; font-size: 13px; color: var(--muted); }
+  .mono { font-family: var(--mono); }
+  .layout { display: grid; grid-template-columns: 340px 1fr; min-height: calc(100vh - 53px); }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } }
+  aside { border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; }
+  main { padding: 18px; overflow: auto; }
+  .box { padding: 12px 14px; border-bottom: 1px solid var(--border); }
+  .box h2, main h2 { margin: 0 0 10px; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 6px 0 3px; }
+  select, input, textarea {
+    width: 100%; font: 13px var(--mono); padding: 6px 8px; border: 1px solid var(--border);
+    border-radius: 4px; background: #fff; color: var(--text);
+  }
+  textarea { min-height: 54px; resize: vertical; }
+  button {
+    font: 13px var(--sans); padding: 6px 10px; border: 1px solid var(--border);
+    border-radius: 4px; background: #fff; color: var(--text); cursor: pointer;
+  }
+  button:hover { background: #f0f0ec; }
+  button.primary { background: var(--text); color: #fff; border-color: var(--text); }
+  button.primary:hover { background: #333; }
+  button.danger { color: var(--err); border-color: #f1c6c6; }
+  button.sm { font-size: 12px; padding: 3px 7px; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .ep-list { overflow: auto; flex: 1; }
+  .ep-item {
+    padding: 10px 14px; border-bottom: 1px solid var(--border); cursor: pointer;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .ep-item:hover { background: #fafaf8; }
+  .ep-item.active { background: #eef2ff; }
+  .ep-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .badge {
+    display: inline-block; font: 11px/1 var(--mono); padding: 3px 6px; border-radius: 3px;
+    border: 1px solid var(--border); text-transform: uppercase;
+  }
+  .badge.running { color: var(--accent); border-color: #bfdbfe; background: #eff6ff; }
+  .badge.waiting { color: var(--warn); border-color: #fde68a; background: #fffbeb; }
+  .badge.done, .badge.succeeded { color: var(--ok); border-color: #bbf7d0; background: #f0fdf4; }
+  .badge.failed { color: var(--err); border-color: #fecaca; background: #fef2f2; }
+  .badge.cancelled, .badge.queued, .badge.pending { color: var(--muted); background: #f4f4f2; }
+  .card { background: var(--panel); border: 1px solid var(--border); border-radius: 5px; padding: 14px; margin-bottom: 14px; }
+  .err-banner {
+    background: #fef2f2; border: 1px solid #fecaca; color: var(--err);
+    padding: 9px 11px; border-radius: 4px; margin: 10px 0; font-family: var(--mono); font-size: 12px; white-space: pre-wrap;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--border); vertical-align: top; }
+  th { font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--muted); }
+  pre.log {
+    margin: 6px 0 0; padding: 8px; background: #141416; color: #e4e4e7; border-radius: 4px;
+    font: 12px/1.4 var(--mono); overflow: auto; max-height: 260px; white-space: pre-wrap;
+  }
+  details summary { cursor: pointer; font-size: 12px; color: var(--muted); }
+  .preview { margin-top: 8px; }
+  .preview img, .preview video { max-width: 100%; max-height: 360px; border: 1px solid var(--border); border-radius: 4px; }
+  .preview audio { width: 100%; }
+  .empty { color: var(--muted); padding: 24px 0; }
+  .muted { color: var(--muted); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>YouTube Factory</h1>
+  <div class="meta">
+    <span id="health" class="mono">loading...</span>
+    <label style="display:inline-flex;align-items:center;gap:5px;margin:0;cursor:pointer">
+      <input id="autoRefresh" type="checkbox" checked style="width:auto"> Auto-refresh (3s)
+    </label>
+    <button id="refreshBtn" class="sm">Refresh</button>
+    <button id="settingsToggle" class="sm">Settings</button>
+  </div>
+</header>
+
+<div class="layout">
+  <aside>
+    <div class="box">
+      <h2>New Episode</h2>
+      <form id="createForm">
+        <label for="pipelineSel">Pipeline</label>
+        <select id="pipelineSel"></select>
+        <label for="paramsInput">Params (JSON)</label>
+        <textarea id="paramsInput" placeholder='{"niche": "forgotten engineering"}'>{}</textarea>
+        <div class="row" style="margin-top:8px">
+          <button type="submit" class="primary">Start Episode</button>
+          <span id="createMsg" class="muted"></span>
+        </div>
+      </form>
+    </div>
+    <div class="box" style="border-bottom:none;padding-bottom:6px">
+      <h2>Episodes</h2>
+    </div>
+    <div id="epList" class="ep-list"></div>
+  </aside>
+
+  <main>
+    <div id="settingsPanel" class="card" style="display:none">
+      <h2>Workspace Settings & Providers</h2>
+      <div id="catalogInfo" class="muted mono" style="margin-bottom:10px"></div>
+      <div id="settingsList" style="margin-bottom:10px"></div>
+      <form id="settingForm" class="row">
+        <input id="setKey" placeholder="providers.search" style="flex:1;min-width:160px">
+        <input id="setVal" placeholder='["wikipedia"]' style="flex:2;min-width:200px">
+        <button type="submit">Save</button>
+      </form>
+      <div id="settingMsg" class="muted" style="margin-top:6px"></div>
+    </div>
+
+    <div id="detail"><p class="empty">Select an episode on the left or start a new one.</p></div>
+  </main>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let selectedId = null;
+let catalog = null;
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, {
+    ...opts,
+    headers: { "content-type": "application/json", ...(opts.headers || {}) },
+  });
+  const text = await res.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!res.ok) throw new Error((data && data.error) || ("HTTP " + res.status));
+  return data;
+}
+
+function esc(s) {
+  return String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+
+function fmtDur(a, b) {
+  if (!a) return "-";
+  const ms = (b ? new Date(b) : new Date()) - new Date(a);
+  if (ms < 1000) return ms + "ms";
+  return (ms / 1000).toFixed(1) + "s";
+}
+
+function fmtTime(t) {
+  if (!t) return "-";
+  return new Date(t).toLocaleString();
+}
+
+async function loadHeaderAndCatalog() {
+  const [ready, cat] = await Promise.all([api("/api/ready"), api("/api/catalog")]);
+  catalog = cat;
+  const q = ready.queue || { queued: 0, running: 0 };
+  const missing = (ready.missingEnv || []).length;
+  $("health").textContent =
+    "ws=" + ready.workspace +
+    " | db=" + ready.checks.database +
+    " | storage=" + ready.checks.storage +
+    " | queue=" + q.queued + " queued, " + q.running + " running" +
+    (missing ? " | missing env: " + missing : "");
+
+  const sel = $("pipelineSel");
+  const prev = sel.value;
+  sel.innerHTML = cat.pipelines.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
+  if (prev && cat.pipelines.some((p) => p.name === prev)) sel.value = prev;
+  else if (cat.pipelines.some((p) => p.name === "episode")) sel.value = "episode";
+
+  $("catalogInfo").textContent =
+    "Providers: " + cat.providers.map((p) => p.capability + "=[" + p.providers.join(",") + "]").join("  |  ") +
+    (missing ? "\\nMissing env keys: " + ready.missingEnv.join(", ") : "");
+}
+
+async function loadEpisodes() {
+  const { episodes } = await api("/api/episodes?limit=50");
+  const list = $("epList");
+  if (!episodes.length) {
+    list.innerHTML = '<div class="box muted">No episodes yet.</div>';
+    return;
+  }
+  if (!selectedId) selectedId = episodes[0].id;
+  list.innerHTML = episodes.map((e) => {
+    const active = e.id === selectedId ? " active" : "";
+    return '<div class="ep-item' + active + '" data-id="' + e.id + '">' +
+      '<div class="ep-top"><strong class="mono">#' + e.id + ' ' + esc(e.pipeline) + '</strong>' +
+      '<span class="badge ' + esc(e.status) + '">' + esc(e.status) + '</span></div>' +
+      '<div class="muted mono">stage: ' + esc(e.currentStage || "-") + '</div>' +
+      '<div class="muted">' + esc(fmtTime(e.updatedAt)) + '</div>' +
+      '</div>';
+  }).join("");
+  list.querySelectorAll(".ep-item").forEach((el) => {
+    el.onclick = () => { selectedId = Number(el.dataset.id); loadEpisodes(); loadDetail(); };
+  });
+}
+
+async function loadDetail() {
+  if (!selectedId) return;
+  const d = await api("/api/episodes/" + selectedId);
+  const e = d.episode;
+
+  const actions = [];
+  if (e.status === "waiting") actions.push('<button class="primary" id="approveBtn">Approve Gate (' + esc(e.currentStage) + ')</button>');
+  if (e.status === "running" || e.status === "waiting") actions.push('<button class="danger" id="cancelBtn">Cancel</button>');
+
+  const stepRows = e.steps.map((s) => {
+    const isGate = "gate" in s;
+    const name = isGate ? s.gate : s.stage;
+    const tries = d.runs.filter((r) => r.stage === name);
+    const last = tries[tries.length - 1];
+    const status = last ? last.status : (e.currentStage === name && e.status === "waiting" ? "waiting" : "pending");
+    const logHtml = tries.length
+      ? '<details><summary>Runs (' + tries.length + ')</summary>' + tries.map((r) =>
+          '<div class="muted mono" style="margin-top:6px">run #' + r.id + ' attempt ' + r.attempt + '/' + r.maxAttempts +
+          ' [' + esc(r.status) + '] ' + fmtDur(r.startedAt, r.finishedAt) +
+          (r.provider ? ' via ' + esc(r.provider) : '') + '</div>' +
+          (r.error ? '<div class="err-banner">' + esc(r.error) + '</div>' : '') +
+          (r.log ? '<pre class="log">' + esc(r.log) + '</pre>' : '')
+        ).join("") + '</details>'
+      : '<span class="muted">-</span>';
+
+    return '<tr>' +
+      '<td class="mono"><strong>' + esc(name) + '</strong>' + (isGate ? ' <span class="muted">(gate)</span>' : '') + '</td>' +
+      '<td><span class="badge ' + esc(status) + '">' + esc(status) + '</span></td>' +
+      '<td class="mono">' + (last ? esc(last.provider || last.worker || "-") : "-") + '</td>' +
+      '<td class="mono">' + (last ? fmtDur(last.startedAt, last.finishedAt) : "-") + '</td>' +
+      '<td>' + logHtml + '</td>' +
+      '<td><button class="sm rerunBtn" data-stage="' + esc(name) + '">Rerun from here</button></td>' +
+      '</tr>';
+  }).join("");
+
+  const artRows = d.artifacts.length
+    ? d.artifacts.map((a) =>
+        '<tr>' +
+        '<td class="mono">#' + a.id + '</td>' +
+        '<td class="mono">' + esc(a.stage) + '/' + esc(a.name) + '</td>' +
+        '<td class="mono">' + esc(a.contentType) + '</td>' +
+        '<td class="mono">' + a.bytes + ' B</td>' +
+        '<td class="row">' +
+          '<button class="sm previewBtn" data-id="' + a.id + '" data-type="' + esc(a.contentType) + '">Preview</button>' +
+          '<a href="/api/artifacts/' + a.id + '" target="_blank" class="mono" style="font-size:12px">Download</a>' +
+        '</td></tr>'
+      ).join("")
+    : '<tr><td colspan="5" class="muted">No files yet.</td></tr>';
+
+  $("detail").innerHTML =
+    '<div class="card">' +
+      '<div class="row" style="justify-content:space-between">' +
+        '<div><strong class="mono" style="font-size:16px">Episode #' + e.id + '</strong> ' +
+        '<span class="badge ' + esc(e.status) + '">' + esc(e.status) + '</span> ' +
+        '<span class="muted mono">pipeline=' + esc(e.pipeline) + ' at=' + esc(e.currentStage || "-") + '</span></div>' +
+        '<div class="row">' + actions.join("") + '</div>' +
+      '</div>' +
+      (e.error ? '<div class="err-banner">' + esc(e.error) + '</div>' : '') +
+      '<div class="muted mono" style="margin-top:6px">params: ' + esc(JSON.stringify(e.params)) + '</div>' +
+    '</div>' +
+    '<div class="card">' +
+      '<h2>Pipeline Stages</h2>' +
+      '<table><thead><tr><th>Step</th><th>Status</th><th>Provider</th><th>Duration</th><th>Logs & Errors</th><th>Action</th></tr></thead>' +
+      '<tbody>' + stepRows + '</tbody></table>' +
+    '</div>' +
+    '<div class="card">' +
+      '<h2>Artifacts</h2>' +
+      '<table><thead><tr><th>ID</th><th>File</th><th>Type</th><th>Size</th><th>Inspect</th></tr></thead>' +
+      '<tbody>' + artRows + '</tbody></table>' +
+      '<div id="previewBox" class="preview"></div>' +
+    '</div>';
+
+  const approveBtn = $("approveBtn");
+  if (approveBtn) approveBtn.onclick = async () => {
+    await api("/api/episodes/" + e.id + "/approve", { method: "POST", body: JSON.stringify({ note: "approved in web UI" }) });
+    await refreshAll();
+  };
+  const cancelBtn = $("cancelBtn");
+  if (cancelBtn) cancelBtn.onclick = async () => {
+    await api("/api/episodes/" + e.id + "/cancel", { method: "POST", body: "{}" });
+    await refreshAll();
+  };
+  document.querySelectorAll(".rerunBtn").forEach((btn) => {
+    btn.onclick = async () => {
+      await api("/api/episodes/" + e.id + "/rerun", { method: "POST", body: JSON.stringify({ stage: btn.dataset.stage }) });
+      await refreshAll();
+    };
+  });
+  document.querySelectorAll(".previewBtn").forEach((btn) => {
+    btn.onclick = async () => {
+      const box = $("previewBox");
+      const id = btn.dataset.id;
+      const type = btn.dataset.type || "";
+      const url = "/api/artifacts/" + id;
+      if (type.startsWith("image/")) box.innerHTML = '<img src="' + url + '">';
+      else if (type.startsWith("audio/")) box.innerHTML = '<audio controls src="' + url + '"></audio>';
+      else if (type.startsWith("video/")) box.innerHTML = '<video controls src="' + url + '"></video>';
+      else if (type.startsWith("text/") || type.includes("json") || type.includes("subrip")) {
+        const txt = await (await fetch(url)).text();
+        box.innerHTML = '<pre class="log">' + esc(txt) + '</pre>';
+      } else {
+        box.innerHTML = '<p class="muted">Binary file — use Download.</p>';
+      }
+    };
+  });
+}
+
+async function loadSettings() {
+  const { settings } = await api("/api/settings");
+  const keys = Object.keys(settings);
+  $("settingsList").innerHTML = keys.length
+    ? '<table><tbody>' + keys.map((k) =>
+        '<tr><td class="mono">' + esc(k) + '</td><td class="mono">' + esc(JSON.stringify(settings[k])) + '</td>' +
+        '<td><button class="sm delSet" data-key="' + esc(k) + '">Delete</button></td></tr>'
+      ).join("") + '</tbody></table>'
+    : '<p class="muted">No workspace overrides (using module defaults).</p>';
+  document.querySelectorAll(".delSet").forEach((b) => {
+    b.onclick = async () => { await api("/api/settings/" + encodeURIComponent(b.dataset.key), { method: "DELETE" }); await loadSettings(); };
+  });
+}
+
+$("createForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  $("createMsg").textContent = "";
+  try {
+    const params = JSON.parse($("paramsInput").value || "{}");
+    const { episode } = await api("/api/episodes", {
+      method: "POST",
+      body: JSON.stringify({ pipeline: $("pipelineSel").value, params }),
+    });
+    selectedId = episode.id;
+    $("createMsg").textContent = "Started #" + episode.id;
+    await refreshAll();
+  } catch (err) {
+    $("createMsg").textContent = err.message;
+  }
+};
+
+$("settingForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  $("settingMsg").textContent = "";
+  try {
+    const key = $("setKey").value.trim();
+    const value = JSON.parse($("setVal").value);
+    await api("/api/settings/" + encodeURIComponent(key), { method: "PUT", body: JSON.stringify({ value }) });
+    $("settingMsg").textContent = "Saved " + key;
+    await loadSettings();
+  } catch (err) {
+    $("settingMsg").textContent = err.message;
+  }
+};
+
+$("settingsToggle").onclick = () => {
+  const p = $("settingsPanel");
+  const show = p.style.display === "none";
+  p.style.display = show ? "block" : "none";
+  if (show) loadSettings();
+};
+
+$("refreshBtn").onclick = () => refreshAll();
+
+async function refreshAll() {
+  try {
+    await loadHeaderAndCatalog();
+    await loadEpisodes();
+    await loadDetail();
+  } catch (err) {
+    $("health").textContent = "error: " + err.message;
+  }
+}
+
+refreshAll();
+setInterval(() => { if ($("autoRefresh").checked) refreshAll(); }, 3000);
+</script>
+</body>
+</html>
+`
