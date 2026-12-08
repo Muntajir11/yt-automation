@@ -46,7 +46,7 @@ export function parseResearchBrief(raw: unknown, topicTitle: string, allowedSour
     .filter((f) => f.fact !== "" && f.sourceUrl !== "")
 
   if (keyFacts.length < 3) {
-    throw new StageError("research output must contain at least 3 sourced keyFacts", true)
+    throw new StageError(`research output must contain at least 3 sourced keyFacts (got ${keyFacts.length})`, true)
   }
 
   return {
@@ -78,7 +78,12 @@ export const researchModule: FactoryModule = {
 
         const seenUrls = new Set<string>()
         const hits: SearchHit[] = []
-        for (const query of topic.searchQueries) {
+        const queries = [...topic.searchQueries]
+        // Also search the concise subject/title as fallback so encyclopedia search finds the main article.
+        const shortSubject = topic.title.split(":")[0]?.trim()
+        if (shortSubject && !queries.includes(shortSubject)) queries.push(shortSubject)
+
+        for (const query of queries) {
           const found = await ctx.call<SearchProvider, SearchHit[]>("search", (p) =>
             p.search(query, { limit: 3, signal: ctx.signal }),
           )

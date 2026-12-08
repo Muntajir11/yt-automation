@@ -56,15 +56,14 @@ export function createWikipediaProvider(opts: { fetchImpl?: typeof fetch; userAg
       const results = data.query?.search ?? []
       if (results.length === 0) return []
 
-      // Fetch clean intro extracts for those page IDs in a single call.
+      // Fetch plain-text extracts for those page IDs in a single call.
       const pageIds = results.map((r) => r.pageid).join("|")
       const extractUrl = new URL("https://en.wikipedia.org/w/api.php")
       extractUrl.searchParams.set("action", "query")
       extractUrl.searchParams.set("pageids", pageIds)
       extractUrl.searchParams.set("prop", "extracts|info")
-      extractUrl.searchParams.set("exintro", "1")
       extractUrl.searchParams.set("explaintext", "1")
-      extractUrl.searchParams.set("exchars", "900")
+      extractUrl.searchParams.set("exchars", "3500")
       extractUrl.searchParams.set("inprop", "url")
       extractUrl.searchParams.set("format", "json")
 

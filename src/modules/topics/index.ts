@@ -122,7 +122,7 @@ export const topicsModule: FactoryModule = {
           '  "targetDurationSec": integer between 90 and 240,',
           '  "shortAngle": "one standalone point for a 20-60s Short on this subject",',
           '  "whyUnique": "1-2 sentences on what makes this episode distinct",',
-          '  "searchQueries": ["3 to 5 specific factual search queries for research"]',
+          '  "searchQueries": ["3 to 5 concise 2-4 word encyclopedia search queries (e.g. main entity, person, event)"]',
           "}",
         ].filter(Boolean)
 
