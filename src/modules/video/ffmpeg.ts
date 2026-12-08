@@ -1,6 +1,4 @@
 import { execFile } from "node:child_process"
-import { writeFile } from "node:fs/promises"
-import { join } from "node:path"
 import { promisify } from "node:util"
 import { StageError } from "../../kernel/errors.js"
 
@@ -69,31 +67,32 @@ export function createFfmpegProvider(opts: { ffmpegBin?: string; ffprobeBin?: st
     async renderSlideshow(req: RenderVideoRequest): Promise<{ durationSec: number }> {
       if (req.slides.length === 0) throw new StageError("renderSlideshow requires at least one slide", false)
 
-      const listPath = join(req.workDir, "slides.ffconcat")
-      const lines = ["ffconcat version 1.0"]
-      for (const s of req.slides) {
-        const escaped = s.imagePath.replace(/\\/g, "/").replace(/'/g, "'\\''")
-        lines.push(`file '${escaped}'`)
-        lines.push(`duration ${Math.max(1, s.durationSec).toFixed(2)}`)
-      }
-      // Repeat last frame per FFmpeg concat demuxer requirement.
-      const last = req.slides.at(-1)!.imagePath.replace(/\\/g, "/").replace(/'/g, "'\\''")
-      lines.push(`file '${last}'`)
-      await writeFile(listPath, lines.join("\n") + "\n", "utf8")
+      // Feed each slide as its own looped input and normalize via filter_complex so
+      // mixed JPEG/PNG formats and varying resolutions never produce black frames.
+      const args: string[] = ["-y"]
+      const filters: string[] = []
+      const concatInputs: string[] = []
 
-      const vf = `scale=${req.width}:${req.height}:force_original_aspect_ratio=increase,crop=${req.width}:${req.height},fps=30,format=yuv420p`
-      const args = [
-        "-y",
-        "-f",
-        "concat",
-        "-safe",
-        "0",
-        "-i",
-        listPath,
-        "-i",
-        req.audioPath,
-        "-vf",
-        vf,
+      req.slides.forEach((s, i) => {
+        const dur = Math.max(1, s.durationSec).toFixed(2)
+        args.push("-loop", "1", "-t", dur, "-i", s.imagePath)
+        filters.push(
+          `[${i}:v]scale=${req.width}:${req.height}:force_original_aspect_ratio=increase,crop=${req.width}:${req.height},setsar=1,fps=30,format=yuv420p[v${i}]`,
+        )
+        concatInputs.push(`[v${i}]`)
+      })
+
+      const audioIndex = req.slides.length
+      args.push("-i", req.audioPath)
+      filters.push(`${concatInputs.join("")}concat=n=${req.slides.length}:v=1:a=0[vout]`)
+
+      args.push(
+        "-filter_complex",
+        filters.join(";"),
+        "-map",
+        "[vout]",
+        "-map",
+        `${audioIndex}:a`,
         "-c:v",
         "libx264",
         "-preset",
@@ -108,7 +107,7 @@ export function createFfmpegProvider(opts: { ffmpegBin?: string; ffprobeBin?: st
         "-movflags",
         "+faststart",
         req.outputPath,
-      ]
+      )
 
       await runBin(ffmpeg, args, req.signal)
       const durationSec = await probeDuration(ffprobe, req.outputPath, req.signal)
