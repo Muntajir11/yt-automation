@@ -119,9 +119,26 @@ export function chunkTextForTts(text: string, maxLen = 180): string[] {
   return chunks
 }
 
+/** Sleep for ms while respecting an AbortSignal. */
+function sleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(signal.reason ?? new Error("aborted"))
+    const t = setTimeout(() => {
+      signal?.removeEventListener("abort", onAbort)
+      resolve()
+    }, ms)
+    const onAbort = () => {
+      clearTimeout(t)
+      reject(signal?.reason ?? new Error("aborted"))
+    }
+    signal?.addEventListener("abort", onAbort, { once: true })
+  })
+}
+
 /**
  * Free TTS via Groq's Orpheus model (`canopylabs/orpheus-v1-english`).
- * Uses your existing GROQ_API_KEY and automatically chunks long scripts under the 200-char limit.
+ * Uses your existing GROQ_API_KEY, chunks long scripts under the 200-char limit,
+ * and smoothly waits on HTTP 429 (free tier is 10 RPM) instead of failing the stage.
  */
 export function createGroqOrpheusProvider(
   opts: { apiKey?: () => string; defaultVoice?: string; fetchImpl?: typeof fetch } = {},
@@ -135,28 +152,41 @@ export function createGroqOrpheusProvider(
       if (!apiKey) throw new StageError("GROQ_API_KEY is not set", false)
 
       const voice = req.voice ?? opts.defaultVoice ?? ((process.env.GROQ_TTS_VOICE ?? "").trim() || "autumn")
-      const chunks = chunkTextForTts(req.text, 180)
+      const chunks = chunkTextForTts(req.text, 195)
       if (chunks.length === 0) throw new StageError("TTS input text is empty", false)
 
       const wavParts: Buffer[] = []
       for (const chunk of chunks) {
-        const res = await fetchImpl("https://api.groq.com/openai/v1/audio/speech", {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
-          body: JSON.stringify({
-            model: "canopylabs/orpheus-v1-english",
-            voice,
-            input: chunk,
-            response_format: "wav",
-          }),
-          signal: req.signal,
-        })
-        if (!res.ok) {
+        let buf: Buffer | null = null
+        for (let tries = 0; tries < 5; tries++) {
+          const res = await fetchImpl("https://api.groq.com/openai/v1/audio/speech", {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({
+              model: "canopylabs/orpheus-v1-english",
+              voice,
+              input: chunk,
+              response_format: "wav",
+            }),
+            signal: req.signal,
+          })
+          if (res.ok) {
+            buf = Buffer.from(await res.arrayBuffer())
+            break
+          }
           const msg = (await res.text()).slice(0, 300) || res.statusText
+          if (res.status === 429 && tries < 4) {
+            const headerSec = Number(res.headers.get("retry-after"))
+            const msgMatch = msg.match(/try again in (\d+(?:\.\d+)?)s/i)
+            const waitSec = Number.isFinite(headerSec) && headerSec > 0 ? headerSec : msgMatch ? Number(msgMatch[1]) : 7
+            await sleep(Math.ceil((waitSec + 1) * 1000), req.signal)
+            continue
+          }
           const retryable = res.status === 429 || res.status >= 500
           throw new StageError(`Groq Orpheus HTTP ${res.status}: ${msg}`, retryable)
         }
-        wavParts.push(Buffer.from(await res.arrayBuffer()))
+        if (!buf) throw new StageError("Groq Orpheus failed after rate-limit retries", true)
+        wavParts.push(buf)
       }
 
       const audio = concatWavBuffers(wavParts)
@@ -249,7 +279,7 @@ export const voiceModule: FactoryModule = {
       description: "Synthesizes main + Short narration WAVs and timed SRT captions via the configured TTS provider.",
       needs: ["script.json", "narration.txt"],
       produces: ["narration.wav", "narration.srt", "short-narration.wav", "voice.json"],
-      defaults: { maxAttempts: 3, timeoutMs: 240_000 },
+      defaults: { maxAttempts: 3, timeoutMs: 360_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const narration = await ctx.readText("narration.txt")
