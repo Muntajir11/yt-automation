@@ -20,7 +20,7 @@ topic → research → original script → storyboard → narration → pictures
 - **One modular kernel** on an Oracle Ampere VM (no Oracle GPU), reached via Cloudflare Tunnel.
 - **Postgres** holds both the episode/run/artifact record and the work queue (`FOR UPDATE SKIP LOCKED` with leases).
 - **Cloudflare R2** holds artifact bytes; stages only pass job IDs and storage keys.
-- **Pluggable providers**: Groq (OpenRouter fallback) for LLM, Kokoro on CPU for TTS, FLUX on RunPod for images, Pexels for stock.
+- **Pluggable providers**: Groq for LLM (no OpenRouter fallback for now), Kokoro on CPU for TTS, FLUX on RunPod for images, Pexels for stock.
 - Owner workspace slug: `owner`.
 
 ## Build order

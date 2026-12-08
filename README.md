@@ -47,7 +47,7 @@ npm run cli -- show 1
 ## Build order
 
 1. **Kernel** (done)
-2. Topics
+2. **LLM (`groq`) + Topics** (done)
 3. Research
 4. Script
 5. Storyboard

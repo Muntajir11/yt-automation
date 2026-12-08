@@ -480,6 +480,7 @@ export class Kernel {
         }
         if (order.length === 0) throw fatal(`no providers registered for "${capability}"`)
         let last: unknown
+        let anyRetryable = false
         for (const name of order) {
           try {
             const out = await fn(providers.get<P>(capability, name), name)
@@ -488,11 +489,12 @@ export class Kernel {
           } catch (e) {
             if (signal.aborted) throw e
             last = e
+            if (isRetryable(e)) anyRetryable = true
             providersUsed.push(`${capability}:${name}(failed)`)
             log(`provider ${capability}:${name} failed: ${errorMessage(e)}`)
           }
         }
-        throw new StageError(`all providers failed for "${capability}" [${order.join(" -> ")}]: ${errorMessage(last)}`, true, { cause: last })
+        throw new StageError(`all providers failed for "${capability}" [${order.join(" -> ")}]: ${errorMessage(last)}`, anyRetryable, { cause: last })
       },
     }
     return ctx
