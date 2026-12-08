@@ -1,3 +1,4 @@
+import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts"
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { ScriptDoc } from "../script/index.js"
@@ -179,6 +180,9 @@ export function createGroqOrpheusProvider(
             const headerSec = Number(res.headers.get("retry-after"))
             const msgMatch = msg.match(/try again in (\d+(?:\.\d+)?)s/i)
             const waitSec = Number.isFinite(headerSec) && headerSec > 0 ? headerSec : msgMatch ? Number(msgMatch[1]) : 7
+            if (waitSec > 30) {
+              throw new StageError(`Groq Orpheus rate limit cooldown too long (${waitSec}s): ${msg}`, true)
+            }
             await sleep(Math.ceil((waitSec + 1) * 1000), req.signal)
             continue
           }
@@ -266,13 +270,49 @@ export interface VoiceManifest {
   voice: string
 }
 
+/**
+ * Free, fast Microsoft Edge Neural TTS (no API key, no rate limits, no 200-char chunking).
+ * Great for local testing and zero-cost runs; swap to ElevenLabs or Kokoro anytime in Settings.
+ */
+export function createEdgeTtsProvider(opts: { defaultVoice?: string } = {}): TtsProvider {
+  return {
+    async synthesize(req: TtsRequest): Promise<TtsResult> {
+      const voice = req.voice ?? opts.defaultVoice ?? ((process.env.EDGE_TTS_VOICE ?? "").trim() || "en-US-AndrewNeural")
+      const clean = req.text.replace(/\s+/g, " ").trim()
+      if (!clean) throw new StageError("TTS input text is empty", false)
+
+      const tts = new MsEdgeTTS()
+      try {
+        await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3)
+        const { audioStream } = tts.toStream(clean)
+        const chunks: Buffer[] = []
+        for await (const chunk of audioStream) {
+          if (req.signal?.aborted) throw new StageError("Edge TTS aborted", true)
+          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array))
+        }
+        const audio = Buffer.concat(chunks)
+        if (audio.length < 100) throw new StageError("Edge TTS returned empty audio", true)
+        // 48 kbps CBR = 6,000 bytes/sec
+        const durationSec = Number((audio.length / 6000).toFixed(2))
+        return { audio, contentType: "audio/mpeg", durationSec }
+      } catch (err) {
+        if (err instanceof StageError) throw err
+        throw new StageError(`Edge TTS failed: ${err instanceof Error ? err.message : String(err)}`, true, { cause: err })
+      } finally {
+        tts.close()
+      }
+    },
+  }
+}
+
 export const voiceModule: FactoryModule = {
   name: "voice",
   providers: [
+    { capability: "tts", name: "edge", impl: createEdgeTtsProvider() },
     { capability: "tts", name: "groq-orpheus", impl: createGroqOrpheusProvider() },
     { capability: "tts", name: "kokoro", impl: createKokoroProvider() },
   ],
-  providerOrder: { tts: ["groq-orpheus", "kokoro"] },
+  providerOrder: { tts: ["edge", "groq-orpheus", "kokoro"] },
   stages: [
     {
       name: "voice",
@@ -296,7 +336,7 @@ export const voiceModule: FactoryModule = {
         const manifest: VoiceManifest = {
           mainDurationSec: Number(main.durationSec.toFixed(2)),
           shortDurationSec: Number(short.durationSec.toFixed(2)),
-          voice: voice ?? ((process.env.GROQ_TTS_VOICE ?? "").trim() || "autumn"),
+          voice: voice ?? ((process.env.EDGE_TTS_VOICE ?? "").trim() || "en-US-AndrewNeural"),
         }
 
         ctx.log(`main=${manifest.mainDurationSec}s short=${manifest.shortDurationSec}s`)
