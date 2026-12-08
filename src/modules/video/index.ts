@@ -53,7 +53,7 @@ export const videoModule: FactoryModule = {
     { capability: "media", name: "remotion", impl: createRemotionProvider() },
     { capability: "media", name: "ffmpeg", impl: createFfmpegProvider() },
   ],
-  providerOrder: { media: ["remotion", "ffmpeg"] },
+  providerOrder: { media: ["remotion"] },
   stages: [
     {
       name: "video",

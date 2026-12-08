@@ -29,7 +29,16 @@ function getBundleLocation(): Promise<string> {
     const entryPoint = existsSync(tsEntry) ? tsEntry : jsEntry
     cachedBundle = bundle({
       entryPoint,
-      webpackOverride: (config) => config,
+      webpackOverride: (config) => ({
+        ...config,
+        resolve: {
+          ...config.resolve,
+          extensionAlias: {
+            ".js": [".ts", ".tsx", ".js"],
+            ...(config.resolve?.extensionAlias ?? {}),
+          },
+        },
+      }),
     }).catch((err) => {
       cachedBundle = null
       throw err
