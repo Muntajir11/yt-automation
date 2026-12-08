@@ -48,8 +48,8 @@ npm run cli -- show 1
 
 1. **Kernel** (done)
 2. **LLM (`groq`) + Topics** (done)
-3. Research
-4. Script
+3. **Research (`wikipedia` / optional `brave`)** (done)
+4. **Script (`script.json` + `narration.txt`, `draft` pipeline)** (done)
 5. Storyboard
 6. Voice (Kokoro)
 7. Pictures (FLUX / Pexels)

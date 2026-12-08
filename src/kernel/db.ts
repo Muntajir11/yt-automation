@@ -1,3 +1,5 @@
+import { mkdir } from "node:fs/promises"
+
 /**
  * Minimal database interface so the kernel does not care which Postgres it talks to.
  *
@@ -70,7 +72,9 @@ async function openPglite(location: string): Promise<Db> {
   } catch {
     throw new Error("pglite is a dev dependency. Use a postgres:// DATABASE_URL in production.")
   }
-  const pg = location === "" || location === "memory" ? new mod.PGlite() : new mod.PGlite(location)
+  const isMemory = location === "" || location === "memory"
+  if (!isMemory) await mkdir(location, { recursive: true })
+  const pg = isMemory ? new mod.PGlite() : new mod.PGlite(location)
   await pg.waitReady
 
   type Queryable = {
