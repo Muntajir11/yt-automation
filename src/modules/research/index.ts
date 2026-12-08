@@ -110,7 +110,7 @@ export const researchModule: FactoryModule = {
           "Return ONLY a valid JSON object matching the requested schema.",
           "Hard rules:",
           "- Use ONLY facts supported by the provided source excerpts. Do NOT invent dates, numbers, or quotes.",
-          "- Every item in keyFacts MUST cite a sourceUrl and sourceTitle from the provided sources.",
+          "- Return 5 to 8 distinct, specific facts in keyFacts. Every item MUST cite a sourceUrl and sourceTitle from the provided sources.",
         ].join("\n")
 
         const user = [
