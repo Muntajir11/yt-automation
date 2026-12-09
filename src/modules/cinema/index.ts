@@ -246,7 +246,7 @@ export const cinemaModule: FactoryModule = {
           "Hard rules:",
           "- Pure visual cinema: NO voiceover narration, NO explanatory dialogue, NO YouTube clichés.",
           "- Invent a genuinely original, mind-bending visual premise that feels like a real festival short film.",
-          "- Keep characters to 1 or 2 distinctive, visually memorable people/figures so they stay consistent across every shot.",
+          "- Keep characters to 1 or 2 distinctive, visually memorable people/figures with ordinary, grounded names (NEVER anime or pop-culture names like Rin, Akira, Neo, Kai, Luna).",
           "- Every nanoBananaPrompt must describe one clear character portrait on a clean neutral background (face, age, clothing, distinctive detail, lighting) ready for Google Flow's Character creator.",
           "- Include a haunting, unforgettable visual twist in the final 15 seconds.",
         ].join("\n")
@@ -311,8 +311,8 @@ export const cinemaModule: FactoryModule = {
           "Return ONLY a valid JSON object matching the requested schema.",
           "Hard rules:",
           "- Every shot must strictly obey the Visual Bible (same color palette, lighting, lens, and world) so all shots feel like ONE movie.",
-          "- keyframePrompt: describes the exact still starting frame for Nano Banana 3 (16:9 widescreen, composition, character position, lighting, NO text, NO watermark).",
-          "- motionPrompt: describes ONLY the 8-second motion, camera movement, physics, and ambient sound/SFX for Veo 3.1 animating that starting frame (e.g. 'Slow dolly-in, rain droplets freeze mid-air, distant low metallic hum, no dialogue, no music').",
+          "- keyframePrompt: describes the exact still starting frame for Nano Banana 3 (16:9 widescreen, composition, physical description of the character's gender/age/outfit so image models never drift, lighting, NO text, NO watermark, and do NOT prefix with 'Nano Banana 3:').",
+          "- motionPrompt: describes ONLY the 8-second motion, camera movement, physics, and ambient sound/SFX for Veo 3.1 animating that starting frame (do NOT prefix with 'Veo 3.1:', e.g. 'Slow dolly-in, rain droplets freeze mid-air, distant low metallic hum, no dialogue, no music').",
           "- Maintain strict visual continuity from shot N to shot N+1.",
           "- Build tension across SETUP -> ESCALATION -> TWIST -> AFTERIMAGE.",
         ].join("\n")
