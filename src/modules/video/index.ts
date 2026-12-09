@@ -69,6 +69,7 @@ export const videoModule: FactoryModule = {
             title: scenesDoc.title,
             slides: [],
             generatedScenes: scenesDoc.scenes,
+            extraSceneFiles: scenesDoc.extraFiles,
             sfxPaths,
             audioPath,
             musicPath,

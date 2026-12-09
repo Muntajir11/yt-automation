@@ -109,11 +109,24 @@ async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: s
  * as well as legacy slide/video compositions.
  */
 /**
- * Write and bundle a per-episode Remotion app containing bespoke LLM-coded TSX scenes.
+ * Write and bundle a per-episode Remotion app containing bespoke TSX scenes + optional helper components.
  */
-async function buildDynamicEpisodeBundle(workDir: string, scenes: NonNullable<RenderVideoRequest["generatedScenes"]>): Promise<string> {
+async function buildDynamicEpisodeBundle(
+  workDir: string,
+  scenes: NonNullable<RenderVideoRequest["generatedScenes"]>,
+  extraFiles?: Record<string, string>,
+): Promise<string> {
   const appDir = join(workDir, "dyn-remotion")
   await mkdir(appDir, { recursive: true })
+
+  if (extraFiles) {
+    for (const [relPath, content] of Object.entries(extraFiles)) {
+      const dest = resolve(appDir, relPath)
+      if (!dest.startsWith(appDir + sep)) continue
+      await mkdir(dirname(dest), { recursive: true })
+      await writeFile(dest, content, "utf8")
+    }
+  }
 
   const here = dirname(fileURLToPath(import.meta.url))
   const projectRoot = resolve(here, "../../..")
@@ -288,7 +301,9 @@ export function createRemotionProvider(): MediaProvider {
             10),
       )
 
-      const serveUrl = hasCustom ? await buildDynamicEpisodeBundle(req.workDir, req.generatedScenes!) : await getBundleLocation()
+      const serveUrl = hasCustom
+        ? await buildDynamicEpisodeBundle(req.workDir, req.generatedScenes!, req.extraSceneFiles)
+        : await getBundleLocation()
       const assets = await startAssetServer(req.workDir)
       const sfx: SfxUrls | undefined = req.sfxPaths
         ? {

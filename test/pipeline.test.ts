@@ -1,11 +1,11 @@
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { packBundle, unpackBundle } from "../src/kernel/bundle.js"
 import type { FactoryModule } from "../src/kernel/types.js"
-import { animateModule, validateSceneCode } from "../src/modules/animate/index.js"
+import { animateModule, validateSceneCode, type AnimatedScenesDoc, type SceneBriefDoc } from "../src/modules/animate/index.js"
 import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
@@ -282,6 +282,160 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
     } finally {
       await cleanup()
       await rm(outDir, { recursive: true, force: true })
+    }
+  })
+
+  test("local-studio pipeline exports scene-brief, pauses at scenes.review, and loads multi-file components", async () => {
+    let llmTurn = 0
+    const fakeLlm: LlmProvider = {
+      async complete() {
+        llmTurn++
+        if (llmTurn === 1) {
+          return {
+            model: "fake-groq",
+            text: JSON.stringify({
+              title: "Why Concrete Ships Floated",
+              subject: "WWI concrete cargo ships",
+              angle: "Engineering trade-offs of ferro-cement hulls",
+              structure: "case-study",
+              visualStyle: "dark minimalist tech",
+              musicMood: "muted upright bass",
+              targetDurationSec: 110,
+              shortAngle: "Why a 3,000-ton concrete hull floats",
+              whyUnique: "Focuses on displacement physics.",
+              searchQueries: ["SS Atlantus", "buoyancy physics"],
+            }),
+          }
+        }
+        if (llmTurn === 2) {
+          return {
+            model: "fake-groq",
+            text: JSON.stringify({
+              summary: "Shipyards built reinforced concrete hulls during wartime steel shortages.",
+              keyFacts: [
+                { fact: "SS Atlantus launched in 1918.", sourceUrl: "https://en.wikipedia.org/wiki/SS_Atlantus", sourceTitle: "SS Atlantus" },
+                { fact: "Buoyancy depends on displaced water weight.", sourceUrl: "https://en.wikipedia.org/wiki/Buoyancy", sourceTitle: "Buoyancy" },
+                { fact: "The wreck still sits off Cape May.", sourceUrl: "https://en.wikipedia.org/wiki/SS_Atlantus", sourceTitle: "SS Atlantus" },
+              ],
+              surprisingDetail: "Thicker walls increased fuel consumption.",
+              shortFact: "Hollow shapes displace more water than their mass.",
+            }),
+          }
+        }
+        return {
+          model: "fake-groq",
+          text: JSON.stringify({
+            title: "Why Concrete Ships Floated",
+            beats: [
+              { heading: "Launch", narration: "In 1918 shipyards poured concrete into hull molds.", visualCue: "Hull mold" },
+              { heading: "Physics", narration: "A hollow hull displaces more water than it weighs.", visualCue: "Buoyancy" },
+              { heading: "Legacy", narration: "Thick hulls burned extra fuel, ending the fleet.", visualCue: "Wreck" },
+            ],
+            shortScript: {
+              title: "How Concrete Floats",
+              narration: "A solid concrete block sinks, but a hollow hull pushes aside more water than its own weight.",
+              visualCue: "Displacement diagram",
+            },
+            description: "How wartime concrete ships worked.",
+          }),
+        }
+      },
+    }
+    const fakeSearch: SearchProvider = {
+      async search(q) {
+        return [{ title: q, url: `https://en.wikipedia.org/wiki/${encodeURIComponent(q)}`, snippet: `Facts about ${q}`, source: "wikipedia" }]
+      },
+    }
+    const fakeTts: TtsProvider = {
+      async synthesize(req) {
+        const isShort = req.text.length < 130
+        return { audio: makeSilentWav(1), contentType: "audio/wav", durationSec: isShort ? 32 : 108 }
+      },
+    }
+    const fakeMedia: MediaProvider = {
+      async renderSlideshow(req) {
+        await writeFile(req.outputPath, Buffer.from("FAKE-MP4-DATA"))
+        return { durationSec: req.width > req.height ? 108 : 32 }
+      },
+      async renderThumbnail(req) {
+        await writeFile(req.outputPath, Buffer.from("FAKE-JPG-DATA"))
+      },
+    }
+
+    const mockProviders: FactoryModule = {
+      name: "mocks",
+      providers: [
+        { capability: "llm", name: "mock-llm", impl: fakeLlm },
+        { capability: "search", name: "mock-search", impl: fakeSearch },
+        { capability: "tts", name: "mock-tts", impl: fakeTts },
+        { capability: "media", name: "mock-media", impl: fakeMedia },
+      ],
+    }
+
+    const outDir = await mkdtemp(join(tmpdir(), "yf-studio-out-"))
+    const scenesRoot = await mkdtemp(join(tmpdir(), "yf-studio-scenes-"))
+    const { kernel, cleanup } = await testKernel([
+      mockProviders,
+      topicsModule,
+      researchModule,
+      scriptModule,
+      animateModule,
+      voiceModule,
+      videoModule,
+      shortsModule,
+      thumbnailModule,
+      qcModule,
+      exportModule,
+    ])
+
+    try {
+      const ws = await kernel.workspaceId()
+      await kernel.store.setSetting(ws, "providers.llm", ["mock-llm"])
+      await kernel.store.setSetting(ws, "providers.search", ["mock-search"])
+      await kernel.store.setSetting(ws, "providers.tts", ["mock-tts"])
+      await kernel.store.setSetting(ws, "providers.media", ["mock-media"])
+
+      const ep = await kernel.createEpisode({
+        pipeline: "local-studio",
+        params: { niche: "engineering", outputDir: outDir, scenesDir: scenesRoot },
+      })
+
+      await kernel.drain()
+      assert.equal((await kernel.detail(ep.id)).episode.currentStage, "scenes.review")
+
+      const briefArt = await kernel.store.latestArtifact(ep.id, "scene-brief.json")
+      assert.ok(briefArt)
+      const brief = JSON.parse((await kernel.storage.get(briefArt.storageKey)).toString("utf8")) as SceneBriefDoc
+      assert.equal(brief.beats.length, 3)
+      assert.match(brief.masterPrompt, /components\//)
+
+      // Simulate authoring multi-file scenes + helper component locally (via Cursor / Grok / Gemini)
+      await mkdir(join(brief.scenesDir, "components"), { recursive: true })
+      await writeFile(
+        join(brief.scenesDir, "components", "HullShape.tsx"),
+        `import React from 'react'\nexport const HullShape = () => <rect x={100} y={200} width={300} height={80} fill="#38bdf8" />`,
+      )
+      for (const b of brief.beats) {
+        await writeFile(
+          join(brief.scenesDir, b.file),
+          `import React from 'react'\nimport { interpolate } from 'remotion'\nimport { HullShape } from './components/HullShape'\nexport default function Scene({ frame, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {\n  const x = interpolate(frame, [0, durationInFrames], [0, 200], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })\n  return <svg viewBox="0 0 1920 1080"><g transform={\`translate(\${x},0)\`}><HullShape /></g></svg>\n}`,
+        )
+      }
+
+      await kernel.approve(ep.id, "authored 3 custom scenes + HullShape")
+      await kernel.drain()
+
+      const d = await kernel.detail(ep.id)
+      assert.equal(d.episode.status, "done")
+      const scenesArt = await kernel.store.latestArtifact(ep.id, "scenes.json")
+      assert.ok(scenesArt)
+      const scenesDoc = JSON.parse((await kernel.storage.get(scenesArt.storageKey)).toString("utf8")) as AnimatedScenesDoc
+      assert.equal(scenesDoc.scenes.length, 3)
+      assert.ok(scenesDoc.extraFiles?.["components/HullShape.tsx"])
+    } finally {
+      await cleanup()
+      await rm(outDir, { recursive: true, force: true })
+      await rm(scenesRoot, { recursive: true, force: true })
     }
   })
 })

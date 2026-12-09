@@ -1,3 +1,6 @@
+import { existsSync } from "node:fs"
+import { mkdir, readdir, readFile } from "node:fs/promises"
+import { join, relative, resolve } from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { transformSync } from "esbuild"
@@ -26,6 +29,30 @@ export interface AnimatedScenesDoc {
   thumbnailStat?: string
   thumbnailStatLabel?: string
   scenes: GeneratedScene[]
+  /** Optional helper component files (e.g. "components/Cable.tsx") used by the SceneXX.tsx files. */
+  extraFiles?: Record<string, string>
+}
+
+export interface SceneBriefItem {
+  id: number
+  file: string
+  heading: string
+  narration: string
+  visualCue: string
+  startSec: number
+  endSec: number
+  durationSec: number
+  durationInFrames: number
+}
+
+export interface SceneBriefDoc {
+  episodeId: number
+  title: string
+  totalDurationSec: number
+  scenesDir: string
+  beats: SceneBriefItem[]
+  /** Ready-to-paste prompt for Cursor / Antigravity / Grok / Gemini to author all SceneXX.tsx + helper components. */
+  masterPrompt: string
 }
 
 /**
@@ -240,9 +267,168 @@ async function generateOneScene(
   )
 }
 
+/** Recursively collect .ts / .tsx files under `dir` relative to `root`. */
+async function collectTsFiles(dir: string, root = dir): Promise<{ relPath: string; content: string }[]> {
+  if (!existsSync(dir)) return []
+  const entries = await readdir(dir, { withFileTypes: true })
+  const out: { relPath: string; content: string }[] = []
+  for (const e of entries) {
+    const full = join(dir, e.name)
+    if (e.isDirectory()) {
+      out.push(...(await collectTsFiles(full, root)))
+    } else if (/\.(tsx|ts)$/i.test(e.name)) {
+      out.push({
+        relPath: relative(root, full).replace(/\\/g, "/"),
+        content: await readFile(full, "utf8"),
+      })
+    }
+  }
+  return out
+}
+
+export function buildMasterScenePrompt(title: string, scenesDir: string, beats: SceneBriefItem[]): string {
+  const skillRules = formatSkillsPrompt(["motion-craft", "remotion-timing", "remotion-transitions", "remotion-text-highlights"])
+  const beatLines = beats
+    .map(
+      (b) =>
+        `- ${b.file} (${b.startSec}s -> ${b.endSec}s, ${b.durationInFrames} frames @ 30fps) [${b.heading}]\n  Narration: "${b.narration}"\n  Visual cue: ${b.visualCue}`,
+    )
+    .join("\n")
+
+  return [
+    `Create bespoke, production-grade Remotion TSX animations for episode "${title}" inside:`,
+    `${scenesDir}`,
+    "",
+    "FILES TO CREATE:",
+    `Create Scene01.tsx .. Scene${String(beats.length).padStart(2, "0")}.tsx in ${scenesDir}.`,
+    "You MAY also create as many reusable sub-components as you want inside `components/` (e.g. `./components/BridgeDeck.tsx`, `./components/ForceSim.tsx`, `./components/ParticleBurst.tsx`) and import them from your SceneXX.tsx files!",
+    "",
+    "SCENE CONTRACT (for each SceneXX.tsx):",
+    "- Export: `export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number })`",
+    "- Allowed imports: `'react'`, `'remotion'`, `'lucide-react'`, `'./primitives'` (CameraMove, GlassCard, StageBadge, DataCounter, ForceArrow, CalloutPin, PulseRing, easeOutCubic, easeInOutCubic), and your own `'./components/...'` files.",
+    "- Every scene MUST literally and visually animate what the narrator is saying in that beat (multi-layered SVG viewBox='0 0 1920 1080', spring physics, moving parts, callouts, zero generic slides).",
+    "",
+    skillRules ? `DESIGN & MOTION RULES:\n${skillRules}\n` : "",
+    "EXACT TIMESTAMPED BEATS:",
+    beatLines,
+  ]
+    .filter(Boolean)
+    .join("\n")
+}
+
 export const animateModule: FactoryModule = {
   name: "animate",
   stages: [
+    {
+      name: "scene-brief",
+      description: "Aligns script beats to exact voice timestamps and outputs scene-brief.json + a master prompt for local authoring (Cursor / Grok / Gemini).",
+      needs: ["script.json", "voice.json"],
+      produces: ["scene-brief.json"],
+      defaults: { maxAttempts: 1, timeoutMs: 30_000 },
+      async run(ctx) {
+        const script = await ctx.readJson<ScriptDoc>("script.json")
+        const voice = await ctx.readJson<VoiceManifest>("voice.json")
+        const aligned = alignBeatsToWords(script, voice)
+
+        const baseScenesRoot = resolve(
+          (typeof ctx.episode.params.scenesDir === "string" && ctx.episode.params.scenesDir.trim()) ||
+            (process.env.SCENES_DIR ?? "").trim() ||
+            "./scenes",
+        )
+        const scenesDir = join(baseScenesRoot, `episode-${ctx.episode.id}`)
+        await mkdir(scenesDir, { recursive: true })
+
+        const beats: SceneBriefItem[] = aligned.map((b, i) => {
+          const durationSec = Number((b.endSec - b.startSec).toFixed(2))
+          return {
+            id: b.id,
+            file: `Scene${String(i + 1).padStart(2, "0")}.tsx`,
+            heading: b.heading,
+            narration: b.narration,
+            visualCue: b.visualCue,
+            startSec: b.startSec,
+            endSec: b.endSec,
+            durationSec,
+            durationInFrames: Math.max(30, Math.round(durationSec * 30)),
+          }
+        })
+
+        const brief: SceneBriefDoc = {
+          episodeId: ctx.episode.id,
+          title: script.title,
+          totalDurationSec: voice.mainDurationSec,
+          scenesDir,
+          beats,
+          masterPrompt: buildMasterScenePrompt(script.title, scenesDir, beats),
+        }
+
+        ctx.log(`prepared ${beats.length} timestamped beat(s); drop Scene01..Scene${String(beats.length).padStart(2, "0")}.tsx into ${scenesDir}`)
+        await ctx.writeJson("scene-brief.json", brief)
+      },
+    },
+    {
+      name: "scenes.load",
+      description: "Loads locally authored SceneXX.tsx + ./components/*.tsx files from scenes/episode-<id>/ and packs scenes.json.",
+      needs: ["script.json", "voice.json", "scene-brief.json"],
+      produces: ["scenes.json"],
+      defaults: { maxAttempts: 1, timeoutMs: 60_000 },
+      async run(ctx) {
+        const script = await ctx.readJson<ScriptDoc>("script.json")
+        const brief = await ctx.readJson<SceneBriefDoc>("scene-brief.json")
+
+        const allFiles = await collectTsFiles(brief.scenesDir)
+        const byName = new Map(allFiles.map((f) => [f.relPath.toLowerCase(), f]))
+
+        const scenes: GeneratedScene[] = []
+        const extraFiles: Record<string, string> = {}
+
+        for (const b of brief.beats) {
+          const match = byName.get(b.file.toLowerCase())
+          if (!match) {
+            throw new StageError(
+              `Missing ${b.file} in ${brief.scenesDir}. Generate Scene01.tsx..Scene${String(brief.beats.length).padStart(2, "0")}.tsx (using Cursor / Grok / Gemini) and rerun scenes.load.`,
+              false,
+            )
+          }
+          // Skip single-file dry-run if the scene imports local ./components/* (Remotion webpack validates those);
+          // otherwise run full esbuild+SSR validation now to catch typos early.
+          const usesLocalSubcomponents = /from\s+['"]\.\//.test(match.content.replace(/from\s+['"]\.\/primitives['"]/g, ""))
+          if (!usesLocalSubcomponents) {
+            const err = validateSceneCode(match.content)
+            if (err) throw new StageError(`${b.file} failed validation: ${err}`, false)
+          }
+          scenes.push({
+            id: b.id,
+            heading: b.heading,
+            narration: b.narration,
+            startSec: b.startSec,
+            endSec: b.endSec,
+            durationSec: b.durationSec,
+            code: match.content,
+          })
+        }
+
+        // Pack any supporting sub-components (e.g. components/*.tsx) so Remotion bundles them cleanly.
+        const sceneNames = new Set(brief.beats.map((b) => b.file.toLowerCase()))
+        for (const f of allFiles) {
+          if (!sceneNames.has(f.relPath.toLowerCase())) {
+            extraFiles[f.relPath] = f.content
+          }
+        }
+
+        const numMatch = (script.title + " " + script.fullNarration).match(/\$?\d[\d,.]*(?:%|M|B|K|s|ft|m)?/i)
+        const doc: AnimatedScenesDoc = {
+          title: script.title,
+          thumbnailStat: numMatch ? numMatch[0] : undefined,
+          thumbnailStatLabel: brief.beats[0]?.heading,
+          scenes,
+          extraFiles: Object.keys(extraFiles).length > 0 ? extraFiles : undefined,
+        }
+
+        ctx.log(`loaded ${scenes.length} scene(s) + ${Object.keys(extraFiles).length} helper component(s) from ${brief.scenesDir}`)
+        await ctx.writeJson("scenes.json", doc)
+      },
+    },
     {
       name: "animate",
       description: "Writes a unique, bespoke animated React+SVG Remotion scene for every spoken beat, aligned to exact voice timestamps and compile-verified.",

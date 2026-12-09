@@ -27,6 +27,7 @@ export interface RenderVideoRequest {
   slides: SlideInput[]
   vfxScenes?: VfxScene[]
   generatedScenes?: GeneratedScene[]
+  extraSceneFiles?: Record<string, string>
   sfxPaths?: ProceduralSfxPaths
   audioPath: string
   musicPath?: string

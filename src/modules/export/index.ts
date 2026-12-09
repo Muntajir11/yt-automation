@@ -67,6 +67,24 @@ export const exportModule: FactoryModule = {
   ],
   pipelines: [
     {
+      name: "local-studio",
+      description: "Local Studio pipeline: auto-generates script + mastered voice + timestamped scene-brief, pauses so you author 100+ Remotion components in Cursor/Grok/Gemini, then renders & exports.",
+      steps: [
+        { stage: "topics" },
+        { stage: "research" },
+        { stage: "script" },
+        { stage: "voice" },
+        { stage: "scene-brief" },
+        { gate: "scenes.review" },
+        { stage: "scenes.load" },
+        { stage: "video" },
+        { stage: "shorts" },
+        { stage: "thumbnail" },
+        { stage: "qc" },
+        { stage: "export" },
+      ],
+    },
+    {
       name: "episode",
       description: "1-click end-to-end bespoke Remotion animation episode -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
       steps: [

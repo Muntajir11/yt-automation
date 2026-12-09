@@ -190,8 +190,8 @@ async function loadHeaderAndCatalog() {
   const prev = sel.value;
   sel.innerHTML = cat.pipelines.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
   if (prev && cat.pipelines.some((p) => p.name === prev)) sel.value = prev;
+  else if (cat.pipelines.some((p) => p.name === "local-studio")) sel.value = "local-studio";
   else if (cat.pipelines.some((p) => p.name === "episode")) sel.value = "episode";
-  else if (cat.pipelines.some((p) => p.name === "cinema")) sel.value = "cinema";
 
   $("catalogInfo").textContent =
     "Providers: " + cat.providers.map((p) => p.capability + "=[" + p.providers.join(",") + "]").join("  |  ") +
@@ -327,11 +327,49 @@ async function loadDetail() {
     };
   });
 
+  // Render Local Studio Scene Brief (1-click Copy Master Prompt for Cursor / Grok / Gemini)
+  const briefArt = [...d.artifacts].reverse().find((a) => a.name === "scene-brief.json");
+  if (briefArt) {
+    renderSceneBriefBoard(briefArt);
+  }
+
   // Render Director's Prompt Sheet for cinema episodes (1-click Copy for Nano Banana 3 + Veo 3.1)
   const conceptArt = [...d.artifacts].reverse().find((a) => a.name === "concept.json");
   const shotlistArt = [...d.artifacts].reverse().find((a) => a.name === "shotlist.json");
   if (conceptArt || shotlistArt) {
     renderCinemaBoard(e.id, conceptArt, shotlistArt);
+  }
+}
+
+async function renderSceneBriefBoard(briefArt) {
+  const host = $("cinemaBoard");
+  if (!host) return;
+  const brief = await fetch("/api/artifacts/" + briefArt.id).then((r) => r.json());
+  const rows = (brief.beats || []).map((b) =>
+    '<tr>' +
+    '<td class="mono"><strong>' + esc(b.file) + '</strong><div class="muted">' + b.startSec + 's → ' + b.endSec + 's (' + b.durationInFrames + 'f)</div></td>' +
+    '<td class="mono">' + esc(b.heading) + '</td>' +
+    '<td style="font-size:12px">' + esc(b.narration) + '<div class="muted" style="margin-top:3px">Visual: ' + esc(b.visualCue) + '</div></td>' +
+    '</tr>'
+  ).join("");
+
+  host.innerHTML =
+    '<div class="card">' +
+      '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
+        '<div><h2 style="margin:0">Local Studio — Custom Scene Brief</h2>' +
+        '<div class="muted mono">Drop <strong>Scene01.tsx .. Scene' + String((brief.beats || []).length).padStart(2, "0") + '.tsx</strong> (+ any <strong>components/*.tsx</strong>) into <strong>' + esc(brief.scenesDir) + '</strong>, then click Approve Gate.</div></div>' +
+        '<button class="primary" id="copyMasterPromptBtn">Copy Master Prompt (Cursor / Grok / Gemini)</button>' +
+      '</div>' +
+      '<table><thead><tr><th>File & Timing</th><th>Beat</th><th>Spoken Narration & Visual Cue</th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '</div>';
+
+  const btn = $("copyMasterPromptBtn");
+  if (btn) {
+    btn.onclick = async () => {
+      await navigator.clipboard.writeText(brief.masterPrompt || "");
+      btn.textContent = "Copied Master Prompt!";
+      setTimeout(() => { btn.textContent = "Copy Master Prompt (Cursor / Grok / Gemini)"; }, 1500);
+    };
   }
 }
 
