@@ -17,6 +17,7 @@ export interface RemotionScene {
 export interface EpisodeVideoProps {
   title: string
   audioUrl: string
+  musicUrl?: string
   durationSec: number
   scenes: RemotionScene[]
   words: WordTiming[]
@@ -25,6 +26,7 @@ export interface EpisodeVideoProps {
 export interface ShortVideoProps {
   title: string
   audioUrl: string
+  musicUrl?: string
   imageUrl: string
   durationSec: number
   words: WordTiming[]

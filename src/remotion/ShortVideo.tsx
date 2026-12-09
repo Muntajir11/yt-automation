@@ -3,9 +3,9 @@ import { AbsoluteFill, Audio, Img, interpolate, useCurrentFrame, useVideoConfig 
 import { Captions } from "./Captions.js"
 import type { ShortVideoProps } from "./types.js"
 
-export const ShortVideo: React.FC<ShortVideoProps> = ({ title, audioUrl, imageUrl, words }) => {
+export const ShortVideo: React.FC<ShortVideoProps> = ({ title, audioUrl, musicUrl, imageUrl, words }) => {
   const frame = useCurrentFrame()
-  const { durationInFrames } = useVideoConfig()
+  const { fps, durationInFrames } = useVideoConfig()
   const progress = Math.min(1, frame / Math.max(1, durationInFrames))
   const scale = interpolate(progress, [0, 1], [1.0, 1.12])
 
@@ -72,6 +72,21 @@ export const ShortVideo: React.FC<ShortVideoProps> = ({ title, audioUrl, imageUr
       {/* Word-synced captions safely above YouTube Shorts bottom overlay */}
       <Captions words={words} wordsPerLine={4} fontSize={46} bottomOffset={340} />
       {audioUrl ? <Audio src={audioUrl} /> : null}
+      {musicUrl ? (
+        <Audio
+          src={musicUrl}
+          loop
+          volume={(f) =>
+            Math.min(
+              interpolate(f, [0, fps], [0, 0.12], { extrapolateRight: "clamp" }),
+              interpolate(f, [Math.max(1, durationInFrames - fps), durationInFrames], [0.12, 0], {
+                extrapolateLeft: "clamp",
+                extrapolateRight: "clamp",
+              }),
+            )
+          }
+        />
+      ) : null}
     </AbsoluteFill>
   )
 }

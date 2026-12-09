@@ -100,6 +100,7 @@ export function createRemotionProvider(): MediaProvider {
           const inputProps: ShortVideoProps = {
             title: req.title ?? "Engineering Short",
             audioUrl: assets.urlFor(req.audioPath),
+            musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
             imageUrl: assets.urlFor(req.slides[0]!.imagePath),
             durationSec,
             words: req.words ?? [],
@@ -120,6 +121,7 @@ export function createRemotionProvider(): MediaProvider {
           const inputProps: EpisodeVideoProps = {
             title: req.title ?? "Engineering Story",
             audioUrl: assets.urlFor(req.audioPath),
+            musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
             durationSec,
             words: req.words ?? [],
             scenes: req.slides.map((s, i) => ({

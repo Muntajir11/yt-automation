@@ -47,6 +47,21 @@ async function findClipOverride(episodeId: number, sceneId: number, destDir: str
   return undefined
 }
 
+/** Pick a background music track from ./music/ (rotates by episodeId so consecutive episodes differ). */
+export async function pickMusicTrack(episodeId: number, destDir: string): Promise<string | undefined> {
+  const musicRoot = resolve((process.env.MUSIC_DIR ?? "").trim() || "./music")
+  if (!existsSync(musicRoot)) return undefined
+  const files = (await readdir(musicRoot).catch(() => []))
+    .filter((f) => /\.(mp3|wav|m4a)$/i.test(f))
+    .sort()
+  if (files.length === 0) return undefined
+  const chosen = files[(episodeId - 1) % files.length]!
+  await mkdir(destDir, { recursive: true })
+  const dest = join(destDir, chosen)
+  await copyFile(join(musicRoot, chosen), dest)
+  return dest
+}
+
 export const videoModule: FactoryModule = {
   name: "video",
   providers: [
@@ -89,7 +104,7 @@ export const videoModule: FactoryModule = {
             videoPath,
             durationSec: dur,
             motion: scene?.motion ?? "zoom-in",
-            layout: scene?.layout,
+            layout: videoPath ? "full-video" : scene?.layout,
             kicker: scene?.kicker,
             headline: scene?.headline,
             statValue: scene?.statValue,
@@ -97,11 +112,15 @@ export const videoModule: FactoryModule = {
           })
         }
 
+        const musicPath = await pickMusicTrack(ctx.episode.id, clipsDir)
+        if (musicPath) ctx.log(`mixing background music: ${musicPath}`)
+
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
             title: sb.title,
             slides,
             audioPath,
+            musicPath,
             srtPath,
             words: voice.mainWords ?? [],
             durationSec: voice.mainDurationSec,

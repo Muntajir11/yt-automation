@@ -22,6 +22,7 @@ export interface RenderVideoRequest {
   title?: string
   slides: SlideInput[]
   audioPath: string
+  musicPath?: string
   srtPath?: string
   words?: WordTiming[]
   durationSec?: number

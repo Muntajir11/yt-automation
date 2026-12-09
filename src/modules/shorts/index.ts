@@ -5,7 +5,7 @@ import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { PicturesManifest } from "../pictures/index.js"
 import type { ScriptDoc } from "../script/index.js"
-import type { MediaProvider } from "../video/index.js"
+import { pickMusicTrack, type MediaProvider } from "../video/index.js"
 import { buildSrtFromText, type VoiceManifest } from "../voice/index.js"
 
 export interface ShortManifest {
@@ -38,11 +38,13 @@ export const shortsModule: FactoryModule = {
         await writeFile(shortSrtPath, buildSrtFromText(script.shortScript.narration, voice.shortDurationSec, 5), "utf8")
         const outputPath = join(ctx.workDir, "short.mp4")
 
+        const musicPath = await pickMusicTrack(ctx.episode.id, join(ctx.workDir, "music"))
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
             title: script.shortScript.title,
             slides: [{ imagePath: imgPath, durationSec: Math.max(5, voice.shortDurationSec), motion: "zoom-in" }],
             audioPath,
+            musicPath,
             srtPath: shortSrtPath,
             words: voice.shortWords ?? [],
             durationSec: voice.shortDurationSec,

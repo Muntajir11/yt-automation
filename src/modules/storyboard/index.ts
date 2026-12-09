@@ -6,7 +6,7 @@ import type { ScriptDoc } from "../script/index.js"
 export const MOTIONS = ["zoom-in", "zoom-out", "pan-left", "pan-right", "static"] as const
 export type MotionKind = (typeof MOTIONS)[number]
 
-export const SCENE_LAYOUTS = ["image-framed", "hero-stat", "timeline-step", "quote-callout"] as const
+export const SCENE_LAYOUTS = ["kinetic-hook", "full-video", "hero-stat", "timeline-step", "quote-callout", "image-framed"] as const
 export type SceneLayout = (typeof SCENE_LAYOUTS)[number]
 
 export interface StoryboardScene {
@@ -114,17 +114,20 @@ export const storyboardModule: FactoryModule = {
           .join("\n\n")
 
         const system = [
-          "You are a visual director creating a storyboard for an original documentary video.",
+          "You are a visual director creating a fast-paced, dark minimalist tech documentary storyboard.",
           "Return ONLY a valid JSON object matching the requested schema.",
           "Hard rules:",
-          "- Every image prompt must reflect the episode's visualStyle so the video has a cohesive, distinct look.",
-          "- Describe concrete subjects, lighting, framing, and composition. No generic 'cinematic 4k masterpiece' filler.",
-          "- Do not include text or watermarks in image prompts.",
+          "- Keep EVERY scene short and punchy: 5 to 8 seconds each (aim for 12 to 20 scenes for a 2-minute video, NEVER 15-20s per scene).",
+          "- Scene 1 should use layout \"kinetic-hook\" for a punchy opening.",
+          "- Alternate layouts across consecutive scenes (hero-stat, timeline-step, quote-callout, image-framed) so the video feels dynamically edited, not repetitive.",
+          "- Fill statValue and statLabel whenever a beat mentions a year, number, speed, weight, or count.",
+          "- Every image prompt must reflect the episode's visualStyle. No text or watermarks in image prompts.",
         ].join("\n")
 
         const user = [
           `Title: ${script.title}`,
           `Visual style: ${script.visualStyle}`,
+          `Estimated total duration: ${script.estimatedDurationSec}s (break into ~${Math.max(10, Math.min(20, Math.round(script.estimatedDurationSec / 7)))} scenes of 5-8s each).`,
           "",
           "Script beats:",
           beatsBlock,
@@ -135,9 +138,9 @@ export const storyboardModule: FactoryModule = {
           "Return a JSON object with these exact keys:",
           "{",
           '  "scenes": [',
-          `    { "beatId": 1, "durationSec": 12, "layout": one of ${JSON.stringify(SCENE_LAYOUTS)}, "kicker": "2-3 WORD TAG", "headline": "crisp 3-7 word on-screen headline", "statValue": "optional big metric like 1912 or 99.9%", "statLabel": "optional short label for the stat", "prompt": "detailed 16:9 image prompt", "stockQuery": "2-4 word search query", "motion": one of ${JSON.stringify(MOTIONS)}, "caption": "short 3-6 word label" }`,
+          `    { "beatId": 1, "durationSec": 7, "layout": one of ${JSON.stringify(SCENE_LAYOUTS)}, "kicker": "2-3 WORD TAG", "headline": "crisp 3-7 word on-screen headline", "statValue": "optional big metric like 1912 or 3,000", "statLabel": "optional short label for the stat", "prompt": "detailed 16:9 image prompt", "stockQuery": "2-4 word search query", "motion": one of ${JSON.stringify(MOTIONS)}, "caption": "short 3-6 word label" }`,
           "  ],",
-          '  "shortScene": { "prompt": "detailed 9:16 vertical image prompt", "stockQuery": "2-4 word Pexels query", "caption": "short hook label" },',
+          '  "shortScene": { "prompt": "detailed 9:16 vertical image prompt", "stockQuery": "2-4 word search query", "caption": "short hook label" },',
           '  "thumbnailPrompt": "high-contrast 16:9 thumbnail image prompt with clear focal subject and clean composition (no text)"',
           "}",
         ].join("\n")
