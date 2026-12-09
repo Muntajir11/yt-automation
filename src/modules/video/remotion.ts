@@ -1,4 +1,4 @@
-import { createReadStream, existsSync } from "node:fs"
+import { createReadStream, existsSync, statSync } from "node:fs"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { dirname, extname, relative, resolve, sep } from "node:path"
@@ -48,7 +48,7 @@ function getBundleLocation(): Promise<string> {
   return cachedBundle
 }
 
-/** Tiny ephemeral HTTP server exposing `rootDir` on 127.0.0.1 for headless Chromium during render. */
+/** Tiny ephemeral HTTP server exposing `rootDir` on 127.0.0.1 with Range/206 support for Chromium audio & video. */
 async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: string) => string; close: () => Promise<void> }> {
   const root = resolve(rootDir)
   const server: Server = createServer((req, res) => {
@@ -58,14 +58,37 @@ async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: s
       res.writeHead(403)
       return res.end()
     }
+    let size: number
+    try {
+      size = statSync(full).size
+    } catch {
+      res.writeHead(404)
+      return res.end()
+    }
     const ct = MIME[extname(full).toLowerCase()] ?? "application/octet-stream"
-    res.writeHead(200, { "content-type": ct })
-    createReadStream(full)
-      .on("error", () => {
-        if (!res.headersSent) res.writeHead(404)
-        res.end()
+    const range = req.headers.range
+    if (range) {
+      const m = range.match(/bytes=(\d+)-(\d*)/)
+      const start = m ? Number(m[1]) : 0
+      const end = m && m[2] ? Math.min(Number(m[2]), size - 1) : size - 1
+      res.writeHead(206, {
+        "content-type": ct,
+        "content-length": end - start + 1,
+        "content-range": `bytes ${start}-${end}/${size}`,
+        "accept-ranges": "bytes",
+        "access-control-allow-origin": "*",
       })
-      .pipe(res)
+      createReadStream(full, { start, end }).pipe(res)
+      return
+    }
+    res.writeHead(200, {
+      "content-type": ct,
+      "content-length": size,
+      "accept-ranges": "bytes",
+      "access-control-allow-origin": "*",
+    })
+    if (req.method === "HEAD") return res.end()
+    createReadStream(full).pipe(res)
   })
   await new Promise<void>((resolveListen) => server.listen(0, "127.0.0.1", resolveListen))
   const { port } = server.address() as AddressInfo
