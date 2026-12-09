@@ -68,7 +68,23 @@ export const exportModule: FactoryModule = {
   pipelines: [
     {
       name: "episode",
-      description: "End-to-end local episode pipeline: produces video.mp4, short.mp4, and thumbnail.jpg into ./output/ (no YouTube upload).",
+      description: "1-click end-to-end 100% code-driven Remotion VFX episode -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
+      steps: [
+        { stage: "topics" },
+        { stage: "research" },
+        { stage: "script" },
+        { stage: "storyboard" },
+        { stage: "voice" },
+        { stage: "video" },
+        { stage: "shorts" },
+        { stage: "thumbnail" },
+        { stage: "qc" },
+        { stage: "export" },
+      ],
+    },
+    {
+      name: "episode-reviewed",
+      description: "Same Remotion VFX pipeline, pausing for human review after topics and script.",
       steps: [
         { stage: "topics" },
         { gate: "topic.review" },
@@ -77,7 +93,6 @@ export const exportModule: FactoryModule = {
         { gate: "script.review" },
         { stage: "storyboard" },
         { stage: "voice" },
-        { stage: "pictures" },
         { stage: "video" },
         { stage: "shorts" },
         { stage: "thumbnail" },

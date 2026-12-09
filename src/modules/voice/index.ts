@@ -2,6 +2,9 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts"
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { ScriptDoc } from "../script/index.js"
+import { masterVoiceAudio } from "./audio.js"
+
+export { ensureAmbientDrone, ensureProceduralSfx, masterVoiceAudio, type ProceduralSfxPaths } from "./audio.js"
 
 export interface TtsRequest {
   text: string
@@ -395,6 +398,9 @@ export const voiceModule: FactoryModule = {
           p.synthesize({ text: script.shortScript.narration, voice, signal: ctx.signal }),
         )
 
+        const mainMaster = await masterVoiceAudio(main.audio, ctx.workDir, "main", ctx.signal)
+        const shortMaster = await masterVoiceAudio(short.audio, ctx.workDir, "short", ctx.signal)
+
         const srt = buildSrt(script, main.durationSec, main.words)
         const manifest: VoiceManifest = {
           mainDurationSec: Number(main.durationSec.toFixed(2)),
@@ -404,10 +410,12 @@ export const voiceModule: FactoryModule = {
           shortWords: short.words ?? [],
         }
 
-        ctx.log(`main=${manifest.mainDurationSec}s (${manifest.mainWords.length} word timings) short=${manifest.shortDurationSec}s`)
-        await ctx.write("narration.wav", main.audio, main.contentType)
+        ctx.log(
+          `main=${manifest.mainDurationSec}s (${manifest.mainWords.length} word timings, mastered=${mainMaster.mastered}) short=${manifest.shortDurationSec}s`,
+        )
+        await ctx.write("narration.wav", mainMaster.audio, mainMaster.mastered ? mainMaster.contentType : main.contentType)
         await ctx.write("narration.srt", srt, "application/x-subrip")
-        await ctx.write("short-narration.wav", short.audio, short.contentType)
+        await ctx.write("short-narration.wav", shortMaster.audio, shortMaster.mastered ? shortMaster.contentType : short.contentType)
         await ctx.writeJson("voice.json", manifest)
       },
     },

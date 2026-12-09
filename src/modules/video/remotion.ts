@@ -7,6 +7,7 @@ import { bundle } from "@remotion/bundler"
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer"
 import { StageError } from "../../kernel/errors.js"
 import type { EpisodeVideoProps, ShortVideoProps, ThumbnailProps } from "../../remotion/types.js"
+import type { SfxUrls, VfxEpisodeProps, VfxShortProps, VfxThumbnailProps } from "../../remotion/vfx/types.js"
 import type { MediaProvider, RenderThumbnailRequest, RenderVideoRequest } from "./ffmpeg.js"
 
 const MIME: Record<string, string> = {
@@ -48,7 +49,7 @@ function getBundleLocation(): Promise<string> {
 }
 
 /** Tiny ephemeral HTTP server exposing `rootDir` on 127.0.0.1 for headless Chromium during render. */
-async function startAssetServer(rootDir: string): Promise<{ baseUrl: string; urlFor: (filePath: string) => string; close: () => Promise<void> }> {
+async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: string) => string; close: () => Promise<void> }> {
   const root = resolve(rootDir)
   const server: Server = createServer((req, res) => {
     const rawPath = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")
@@ -70,7 +71,6 @@ async function startAssetServer(rootDir: string): Promise<{ baseUrl: string; url
   const { port } = server.address() as AddressInfo
   const baseUrl = `http://127.0.0.1:${port}`
   return {
-    baseUrl,
     urlFor(filePath: string) {
       const rel = relative(root, resolve(filePath)).split(sep).map(encodeURIComponent).join("/")
       return `${baseUrl}/${rel}`
@@ -80,23 +80,81 @@ async function startAssetServer(rootDir: string): Promise<{ baseUrl: string; url
 }
 
 /**
- * Remotion-based production video & thumbnail renderer (Dark Minimalist Tech identity).
- * Renders React compositions with exact word-synced captions, spring animations, and stat cards.
+ * Remotion production video & thumbnail renderer.
+ * Supports 100% code-driven procedural VFX compositions (VfxEpisode, VfxShort, VfxThumbnail)
+ * as well as legacy slide/video compositions.
  */
 export function createRemotionProvider(): MediaProvider {
   return {
     async renderSlideshow(req: RenderVideoRequest): Promise<{ durationSec: number }> {
-      if (req.slides.length === 0) throw new StageError("renderSlideshow requires at least one slide", false)
       const isVertical = req.height > req.width
+      const useVfx = Boolean(req.vfxScenes?.length) || req.slides.length === 0
       const durationSec = Math.max(
         3,
-        req.durationSec ?? req.slides.reduce((a, s) => a + Math.max(1, s.durationSec), 0),
+        req.durationSec ??
+          (req.vfxScenes?.reduce((a, s) => a + Math.max(1, s.durationSec), 0) ||
+            req.slides.reduce((a, s) => a + Math.max(1, s.durationSec), 0) ||
+            10),
       )
 
       const serveUrl = await getBundleLocation()
       const assets = await startAssetServer(req.workDir)
+      const sfx: SfxUrls | undefined = req.sfxPaths
+        ? {
+            whoosh: req.sfxPaths.whoosh ? assets.urlFor(req.sfxPaths.whoosh) : undefined,
+            click: req.sfxPaths.click ? assets.urlFor(req.sfxPaths.click) : undefined,
+            impact: req.sfxPaths.impact ? assets.urlFor(req.sfxPaths.impact) : undefined,
+            chime: req.sfxPaths.chime ? assets.urlFor(req.sfxPaths.chime) : undefined,
+          }
+        : undefined
+
       try {
-        if (isVertical) {
+        if (useVfx && isVertical) {
+          const inputProps: VfxShortProps = {
+            title: req.title ?? "Engineering Short",
+            kicker: req.kicker ?? "ENGINEERING BRIEF",
+            statValue: req.statValue,
+            audioUrl: assets.urlFor(req.audioPath),
+            musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
+            sfx,
+            durationSec,
+            words: req.words ?? [],
+          }
+          const composition = await selectComposition({
+            serveUrl,
+            id: "VfxShort",
+            inputProps: inputProps as unknown as Record<string, unknown>,
+          })
+          await renderMedia({
+            composition,
+            serveUrl,
+            codec: "h264",
+            outputLocation: req.outputPath,
+            inputProps: inputProps as unknown as Record<string, unknown>,
+          })
+        } else if (useVfx) {
+          const inputProps: VfxEpisodeProps = {
+            title: req.title ?? "Engineering Story",
+            audioUrl: assets.urlFor(req.audioPath),
+            musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
+            sfx,
+            durationSec,
+            words: req.words ?? [],
+            scenes: req.vfxScenes ?? [],
+          }
+          const composition = await selectComposition({
+            serveUrl,
+            id: "VfxEpisode",
+            inputProps: inputProps as unknown as Record<string, unknown>,
+          })
+          await renderMedia({
+            composition,
+            serveUrl,
+            codec: "h264",
+            outputLocation: req.outputPath,
+            inputProps: inputProps as unknown as Record<string, unknown>,
+          })
+        } else if (isVertical) {
           const inputProps: ShortVideoProps = {
             title: req.title ?? "Engineering Short",
             audioUrl: assets.urlFor(req.audioPath),
@@ -161,6 +219,34 @@ export function createRemotionProvider(): MediaProvider {
 
     async renderThumbnail(req: RenderThumbnailRequest): Promise<void> {
       const serveUrl = await getBundleLocation()
+      if (!req.imagePath) {
+        try {
+          const inputProps: VfxThumbnailProps = {
+            title: req.title ?? "Engineering Story",
+            kicker: req.kicker ?? "ENGINEERING CASE STUDY",
+            statValue: req.statValue,
+            statLabel: req.statLabel,
+          }
+          const composition = await selectComposition({
+            serveUrl,
+            id: "VfxThumbnail",
+            inputProps: inputProps as unknown as Record<string, unknown>,
+          })
+          await renderStill({
+            composition,
+            serveUrl,
+            output: req.outputPath,
+            imageFormat: "jpeg",
+            jpegQuality: 92,
+            inputProps: inputProps as unknown as Record<string, unknown>,
+          })
+          return
+        } catch (err) {
+          if (err instanceof StageError) throw err
+          throw new StageError(`Remotion VFX thumbnail failed: ${err instanceof Error ? err.message : String(err)}`, true, { cause: err })
+        }
+      }
+
       const assets = await startAssetServer(dirname(req.imagePath))
       try {
         const inputProps: ThumbnailProps = {

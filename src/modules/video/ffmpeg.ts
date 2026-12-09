@@ -1,8 +1,9 @@
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { StageError } from "../../kernel/errors.js"
+import type { VfxScene } from "../../remotion/vfx/types.js"
 import type { MotionKind, SceneLayout } from "../storyboard/index.js"
-import type { WordTiming } from "../voice/index.js"
+import type { ProceduralSfxPaths, WordTiming } from "../voice/index.js"
 
 const execFileAsync = promisify(execFile)
 
@@ -20,7 +21,11 @@ export interface SlideInput {
 
 export interface RenderVideoRequest {
   title?: string
+  kicker?: string
+  statValue?: string
   slides: SlideInput[]
+  vfxScenes?: VfxScene[]
+  sfxPaths?: ProceduralSfxPaths
   audioPath: string
   musicPath?: string
   srtPath?: string
@@ -36,7 +41,9 @@ export interface RenderVideoRequest {
 export interface RenderThumbnailRequest {
   title?: string
   kicker?: string
-  imagePath: string
+  statValue?: string
+  statLabel?: string
+  imagePath?: string
   outputPath: string
   signal?: AbortSignal
 }
@@ -194,6 +201,7 @@ export function createFfmpegProvider(opts: { ffmpegBin?: string; ffprobeBin?: st
     },
 
     async renderThumbnail(req: RenderThumbnailRequest): Promise<void> {
+      if (!req.imagePath) throw new StageError("FFmpeg renderThumbnail requires imagePath (use media:remotion for code thumbnails)", false)
       const vf = "scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720"
       await runBin(ffmpeg, ["-y", "-i", req.imagePath, "-vf", vf, "-q:v", "2", req.outputPath], req.signal)
     },

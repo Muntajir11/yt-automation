@@ -6,8 +6,9 @@ A **side hustle**, tuned for low upkeep and low risk, not maximum volume. A huma
 
 ## Channel identity
 
-- **Primary direction (decided 2026-12-09):** Mind-bending 90-second visual short films (pure cinema, no narrator/caption slop), built with the `cinema` pipeline: Groq (`cinema.concept` + `cinema.shotlist`) → Google Flow (**Nano Banana 3** Characters/Keyframes + **Veo 3.1 Fast** 8s shots with native SFX) → FFmpeg cinema edit (`cinema.edit`, 2.39:1 widescreen letterbox, ducked score from `music/`, vertical Short teaser, poster thumbnail).
-- **Secondary documentary pipeline (`episode`):** Engineering & Tech Stories in Dark Minimalist Tech (Remotion), kept available as a separate pipeline.
+- **Locked direction (decided 2026-12-09):** 100% code-driven Remotion motion graphics & VFX (Dark Minimalist Tech aesthetic — Engineering & High-Stakes Stories, zero AI-image slop).
+- **1-click `episode` pipeline:** `topics` → `research` → `script` → `storyboard` (6 procedural VFX components: `kinetic-hook`, `trajectory-hud`, `circuit-flow`, `radial-stat`, `bar-compare`, `timeline-track`) → `voice` (Edge Neural TTS + exact word timings + FFmpeg `-14 LUFS` studio mastering) → `video` (Remotion 1080p + frame-synced procedural SFX + score/ambient drone) → `shorts` (Remotion 1080×1920) → `thumbnail` (Remotion 1280×720) → `qc` → `export` (`./output/`).
+- **Optional pipelines kept available:** `episode-reviewed` (with human topic/script review gates) and `cinema` (Google Flow Nano Banana 3 + Veo 3.1 short-film studio).
 
 ## What it is
 

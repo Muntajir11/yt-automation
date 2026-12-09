@@ -247,17 +247,7 @@ describe("full local episode pipeline", () => {
 
       const ep = await kernel.createEpisode({ pipeline: "episode", params: { niche: "engineering", outputDir: outDir } })
 
-      // Gate 1: topic.review
-      await kernel.drain()
-      assert.equal((await kernel.detail(ep.id)).episode.currentStage, "topic.review")
-      await kernel.approve(ep.id)
-
-      // Gate 2: script.review
-      await kernel.drain()
-      assert.equal((await kernel.detail(ep.id)).episode.currentStage, "script.review")
-      await kernel.approve(ep.id)
-
-      // Production -> qc -> local export -> done
+      // 1-click end-to-end: topics -> research -> script -> storyboard -> voice -> video -> shorts -> thumbnail -> qc -> export
       await kernel.drain()
       const d = await kernel.detail(ep.id)
       assert.equal(d.episode.status, "done")

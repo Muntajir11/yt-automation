@@ -190,8 +190,8 @@ async function loadHeaderAndCatalog() {
   const prev = sel.value;
   sel.innerHTML = cat.pipelines.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
   if (prev && cat.pipelines.some((p) => p.name === prev)) sel.value = prev;
-  else if (cat.pipelines.some((p) => p.name === "cinema")) sel.value = "cinema";
   else if (cat.pipelines.some((p) => p.name === "episode")) sel.value = "episode";
+  else if (cat.pipelines.some((p) => p.name === "cinema")) sel.value = "cinema";
 
   $("catalogInfo").textContent =
     "Providers: " + cat.providers.map((p) => p.capability + "=[" + p.providers.join(",") + "]").join("  |  ") +
