@@ -1,10 +1,9 @@
-import { existsSync, readFileSync } from "node:fs"
-import { resolve } from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { transformSync } from "esbuild"
 import * as LucideIcons from "lucide-react"
 import { StageError } from "../../kernel/errors.js"
+import { formatSkillsPrompt } from "../../kernel/skills.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import * as Primitives from "../../remotion/primitives.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
@@ -94,6 +93,9 @@ export function validateSceneCode(code: string): string | null {
   if (/from\s+['"](?!(?:react|remotion|lucide-react|\.\/primitives)['"])/.test(code)) {
     return "forbidden external import; only import from 'react', 'remotion', 'lucide-react', and './primitives'"
   }
+  if (!/\b(interpolate|spring|easeOutCubic|easeInOutCubic)\b/.test(code)) {
+    return "scene must be genuinely animated using interpolate, spring, or easing helpers (no static slides)"
+  }
 
   let outputText: string
   try {
@@ -148,12 +150,6 @@ export function validateSceneCode(code: string): string | null {
   }
 }
 
-function loadMotionCraftSkill(): string {
-  const skillPath = resolve("./.agent/skills/motion-craft/SKILL.md")
-  if (!existsSync(skillPath)) return ""
-  return readFileSync(skillPath, "utf8").replace(/^---[\s\S]*?---\s*/, "").trim()
-}
-
 async function generateOneScene(
   llm: LlmProvider,
   args: {
@@ -168,7 +164,7 @@ async function generateOneScene(
     signal: AbortSignal
   },
 ): Promise<string> {
-  const skillRules = loadMotionCraftSkill()
+  const skillRules = formatSkillsPrompt(["motion-craft", "remotion-timing", "remotion-transitions", "remotion-text-highlights"])
   const system = [
     "You are a master motion-graphics engineer (3Blue1Brown / Kurzgesagt / Branch Education / LEMMiNO caliber).",
     "Your job is to write a UNIQUE, BESPOKE React + inline SVG animation component that LITERALLY visually illustrates what the narrator is saying in this exact beat.",

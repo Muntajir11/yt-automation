@@ -3,6 +3,7 @@ import { timingSafeEqual, createHash } from "node:crypto"
 import { missingProviderEnv, type AppConfig } from "./config.js"
 import { errorMessage } from "./kernel/errors.js"
 import { Kernel, KernelError } from "./kernel/kernel.js"
+import { loadPipelineSkills } from "./kernel/skills.js"
 import { DASHBOARD_HTML } from "./ui.js"
 
 /**
@@ -138,6 +139,7 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
       if (method === "GET" && path === "/api/catalog") {
         return send(res, 200, {
           modules: kernel.modules,
+          skills: loadPipelineSkills().map(({ id, path }) => ({ id, path })),
           stages: kernel.stages.list().map(({ name, description, needs, produces, defaults }) => ({ name, description, needs, produces, defaults })),
           providers: kernel.providers.list(),
           pipelines: kernel.pipelines.list(),

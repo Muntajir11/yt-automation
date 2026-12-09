@@ -1,8 +1,11 @@
 node_modules
 dist
 data
+output
+clips
+music
 .env
 .git
 test
 docs
-*.md
+README.md

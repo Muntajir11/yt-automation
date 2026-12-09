@@ -6,6 +6,8 @@ COPY package.json package-lock.json tsconfig.json tsconfig.build.json ./
 RUN npm ci
 
 COPY src ./src
+COPY .agent ./.agent
+COPY .agents ./.agents
 RUN npm run build && npm prune --omit=dev
 
 USER node
