@@ -1,8 +1,12 @@
+import { existsSync, readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { transformSync } from "esbuild"
+import * as LucideIcons from "lucide-react"
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
+import * as Primitives from "../../remotion/primitives.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
 import type { ScriptDoc } from "../script/index.js"
 import type { VoiceManifest, WordTiming } from "../voice/index.js"
@@ -87,8 +91,8 @@ export function validateSceneCode(code: string): string | null {
   if (/\b(fetch|XMLHttpRequest|window\.|document\.|localStorage|eval\(|Function\(|require\()/.test(code)) {
     return "forbidden browser/network API"
   }
-  if (/from\s+['"](?!(?:react|remotion)['"])/.test(code)) {
-    return "forbidden external import; only import from 'react' and 'remotion'"
+  if (/from\s+['"](?!(?:react|remotion|lucide-react|\.\/primitives)['"])/.test(code)) {
+    return "forbidden external import; only import from 'react', 'remotion', 'lucide-react', and './primitives'"
   }
 
   let outputText: string
@@ -125,6 +129,8 @@ export function validateSceneCode(code: string): string | null {
     const req = (id: string) => {
       if (id === "react") return React
       if (id === "remotion") return remotionShim
+      if (id === "lucide-react") return LucideIcons
+      if (id === "./primitives") return Primitives
       throw new Error(`disallowed import "${id}"`)
     }
     const fn = new Function("require", "module", "exports", "React", outputText)
@@ -142,6 +148,12 @@ export function validateSceneCode(code: string): string | null {
   }
 }
 
+function loadMotionCraftSkill(): string {
+  const skillPath = resolve("./.agent/skills/motion-craft/SKILL.md")
+  if (!existsSync(skillPath)) return ""
+  return readFileSync(skillPath, "utf8").replace(/^---[\s\S]*?---\s*/, "").trim()
+}
+
 async function generateOneScene(
   llm: LlmProvider,
   args: {
@@ -156,25 +168,32 @@ async function generateOneScene(
     signal: AbortSignal
   },
 ): Promise<string> {
+  const skillRules = loadMotionCraftSkill()
   const system = [
     "You are a master motion-graphics engineer (3Blue1Brown / Kurzgesagt / Branch Education / LEMMiNO caliber).",
     "Your job is to write a UNIQUE, BESPOKE React + inline SVG animation component that LITERALLY visually illustrates what the narrator is saying in this exact beat.",
     "Return ONLY a JSON object: { \"code\": \"...valid TSX source...\" }",
     "",
-    "STRICT VISUAL RULES:",
-    "- NEVER make a generic card, generic bullet list, generic radar ring, or generic bar chart unless the narration is literally about a radar or bar chart.",
-    "- DRAW THE ACTUAL PHYSICAL OBJECTS, MECHANISMS, VEHICLES, BUILDINGS, FORCES, ARROWS, WAVES, OR SCENES described in the narration using rich, multi-layered inline SVG (`viewBox=\"0 0 1920 1080\"`).",
-    "- Animate the actual action being described using `frame` (0 to `durationInFrames`): objects moving, rotating, bending, colliding, flowing, lighting up, zooming, splitting apart, drawing via `strokeDashoffset`, glowing via SVG `<filter>` / `<linearGradient>`.",
-    "- Dark Minimalist Tech palette: transparent background (canvas is `#07090e`), crisp crisp white `#f4f4f5`, slate `#334155`, cyan `#38bdf8`, amber `#f59e0b`, crimson `#ef4444` for danger/failure, emerald `#10b981` for recovery.",
-    "- Leave the bottom 160px clear for captions and top 70px clear for the progress/header bar. Keep main visual artwork centered in y=120..880.",
-    "- Include 1-3 crisp technical SVG `<text>` labels/callouts directly pointing to parts of your drawing (fontFamily='Consolas, monospace').",
+    skillRules,
+    "",
+    "AVAILABLE PRIMITIVES (import from './primitives'):",
+    "- CameraMove({ frame, durationInFrames, zoomFrom, zoomTo, panXFrom, panXTo, shakeAt, children })",
+    "- GlassCard({ frame, fps, delay, accent, style, children })",
+    "- StageBadge({ label, color })",
+    "- DataCounter({ frame, startFrame, durationFrames, from, to, decimals, prefix, suffix, color, fontSize })",
+    "- ForceArrow({ x1, y1, x2, y2, progress, color, strokeWidth, label })  (use inside <svg>)",
+    "- CalloutPin({ x, y, dx, dy, label, sublabel, progress, color })       (use inside <svg>)",
+    "- PulseRing({ cx, cy, frame, maxRadius, color })                       (use inside <svg>)",
+    "- easeOutCubic(t), easeInOutCubic(t)",
+    "Also allowed: crisp icons from 'lucide-react' (e.g. AlertTriangle, Zap, Shield, Cpu, Compass, Radio, Waves, Wind, Anchor, Clock, Gauge, Layers).",
     "",
     "STRICT CODE RULES:",
-    "- Import ONLY from 'react' and 'remotion' (`import React from 'react'` and `import { interpolate, spring } from 'remotion'`). NO other imports!",
+    "- Import ONLY from 'react', 'remotion', 'lucide-react', and './primitives'. NO other imports!",
     "- Export: `export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number })`",
+    "- Wrap your root output in `<CameraMove frame={frame} durationInFrames={durationInFrames} ...>`.",
     "- Always guard `interpolate(val, [a, b], [c, d], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })` with strictly increasing input ranges (`a < b`).",
     "- Never use `Math.random()` (use deterministic math like `Math.sin(i * 12.9898)`).",
-    "- Keep code clean, self-contained, 55-120 lines.",
+    "- Keep code clean, self-contained, 65-140 lines.",
   ].join("\n")
 
   const baseUser = [

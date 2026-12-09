@@ -114,12 +114,22 @@ describe("full local episode pipeline", () => {
     assert.ok(failedNames.includes("sources_attributed"))
   })
 
-  test("validateSceneCode accepts clean SVG/React scene and rejects unsafe imports", () => {
+  test("validateSceneCode accepts clean SVG/React scene with primitives + lucide and rejects unsafe imports", () => {
     const good = `import React from 'react'
 import { interpolate } from 'remotion'
+import { Zap } from 'lucide-react'
+import { CameraMove, ForceArrow, CalloutPin } from './primitives'
 export default function Scene({ frame, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
-  const x = interpolate(frame, [0, durationInFrames], [100, 900], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
-  return <svg viewBox="0 0 1920 1080"><circle cx={x} cy={540} r={40} fill="#38bdf8" /></svg>
+  const p = interpolate(frame, [0, durationInFrames], [0, 1], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  return (
+    <CameraMove frame={frame} durationInFrames={durationInFrames}>
+      <Zap color="#f59e0b" />
+      <svg viewBox="0 0 1920 1080">
+        <ForceArrow x1={200} y1={500} x2={800} y2={500} progress={p} label="WIND LOAD" />
+        <CalloutPin x={800} y={500} label="STAY CABLE" progress={p} />
+      </svg>
+    </CameraMove>
+  )
 }`
     assert.equal(validateSceneCode(good), null)
     assert.match(validateSceneCode(`import fs from 'node:fs'\nexport default function Scene(){ return <div/> }`) ?? "", /forbidden/)

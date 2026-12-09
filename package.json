@@ -19,6 +19,7 @@
     "@aws-sdk/client-s3": "^3.1186.0",
     "@remotion/bundler": "^4.0.549",
     "@remotion/renderer": "^4.0.549",
+    "lucide-react": "^1.89.0",
     "msedge-tts": "^2.1.1",
     "pg": "^8.23.1",
     "react": "^19.3.1",

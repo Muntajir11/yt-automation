@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, statSync } from "node:fs"
-import { mkdir, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, writeFile } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { dirname, extname, join, relative, resolve, sep } from "node:path"
@@ -119,6 +119,10 @@ async function buildDynamicEpisodeBundle(workDir: string, scenes: NonNullable<Re
   const projectRoot = resolve(here, "../../..")
   const captionsImport = resolve(here, "../../remotion/Captions.tsx").replace(/\\/g, "/")
   const vfxCompsImport = resolve(here, "../../remotion/vfx/components.tsx").replace(/\\/g, "/")
+  const primitivesSrc = resolve(here, "../../remotion/primitives.tsx")
+  if (existsSync(primitivesSrc)) {
+    await copyFile(primitivesSrc, join(appDir, "primitives.tsx"))
+  }
 
   const imports: string[] = []
   const sceneTable: string[] = []
