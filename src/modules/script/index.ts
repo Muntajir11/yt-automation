@@ -132,7 +132,7 @@ export const scriptModule: FactoryModule = {
           "- Write natural, crisp spoken English (no clichés like 'In this video we will explore', 'buckle up', 'let us dive in', 'smash subscribe').",
           "- Use ONLY verified facts from the research brief. Do NOT invent names, dates, or statistics.",
           "- End cleanly when the story ends. Never pad to stretch runtime.",
-          "- Follow the assigned narrative structure so episodes do not share a single template.",
+          "- Break the script into 8 to 14 tight visual beats (about 15-30 words / 6-12 seconds per beat), where each beat describes ONE concrete physical object, mechanism, force, or event that an animator can literally draw.",
           "- Write shortScript as a standalone 20-55 second piece that makes its own complete point.",
         ].join("\n")
 

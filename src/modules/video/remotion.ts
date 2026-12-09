@@ -1,7 +1,8 @@
 import { createReadStream, existsSync, statSync } from "node:fs"
+import { mkdir, writeFile } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
-import { dirname, extname, relative, resolve, sep } from "node:path"
+import { dirname, extname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { bundle } from "@remotion/bundler"
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer"
@@ -107,20 +108,183 @@ async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: s
  * Supports 100% code-driven procedural VFX compositions (VfxEpisode, VfxShort, VfxThumbnail)
  * as well as legacy slide/video compositions.
  */
+/**
+ * Write and bundle a per-episode Remotion app containing bespoke LLM-coded TSX scenes.
+ */
+async function buildDynamicEpisodeBundle(workDir: string, scenes: NonNullable<RenderVideoRequest["generatedScenes"]>): Promise<string> {
+  const appDir = join(workDir, "dyn-remotion")
+  await mkdir(appDir, { recursive: true })
+
+  const here = dirname(fileURLToPath(import.meta.url))
+  const projectRoot = resolve(here, "../../..")
+  const captionsImport = resolve(here, "../../remotion/Captions.tsx").replace(/\\/g, "/")
+  const vfxCompsImport = resolve(here, "../../remotion/vfx/components.tsx").replace(/\\/g, "/")
+
+  const imports: string[] = []
+  const sceneTable: string[] = []
+
+  for (let i = 0; i < scenes.length; i++) {
+    const s = scenes[i]!
+    const file = `Scene${String(i + 1).padStart(2, "0")}.tsx`
+    await writeFile(join(appDir, file), s.code, "utf8")
+    imports.push(`import Scene${i + 1} from "./${file}"`)
+    sceneTable.push(`  { id: ${s.id}, startSec: ${s.startSec}, endSec: ${s.endSec}, Comp: Scene${i + 1} },`)
+  }
+
+  const entryTsx = `import React from "react"
+import { AbsoluteFill, Audio, Composition, Sequence, interpolate, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
+import { Captions } from "${captionsImport}"
+import { CinemaVfxOverlay, ParticleField } from "${vfxCompsImport}"
+${imports.join("\n")}
+
+const SCENES = [
+${sceneTable.join("\n")}
+]
+
+const SceneRunner: React.FC<{ Comp: React.FC<{ frame: number; fps: number; durationInFrames: number }>; durationInFrames: number; whooshUrl?: string }> = ({ Comp, durationInFrames, whooshUrl }) => {
+  const frame = useCurrentFrame()
+  const { fps } = useVideoConfig()
+  const fadeIn = interpolate(frame, [0, 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+  const fadeOut = interpolate(frame, [Math.max(1, durationInFrames - 8), durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+  return (
+    <AbsoluteFill style={{ opacity: fadeIn * fadeOut }}>
+      {whooshUrl ? <Sequence from={0} durationInFrames={30}><Audio src={whooshUrl} volume={0.3} /></Sequence> : null}
+      <Comp frame={frame} fps={fps} durationInFrames={durationInFrames} />
+    </AbsoluteFill>
+  )
+}
+
+const DynamicEpisode: React.FC<{
+  title: string
+  audioUrl: string
+  musicUrl?: string
+  whooshUrl?: string
+  durationSec: number
+  words: { text: string; startSec: number; endSec: number }[]
+}> = ({ title, audioUrl, musicUrl, whooshUrl, durationSec, words }) => {
+  const frame = useCurrentFrame()
+  const { fps, durationInFrames } = useVideoConfig()
+  const gridShift = (frame * 0.4) % 48
+  const progress = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100)
+
+  return (
+    <AbsoluteFill
+      style={{
+        backgroundColor: "#07090e",
+        backgroundImage:
+          "linear-gradient(rgba(56,189,248,0.038) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.038) 1px, transparent 1px)",
+        backgroundSize: "48px 48px",
+        backgroundPosition: \`\${gridShift}px \${gridShift}px\`,
+      }}
+    >
+      <ParticleField count={32} color="#38bdf8" />
+      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5, background: "rgba(255,255,255,0.08)", zIndex: 40 }}>
+        <div style={{ width: \`\${progress}%\`, height: "100%", background: "linear-gradient(90deg, #38bdf8, #f59e0b)" }} />
+      </div>
+      <div
+        style={{
+          position: "absolute",
+          top: 20,
+          left: 80,
+          right: 80,
+          display: "flex",
+          justifyContent: "space-between",
+          fontFamily: "Consolas, ui-monospace, monospace",
+          fontSize: 15,
+          color: "rgba(244,244,245,0.65)",
+          zIndex: 25,
+        }}
+      >
+        <span>{title}</span>
+        <span>{Math.round(durationSec)}s</span>
+      </div>
+
+      {SCENES.map((s, i) => {
+        const from = Math.max(0, Math.round(s.startSec * fps))
+        const nextFrom = i < SCENES.length - 1 ? Math.round(SCENES[i + 1]!.startSec * fps) : durationInFrames
+        const len = Math.max(fps, nextFrom - from)
+        return (
+          <Sequence key={s.id} from={from} durationInFrames={len}>
+            <SceneRunner Comp={s.Comp} durationInFrames={len} whooshUrl={whooshUrl} />
+          </Sequence>
+        )
+      })}
+
+      <Captions words={words} wordsPerLine={7} fontSize={36} bottomOffset={34} />
+      <CinemaVfxOverlay />
+      {audioUrl ? <Audio src={audioUrl} /> : null}
+      {musicUrl ? (
+        <Audio
+          src={musicUrl}
+          loop
+          volume={(f) =>
+            Math.min(
+              interpolate(f, [0, fps], [0, 0.13], { extrapolateRight: "clamp" }),
+              interpolate(f, [Math.max(1, durationInFrames - fps * 1.5), durationInFrames], [0.13, 0], {
+                extrapolateLeft: "clamp",
+                extrapolateRight: "clamp",
+              }),
+            )
+          }
+        />
+      ) : null}
+    </AbsoluteFill>
+  )
+}
+
+const Root: React.FC = () => (
+  <Composition
+    id="DynamicEpisode"
+    component={DynamicEpisode as unknown as React.FC<Record<string, unknown>>}
+    durationInFrames={300}
+    fps={30}
+    width={1920}
+    height={1080}
+    defaultProps={{ title: "", audioUrl: "", durationSec: 10, words: [] }}
+    calculateMetadata={({ props }) => {
+      const p = props as { durationSec?: number }
+      return { durationInFrames: Math.max(30, Math.ceil((p.durationSec || 10) * 30)) }
+    }}
+  />
+)
+
+registerRoot(Root)
+`
+  const entryPath = join(appDir, "index.tsx")
+  await writeFile(entryPath, entryTsx, "utf8")
+
+  return bundle({
+    entryPoint: entryPath,
+    webpackOverride: (config) => ({
+      ...config,
+      resolve: {
+        ...config.resolve,
+        modules: [join(projectRoot, "node_modules"), ...(config.resolve?.modules ?? ["node_modules"])],
+        extensionAlias: {
+          ".js": [".ts", ".tsx", ".js"],
+          ...(config.resolve?.extensionAlias ?? {}),
+        },
+      },
+    }),
+  })
+}
+
 export function createRemotionProvider(): MediaProvider {
   return {
     async renderSlideshow(req: RenderVideoRequest): Promise<{ durationSec: number }> {
       const isVertical = req.height > req.width
+      const hasCustom = Boolean(req.generatedScenes?.length) && !isVertical
       const useVfx = Boolean(req.vfxScenes?.length) || req.slides.length === 0
       const durationSec = Math.max(
         3,
         req.durationSec ??
-          (req.vfxScenes?.reduce((a, s) => a + Math.max(1, s.durationSec), 0) ||
+          (req.generatedScenes?.at(-1)?.endSec ||
+            req.vfxScenes?.reduce((a, s) => a + Math.max(1, s.durationSec), 0) ||
             req.slides.reduce((a, s) => a + Math.max(1, s.durationSec), 0) ||
             10),
       )
 
-      const serveUrl = await getBundleLocation()
+      const serveUrl = hasCustom ? await buildDynamicEpisodeBundle(req.workDir, req.generatedScenes!) : await getBundleLocation()
       const assets = await startAssetServer(req.workDir)
       const sfx: SfxUrls | undefined = req.sfxPaths
         ? {
@@ -132,7 +296,18 @@ export function createRemotionProvider(): MediaProvider {
         : undefined
 
       try {
-        if (useVfx && isVertical) {
+        if (hasCustom) {
+          const inputProps = {
+            title: req.title ?? "Engineering Story",
+            audioUrl: assets.urlFor(req.audioPath),
+            musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
+            whooshUrl: sfx?.whoosh,
+            durationSec,
+            words: req.words ?? [],
+          }
+          const composition = await selectComposition({ serveUrl, id: "DynamicEpisode", inputProps })
+          await renderMedia({ composition, serveUrl, codec: "h264", outputLocation: req.outputPath, inputProps })
+        } else if (useVfx && isVertical) {
           const inputProps: VfxShortProps = {
             title: req.title ?? "Engineering Short",
             kicker: req.kicker ?? "ENGINEERING BRIEF",

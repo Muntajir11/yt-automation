@@ -5,6 +5,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { packBundle, unpackBundle } from "../src/kernel/bundle.js"
 import type { FactoryModule } from "../src/kernel/types.js"
+import { animateModule, validateSceneCode } from "../src/modules/animate/index.js"
 import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
@@ -113,6 +114,17 @@ describe("full local episode pipeline", () => {
     assert.ok(failedNames.includes("sources_attributed"))
   })
 
+  test("validateSceneCode accepts clean SVG/React scene and rejects unsafe imports", () => {
+    const good = `import React from 'react'
+import { interpolate } from 'remotion'
+export default function Scene({ frame, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
+  const x = interpolate(frame, [0, durationInFrames], [100, 900], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  return <svg viewBox="0 0 1920 1080"><circle cx={x} cy={540} r={40} fill="#38bdf8" /></svg>
+}`
+    assert.equal(validateSceneCode(good), null)
+    assert.match(validateSceneCode(`import fs from 'node:fs'\nexport default function Scene(){ return <div/> }`) ?? "", /forbidden/)
+  })
+
   test("runs end-to-end and exports video.mp4, short.mp4, and thumbnail.jpg locally without uploading", async () => {
     let llmTurn = 0
     const fakeLlm: LlmProvider = {
@@ -172,13 +184,12 @@ describe("full local episode pipeline", () => {
         return {
           model: "fake-groq",
           text: JSON.stringify({
-            scenes: [
-              { beatId: 1, durationSec: 35, prompt: "1918 concrete ship launch, archival monochrome", stockQuery: "SS Atlantus", motion: "zoom-in", caption: "1918 launch" },
-              { beatId: 2, durationSec: 40, prompt: "clean blueprint cutaway of ship buoyancy", stockQuery: "buoyancy diagram", motion: "pan-right", caption: "Displacement" },
-              { beatId: 3, durationSec: 35, prompt: "weathered concrete ship hull in coastal surf", stockQuery: "shipwreck coast", motion: "zoom-out", caption: "Cape May wreck" },
-            ],
-            shortScene: { prompt: "vertical diagram of concrete hull floating", stockQuery: "cargo ship", caption: "How it floats" },
-            thumbnailPrompt: "dramatic 16:9 archival concrete ship hull in mist, high contrast",
+            code: `import React from 'react'
+import { interpolate } from 'remotion'
+export default function Scene({ frame, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
+  const x = interpolate(frame, [0, durationInFrames], [200, 1200], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
+  return <svg viewBox="0 0 1920 1080"><rect x={x} y={400} width={160} height={80} fill="#38bdf8" /></svg>
+}`,
           }),
         }
       },
@@ -227,7 +238,7 @@ describe("full local episode pipeline", () => {
       topicsModule,
       researchModule,
       scriptModule,
-      storyboardModule,
+      animateModule,
       voiceModule,
       picturesModule,
       videoModule,

@@ -2,6 +2,7 @@ import { execFile } from "node:child_process"
 import { promisify } from "node:util"
 import { StageError } from "../../kernel/errors.js"
 import type { VfxScene } from "../../remotion/vfx/types.js"
+import type { GeneratedScene } from "../animate/index.js"
 import type { MotionKind, SceneLayout } from "../storyboard/index.js"
 import type { ProceduralSfxPaths, WordTiming } from "../voice/index.js"
 
@@ -25,6 +26,7 @@ export interface RenderVideoRequest {
   statValue?: string
   slides: SlideInput[]
   vfxScenes?: VfxScene[]
+  generatedScenes?: GeneratedScene[]
   sfxPaths?: ProceduralSfxPaths
   audioPath: string
   musicPath?: string

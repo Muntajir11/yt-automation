@@ -68,13 +68,13 @@ export const exportModule: FactoryModule = {
   pipelines: [
     {
       name: "episode",
-      description: "1-click end-to-end 100% code-driven Remotion VFX episode -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
+      description: "1-click end-to-end bespoke Remotion animation episode -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
       steps: [
         { stage: "topics" },
         { stage: "research" },
         { stage: "script" },
-        { stage: "storyboard" },
         { stage: "voice" },
+        { stage: "animate" },
         { stage: "video" },
         { stage: "shorts" },
         { stage: "thumbnail" },
@@ -84,15 +84,15 @@ export const exportModule: FactoryModule = {
     },
     {
       name: "episode-reviewed",
-      description: "Same Remotion VFX pipeline, pausing for human review after topics and script.",
+      description: "Same bespoke Remotion pipeline, pausing for human review after topics and script.",
       steps: [
         { stage: "topics" },
         { gate: "topic.review" },
         { stage: "research" },
         { stage: "script" },
         { gate: "script.review" },
-        { stage: "storyboard" },
         { stage: "voice" },
+        { stage: "animate" },
         { stage: "video" },
         { stage: "shorts" },
         { stage: "thumbnail" },

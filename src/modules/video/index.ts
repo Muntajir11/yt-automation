@@ -2,8 +2,7 @@ import { copyFile, mkdir, readdir } from "node:fs/promises"
 import { existsSync } from "node:fs"
 import { join, resolve } from "node:path"
 import type { FactoryModule } from "../../kernel/types.js"
-import type { VfxScene } from "../../remotion/vfx/types.js"
-import type { StoryboardDoc } from "../storyboard/index.js"
+import type { AnimatedScenesDoc } from "../animate/index.js"
 import { ensureAmbientDrone, ensureProceduralSfx, type VoiceManifest } from "../voice/index.js"
 import { createFfmpegProvider, type MediaProvider } from "./ffmpeg.js"
 import { createRemotionProvider } from "./remotion.js"
@@ -47,36 +46,17 @@ export const videoModule: FactoryModule = {
   stages: [
     {
       name: "video",
-      description: "Renders the 1920x1080 100% code-driven Remotion VFX video with mastered voice, synced captions, SFX, and ambient score.",
-      needs: ["storyboard.json", "voice.json", "narration.wav", "narration.srt"],
+      description: "Renders the 1920x1080 video from bespoke per-beat animated TSX scenes (scenes.json) with mastered voice, synced captions, SFX, and score.",
+      needs: ["scenes.json", "voice.json", "narration.wav", "narration.srt"],
       produces: ["video.mp4", "video.json"],
       defaults: { maxAttempts: 2, timeoutMs: 600_000 },
       async run(ctx) {
-        const sb = await ctx.readJson<StoryboardDoc>("storyboard.json")
+        const scenesDoc = await ctx.readJson<AnimatedScenesDoc>("scenes.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
 
         const audioPath = await ctx.download("narration.wav")
         const srtPath = await ctx.download("narration.srt")
         const outputPath = join(ctx.workDir, "video.mp4")
-
-        const rawTotal = sb.scenes.reduce((a, s) => a + Math.max(1, s.durationSec), 0)
-        const scale = rawTotal > 0 ? voice.mainDurationSec / rawTotal : 1
-
-        const vfxScenes: VfxScene[] = sb.scenes.map((s) => ({
-          id: s.id,
-          durationSec: Math.max(3, s.durationSec * scale),
-          component: s.component,
-          kicker: s.kicker,
-          headline: s.headline,
-          subtext: s.subtext,
-          statValue: s.statValue,
-          statLabel: s.statLabel,
-          gaugePct: s.gaugePct,
-          alertEvent: s.alertEvent,
-          circuit: s.circuit,
-          bars: s.bars,
-          milestones: s.milestones,
-        }))
 
         const [sfxPaths, musicPath] = await Promise.all([
           ensureProceduralSfx(join(ctx.workDir, "sfx"), ctx.signal),
@@ -86,9 +66,9 @@ export const videoModule: FactoryModule = {
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
-            title: sb.title,
+            title: scenesDoc.title,
             slides: [],
-            vfxScenes,
+            generatedScenes: scenesDoc.scenes,
             sfxPaths,
             audioPath,
             musicPath,
@@ -107,9 +87,9 @@ export const videoModule: FactoryModule = {
           width: 1920,
           height: 1080,
           durationSec: durationSec || voice.mainDurationSec,
-          sceneCount: vfxScenes.length,
+          sceneCount: scenesDoc.scenes.length,
         }
-        ctx.log(`rendered 1920x1080 Remotion VFX video (${manifest.durationSec}s, ${vfxScenes.length} animated scenes)`)
+        ctx.log(`rendered 1920x1080 bespoke Remotion video (${manifest.durationSec}s, ${scenesDoc.scenes.length} unique scenes)`)
         await ctx.upload("video.mp4", outputPath, "video/mp4")
         await ctx.writeJson("video.json", manifest)
       },

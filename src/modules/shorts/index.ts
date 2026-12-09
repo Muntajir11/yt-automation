@@ -1,8 +1,8 @@
 import { writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import type { FactoryModule } from "../../kernel/types.js"
+import type { AnimatedScenesDoc } from "../animate/index.js"
 import type { ScriptDoc } from "../script/index.js"
-import type { StoryboardDoc } from "../storyboard/index.js"
 import { pickMusicTrack, type MediaProvider } from "../video/index.js"
 import { buildSrtFromText, ensureProceduralSfx, type VoiceManifest } from "../voice/index.js"
 
@@ -18,13 +18,13 @@ export const shortsModule: FactoryModule = {
   stages: [
     {
       name: "shorts",
-      description: "Renders the standalone 1080x1920 vertical Remotion VFX Short with synced captions, SFX, and score.",
-      needs: ["script.json", "storyboard.json", "voice.json", "short-narration.wav"],
+      description: "Renders the standalone 1080x1920 vertical Remotion Short with synced captions, SFX, and score.",
+      needs: ["script.json", "scenes.json", "voice.json", "short-narration.wav"],
       produces: ["short.mp4", "short.json"],
       defaults: { maxAttempts: 2, timeoutMs: 300_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
-        const sb = await ctx.readJson<StoryboardDoc>("storyboard.json")
+        const scenesDoc = await ctx.readJson<AnimatedScenesDoc>("scenes.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
 
         const audioPath = await ctx.download("short-narration.wav")
@@ -40,8 +40,8 @@ export const shortsModule: FactoryModule = {
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
             title: script.shortScript.title,
-            kicker: sb.scenes[0]?.kicker ?? "ENGINEERING SHORT",
-            statValue: sb.shortScene.statValue ?? sb.thumbnailStat,
+            kicker: scenesDoc.scenes[0]?.heading.toUpperCase() ?? "ENGINEERING SHORT",
+            statValue: scenesDoc.thumbnailStat,
             slides: [],
             sfxPaths,
             audioPath,
@@ -63,7 +63,7 @@ export const shortsModule: FactoryModule = {
           height: 1920,
           durationSec: durationSec || voice.shortDurationSec,
         }
-        ctx.log(`rendered 1080x1920 Remotion VFX Short (${manifest.durationSec}s)`)
+        ctx.log(`rendered 1080x1920 Remotion Short (${manifest.durationSec}s)`)
         await ctx.upload("short.mp4", outputPath, "video/mp4")
         await ctx.writeJson("short.json", manifest)
       },
