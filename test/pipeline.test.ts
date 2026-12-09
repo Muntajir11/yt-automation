@@ -193,14 +193,14 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
         }
         return {
           model: "fake-groq",
-          text: JSON.stringify({
-            code: `import React from 'react'
+          text: `\`\`\`tsx
+import React from 'react'
 import { interpolate } from 'remotion'
 export default function Scene({ frame, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
   const x = interpolate(frame, [0, durationInFrames], [200, 1200], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
   return <svg viewBox="0 0 1920 1080"><rect x={x} y={400} width={160} height={80} fill="#38bdf8" /></svg>
-}`,
-          }),
+}
+\`\`\``,
         }
       },
     }

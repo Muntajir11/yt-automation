@@ -6,7 +6,7 @@ import { StageError } from "../../kernel/errors.js"
 import { formatSkillsPrompt } from "../../kernel/skills.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import * as Primitives from "../../remotion/primitives.js"
-import { completeJson, type LlmProvider } from "../llm/index.js"
+import type { LlmProvider } from "../llm/index.js"
 import type { ScriptDoc } from "../script/index.js"
 import type { VoiceManifest, WordTiming } from "../voice/index.js"
 
@@ -71,11 +71,13 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): { id
 }
 
 /**
- * Strip markdown fences and normalize a generated TSX scene so it has a clean default export.
+ * Extract clean TSX code from an LLM response (handles ```tsx fences or raw TSX).
  */
 function cleanCode(raw: string): string {
-  return raw
-    .trim()
+  const trimmed = raw.trim()
+  const fenced = trimmed.match(/```(?:tsx|typescript|jsx|javascript)?\s*\n([\s\S]*?)```/i)
+  if (fenced && fenced[1]) return fenced[1].trim()
+  return trimmed
     .replace(/^```(?:tsx|typescript|jsx|javascript)?\s*/i, "")
     .replace(/\s*```$/i, "")
     .trim()
@@ -168,7 +170,7 @@ async function generateOneScene(
   const system = [
     "You are a master motion-graphics engineer (3Blue1Brown / Kurzgesagt / Branch Education / LEMMiNO caliber).",
     "Your job is to write a UNIQUE, BESPOKE React + inline SVG animation component that LITERALLY visually illustrates what the narrator is saying in this exact beat.",
-    "Return ONLY a JSON object: { \"code\": \"...valid TSX source...\" }",
+    "Output ONLY raw TypeScript/TSX code (optionally inside a single ```tsx code fence). Do NOT wrap in JSON and do NOT add explanations.",
     "",
     skillRules,
     "",
@@ -200,7 +202,7 @@ async function generateOneScene(
     `Visual cue: ${args.visualCue}`,
     args.previousSummary ? `Previous scene drew: ${args.previousSummary} (make this scene visually DISTINCT and fresh!)` : "",
     "",
-    'Return JSON: { "code": "import React from \'react\'\\nimport { interpolate, spring } from \'remotion\'\\n..." }',
+    "Output ONLY the complete TSX code starting with `import React from 'react'`.",
   ]
     .filter(Boolean)
     .join("\n")
@@ -212,19 +214,20 @@ async function generateOneScene(
     const userPrompt =
       attempt === 1
         ? baseUser
-        : `${baseUser}\n\nYour previous TSX code failed validation with error:\n${lastError}\n\nFix the code and return valid JSON { "code": "..." }.`
+        : `${baseUser}\n\nYour previous TSX code failed validation with error:\n${lastError}\n\nFix the code and output ONLY the corrected TSX code.`
 
-    const { data } = await completeJson<{ code?: unknown }>(llm, {
+    const res = await llm.complete({
       messages: [
         { role: "system", content: system },
         { role: "user", content: userPrompt },
       ],
+      json: false,
       temperature: attempt === 1 ? 0.65 : 0.25,
       maxTokens: 4096,
       signal: args.signal,
     })
 
-    const code = typeof data?.code === "string" ? cleanCode(data.code) : ""
+    const code = cleanCode(res.text)
     lastCode = code
     const err = validateSceneCode(code)
     if (!err) return code
@@ -245,7 +248,7 @@ export const animateModule: FactoryModule = {
       description: "Writes a unique, bespoke animated React+SVG Remotion scene for every spoken beat, aligned to exact voice timestamps and compile-verified.",
       needs: ["script.json", "voice.json"],
       produces: ["scenes.json"],
-      defaults: { maxAttempts: 2, timeoutMs: 360_000 },
+      defaults: { maxAttempts: 2, timeoutMs: 600_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
