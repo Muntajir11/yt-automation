@@ -6,8 +6,8 @@ A **side hustle**, tuned for low upkeep and low risk, not maximum volume. A huma
 
 ## Channel identity
 
-- **Niche:** Engineering & Tech Stories (how things broke, worked, or changed the world).
-- **Visual style:** Dark Minimalist Tech (charcoal `#0b0d11`, subtle engineering grid, high-contrast amber/cyan stat cards, framed visuals, exact word-synced captions rendered via Remotion).
+- **Primary direction (decided 2026-12-09):** Mind-bending 90-second visual short films (pure cinema, no narrator/caption slop), built with the `cinema` pipeline: Groq (`cinema.concept` + `cinema.shotlist`) → Google Flow (**Nano Banana 3** Characters/Keyframes + **Veo 3.1 Fast** 8s shots with native SFX) → FFmpeg cinema edit (`cinema.edit`, 2.39:1 widescreen letterbox, ducked score from `music/`, vertical Short teaser, poster thumbnail).
+- **Secondary documentary pipeline (`episode`):** Engineering & Tech Stories in Dark Minimalist Tech (Remotion), kept available as a separate pipeline.
 
 ## What it is
 

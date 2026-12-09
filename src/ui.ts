@@ -190,6 +190,7 @@ async function loadHeaderAndCatalog() {
   const prev = sel.value;
   sel.innerHTML = cat.pipelines.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
   if (prev && cat.pipelines.some((p) => p.name === prev)) sel.value = prev;
+  else if (cat.pipelines.some((p) => p.name === "cinema")) sel.value = "cinema";
   else if (cat.pipelines.some((p) => p.name === "episode")) sel.value = "episode";
 
   $("catalogInfo").textContent =
@@ -284,6 +285,7 @@ async function loadDetail() {
       '<table><thead><tr><th>Step</th><th>Status</th><th>Provider</th><th>Duration</th><th>Logs & Errors</th><th>Action</th></tr></thead>' +
       '<tbody>' + stepRows + '</tbody></table>' +
     '</div>' +
+    '<div id="cinemaBoard"></div>' +
     '<div class="card">' +
       '<h2>Artifacts</h2>' +
       '<table><thead><tr><th>ID</th><th>File</th><th>Type</th><th>Size</th><th>Inspect</th></tr></thead>' +
@@ -322,6 +324,68 @@ async function loadDetail() {
       } else {
         box.innerHTML = '<p class="muted">Binary file — use Download.</p>';
       }
+    };
+  });
+
+  // Render Director's Prompt Sheet for cinema episodes (1-click Copy for Nano Banana 3 + Veo 3.1)
+  const conceptArt = [...d.artifacts].reverse().find((a) => a.name === "concept.json");
+  const shotlistArt = [...d.artifacts].reverse().find((a) => a.name === "shotlist.json");
+  if (conceptArt || shotlistArt) {
+    renderCinemaBoard(e.id, conceptArt, shotlistArt);
+  }
+}
+
+async function renderCinemaBoard(epId, conceptArt, shotlistArt) {
+  const host = $("cinemaBoard");
+  if (!host) return;
+  const [concept, shotlist] = await Promise.all([
+    conceptArt ? fetch("/api/artifacts/" + conceptArt.id).then((r) => r.json()) : null,
+    shotlistArt ? fetch("/api/artifacts/" + shotlistArt.id).then((r) => r.json()) : null,
+  ]);
+  const prompts = [];
+  const addPromptBtn = (label, text) => {
+    const idx = prompts.push(text) - 1;
+    return '<button class="sm copyPromptBtn" data-pidx="' + idx + '">' + esc(label) + '</button>';
+  };
+
+  let html = '<div class="card"><h2>Director&apos;s Prompt Sheet (Google Flow: Nano Banana 3 + Veo 3.1)</h2>';
+  html += '<p class="muted mono">Drop generated clips as <strong>shot-01.mp4</strong> .. <strong>shot-12.mp4</strong> (+ optional <strong>poster.jpg</strong>) into <strong>clips/episode-' + epId + '/</strong>, then click Approve.</p>';
+
+  if (concept) {
+    html += '<div style="margin-bottom:12px"><strong>' + esc(concept.title) + '</strong> — ' + esc(concept.logline) +
+      '<div class="muted" style="margin-top:4px"><strong>Twist:</strong> ' + esc(concept.twist) + '</div>' +
+      '<div class="muted mono" style="margin-top:4px">Visual Bible: ' + esc(concept.visualBible.palette) + ' | ' + esc(concept.visualBible.cameraStyle) + '</div></div>';
+    html += '<table><thead><tr><th>Character (Nano Banana 3)</th><th>Prompt</th><th>Copy</th></tr></thead><tbody>' +
+      (concept.characters || []).map((c) =>
+        '<tr><td class="mono"><strong>' + esc(c.name) + '</strong><div class="muted">' + esc(c.role) + '</div></td>' +
+        '<td style="font-size:12px">' + esc(c.nanoBananaPrompt) + '</td>' +
+        '<td>' + addPromptBtn("Copy Character", c.nanoBananaPrompt) + '</td></tr>'
+      ).join("") + '</tbody></table>';
+  }
+
+  if (shotlist) {
+    html += '<div class="row" style="margin:12px 0"><strong>Poster (16:9 Nano Banana 3):</strong> ' +
+      addPromptBtn("Copy Poster Prompt", shotlist.posterPrompt) + '</div>';
+    html += '<table><thead><tr><th>Shot</th><th>Act / Chars</th><th>Nano Banana 3 Keyframe</th><th>Veo 3.1 Motion + SFX</th></tr></thead><tbody>' +
+      (shotlist.shots || []).map((s) =>
+        '<tr>' +
+        '<td class="mono"><strong>shot-' + String(s.id).padStart(2, "0") + '.mp4</strong><div class="muted">' + s.durationSec + 's</div></td>' +
+        '<td class="mono">' + esc(s.act) + '<div class="muted">' + esc((s.attachCharacters || []).join(", ") || "none") + '</div></td>' +
+        '<td style="font-size:12px">' + addPromptBtn("Copy Keyframe", s.keyframePrompt) + '<div style="margin-top:4px">' + esc(s.keyframePrompt) + '</div></td>' +
+        '<td style="font-size:12px">' + addPromptBtn("Copy Veo Motion", s.motionPrompt) + '<div style="margin-top:4px">' + esc(s.motionPrompt) + '</div></td>' +
+        '</tr>'
+      ).join("") + '</tbody></table>';
+  }
+
+  html += '</div>';
+  host.innerHTML = html;
+  host.querySelectorAll(".copyPromptBtn").forEach((btn) => {
+    btn.onclick = async () => {
+      const txt = prompts[Number(btn.dataset.pidx)] || "";
+      await navigator.clipboard.writeText(txt);
+      const old = btn.textContent;
+      btn.textContent = "Copied!";
+      setTimeout(() => { btn.textContent = old; }, 1200);
     };
   });
 }

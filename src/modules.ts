@@ -1,4 +1,5 @@
 import type { FactoryModule } from "./kernel/types.js"
+import { cinemaModule } from "./modules/cinema/index.js"
 import { demoModule } from "./modules/demo/index.js"
 import { exportModule } from "./modules/export/index.js"
 import { llmModule } from "./modules/llm/index.js"
@@ -23,6 +24,7 @@ import { voiceModule } from "./modules/voice/index.js"
 export const modules: FactoryModule[] = [
   demoModule,
   llmModule,
+  cinemaModule,
   topicsModule,
   researchModule,
   scriptModule,
