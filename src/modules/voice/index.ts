@@ -1,4 +1,4 @@
-import { KokoroTTS } from "kokoro-js"
+import { KokoroTTS, TextSplitterStream } from "kokoro-js"
 import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts"
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
@@ -294,7 +294,12 @@ export function createKokoroLocalProvider(opts: { defaultVoice?: string } = {}):
         const words: WordTiming[] = []
         let cursorSec = 0
 
-        for await (const part of tts.stream(clean, { voice, speed })) {
+        // kokoro-js only emits the LAST sentence of a plain string once the splitter is closed; without close()
+        // the stream waits forever for more text (the voice stage looked "stuck" on beat 1).
+        const splitter = new TextSplitterStream()
+        splitter.push(clean)
+        splitter.close()
+        for await (const part of tts.stream(splitter, { voice, speed })) {
           if (req.signal?.aborted) throw new StageError("Kokoro local TTS aborted", true)
           const samples = part.audio.audio
           sampleRate = part.audio.sampling_rate || 24000
