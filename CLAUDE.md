@@ -10,17 +10,19 @@ full procedure. The split:
 - **Claude** (creative work, from scratch each time): trending topic ideas, fact-checking from real sources, the
   script and Short script, the film, the Short and 3 thumbnails in **Lemo-Opuscar** (`/lemo-opuscar:lemo-opuscar`),
   titles, description and tags. **Ask the user which Opuscar style for every video before any film work.**
-- **The user**: picks the topic and the style, records the narration in their own voice studio (cloned voice)
-  from `VOICEOVER.md`, watches the result, runs the upload.
+- **The user**: picks the topic and the style, watches the result, runs the upload.
+- **Narration, for now: the engine's default voice** (`kit voice N` runs the pipeline's own voice stage: Kokoro
+  locally, mastered to -14 LUFS, word timings). Recording their own voice is optional, only when the user asks:
+  `kit voiceover N` -> they save `voice/section-NN.wav` + `short.wav` -> `kit voice N --recorded`.
 - **The episode kit** (`npm run kit -- <command> N`, `src/kit.ts`, tests in `test/kit.test.ts`): the repetitive
   steps, on one folder, with no server or database:
-  `new` -> `check N` (script rules) -> `voiceover N` -> `voice N` (join recordings, -14 LUFS, word timings,
-  captions) -> `finish N` (QC + upload folder) -> `upload N` (private; **only the user runs it**).
+  `new` -> `check N` (script rules) -> `voice N` (narration, captions, timings) -> `finish N` (QC + upload
+  folder) -> `upload N` (private; **only the user runs it**).
 
 ## Folders (generated media: never commit)
 
-- `studio/episode-N/`: `script.json` and `youtube.json` (Claude), `VOICEOVER.md`, `voice/` (the user's
-  `section-NN.wav` + `short.wav`), `audio/` (kit voice), `film/` (Opuscar projects), `final/` (video.mp4,
+- `studio/episode-N/`: `script.json` and `youtube.json` (Claude), `audio/` (kit voice), optional `VOICEOVER.md`
+  + `voice/` (the user's recordings), `film/` (Opuscar projects), `final/` (video.mp4,
   short.mp4, thumbnails), `finish.json`
 - `output/episode-N-<slug>/`: the upload folder (`video.mp4`, `short.mp4`, thumbnails, `UPLOAD.md`, `youtube.json`,
   `description.txt`, `tags.txt`, `narration.srt`, `script.json`, `qc.json`). Earlier episodes here are what the
@@ -39,7 +41,7 @@ metadata and upload code. The dashboard is still where the one-time "Connect You
 - Never print, ask for or commit secrets; `.env` is gitignored.
 - The user starts the dev server themselves (`npm.cmd run dev`). Do not start one; stop only processes you started.
 - pglite is single-process: `npm run cli` and `scripts/run-stage.ts` cannot run while the server runs.
-- Free tiers only. Episodes are 2-3 minutes. No local voice cloning or voice synthesis for /make-video.
+- Free tiers only. Episodes are 2-3 minutes. No voice cloning by the kit; the default voice is the engine's TTS.
 - Uploads are always private and only ever started by the user. Never upload yourself.
 - Commit small and clearly; never commit generated media; do not push without asking.
 - In template-literal UI code (`src/ui.ts`), a JS newline inside the page script must be written `"\\n"`.

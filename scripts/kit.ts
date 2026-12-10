@@ -3,13 +3,16 @@
 //
 //   npm run kit -- new                 make studio/episode-N/ (next free number)
 //   npm run kit -- check N             check script.json (length, stock phrases, repetition, originality, sources)
-//   npm run kit -- voiceover N         write VOICEOVER.md: one numbered block per file for the user to record
-//   npm run kit -- voice N             join the recordings, -14 LUFS, word timings -> audio/ (narration, short, srt, voice.json)
+//   npm run kit -- voice N             narrate with the engine's default voice -> audio/ (narration, short, srt, voice.json)
+//   npm run kit -- voiceover N         (recording instead) write VOICEOVER.md: one numbered block per file to record
+//   npm run kit -- voice N --recorded  (recording instead) join the user's recordings in voice/, -14 LUFS, word timings
 //   npm run kit -- finish N            QC the finished media and build output/episode-N-<slug>/ with UPLOAD.md
 //   npm run kit -- upload N            upload to YouTube as PRIVATE. Only the user runs this.
 import { buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
 
-const [cmd, arg] = process.argv.slice(2)
+const args = process.argv.slice(2)
+const recorded = args.includes("--recorded")
+const [cmd, arg] = args.filter((a) => !a.startsWith("--"))
 const id = Number(arg)
 const needId = () => {
   if (!Number.isInteger(id) || id < 1) throw new KitError(`usage: npm run kit -- ${cmd} <episode number>`)
@@ -41,9 +44,9 @@ try {
     }
     case "voice": {
       needId()
-      const v = await buildVoice(id, console.log)
+      const v = await buildVoice(id, recorded ? { kind: "recorded" } : { kind: "engine" }, console.log)
       console.log(`audio ready in ${v.dir}: ${v.files.join(", ")}`)
-      console.log(`main ${v.manifest.mainDurationSec}s, Short ${v.manifest.shortDurationSec}s, ${v.manifest.beatTimings?.length ?? 0} sections timed`)
+      console.log(`${recorded ? "your recordings" : `engine voice (${v.manifest.voice})`}: main ${v.manifest.mainDurationSec}s, Short ${v.manifest.shortDurationSec}s, ${v.manifest.beatTimings?.length ?? 0} sections timed`)
       break
     }
     case "finish": {
@@ -69,7 +72,7 @@ try {
       break
     }
     default:
-      console.log("usage: npm run kit -- <new | check N | voiceover N | voice N | finish N | upload N>")
+      console.log("usage: npm run kit -- <new | check N | voice N [--recorded] | voiceover N | finish N | upload N>")
       if (cmd) process.exitCode = 2
   }
 } catch (err) {

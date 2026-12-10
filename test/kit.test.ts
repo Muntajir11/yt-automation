@@ -6,6 +6,8 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
 import type { YouTubeMeta } from "../src/modules/publish/index.js"
+import type { TtsProvider } from "../src/modules/voice/index.js"
+import { existsSync } from "node:fs"
 
 function silentWav(seconds: number, sampleRate = 24000): Buffer {
   const dataLen = Math.round(seconds * sampleRate) * 2
@@ -41,7 +43,7 @@ const sentence = (seed: number, n: number) =>
   `${Array.from({ length: n }, (_, i) => `${vocab[(seed * 7 + i * 3) % vocab.length]}${seed}x${i}`).join(" ")}.`
 
 describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }, () => {
-  test("new -> check -> voiceover -> voice -> finish builds the upload folder; upload refuses a failed QC", async () => {
+  test("new -> check -> voice (recorded and engine) -> finish builds the upload folder; upload refuses a failed QC", async () => {
     const root = await mkdtemp(join(tmpdir(), "yf-kit-"))
     const old = { studio: process.env.STUDIO_DIR, output: process.env.OUTPUT_DIR, groq: process.env.GROQ_API_KEY }
     process.env.STUDIO_DIR = join(root, "studio")
@@ -72,15 +74,37 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.deepEqual(vo.files, ["section-01.wav", "section-02.wav", "section-03.wav", "section-04.wav", "section-05.wav", "short.wav"])
       assert.match(await readFile(vo.sheet, "utf8"), /## section-05\.wav/)
 
-      await assert.rejects(buildVoice(ep.id), /missing recordings.*section-01\.wav/)
+      await assert.rejects(buildVoice(ep.id, { kind: "recorded" }), /missing recordings.*section-01\.wav/)
       for (const f of vo.files.slice(0, 5)) await writeFile(join(vo.voiceDir, f), silentWav(12))
       await writeFile(join(vo.voiceDir, "short.wav"), silentWav(20))
-      const voice = await buildVoice(ep.id)
+      const voice = await buildVoice(ep.id, { kind: "recorded" })
       assert.equal(voice.manifest.voice, "recorded")
       assert.equal(voice.manifest.beatTimings?.length, 5)
       assert.equal(voice.manifest.mainWords.map((w) => w.text).join(" "), sections.map((s) => s.narration).join(" "))
       const voiceJson = JSON.parse(await readFile(join(voice.dir, "voice.json"), "utf8")) as { sections: { heading: string; startSec: number }[] }
       assert.equal(voiceJson.sections[1]!.heading, "Part 2")
+
+      // Default narration: the engine's own voice stage, with its provider fallback order.
+      const spoken: string[] = []
+      const failing: TtsProvider = {
+        async synthesize() {
+          throw new Error("offline")
+        },
+      }
+      const fake: TtsProvider = {
+        async synthesize(req) {
+          spoken.push(req.text)
+          return { audio: silentWav(req.text.length > 300 ? 12 : 20), contentType: "audio/wav", durationSec: req.text.length > 300 ? 12 : 20 }
+        },
+      }
+      const engine = await buildVoice(ep.id, { kind: "engine", providers: [{ name: "down", impl: failing }, { name: "fake", impl: fake }] })
+      assert.equal(spoken.length, 6) // 5 sections + the Short
+      assert.equal(engine.manifest.beatTimings?.length, 5)
+      assert.ok(engine.manifest.mainDurationSec > 60, String(engine.manifest.mainDurationSec))
+      const engineJson = JSON.parse(await readFile(join(engine.dir, "voice.json"), "utf8")) as { source: string; sections: { heading: string }[] }
+      assert.equal(engineJson.source, "engine")
+      assert.equal(engineJson.sections[4]!.heading, "Part 5")
+      assert.ok(engine.files.every((f) => existsSync(join(engine.dir, f))))
 
       await assert.rejects(finishEpisode(ep.id), /youtube\.json is missing/)
       await writeFile(

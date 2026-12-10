@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process"
+import type { StageContext } from "./kernel/types.js"
 import { existsSync } from "node:fs"
 import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -11,21 +12,22 @@ import type { ResearchBrief } from "./modules/research/index.js"
 import { parseScriptDoc, type ScriptDoc } from "./modules/script/index.js"
 import { checkScript, findRecordings, renderVoiceoverSheet, studioDir, studioRoot, voiceoverFileNames } from "./modules/studio/index.js"
 import { DEFAULT_EPISODE_SEC, type TopicSpec } from "./modules/topics/index.js"
-import { assembleRecordedVoice, buildSrtFromWords, type RecordedFile, type VoiceManifest } from "./modules/voice/index.js"
+import { assembleRecordedVoice, buildSrtFromWords, voiceModule, type RecordedFile, type TtsProvider, type VoiceManifest } from "./modules/voice/index.js"
 import { ffmpegBin } from "./modules/voice/audio.js"
 import { uploadEpisodeFolder, type UploadProgress, type UploadRecord } from "./modules/youtube/uploader.js"
 
 /**
  * The episode kit: the repetitive steps of making one video, as plain functions on one folder
  * (studio/episode-N/). Claude does the creative work (topic, research, script, film, thumbnails, titles); the kit
- * checks, joins the recorded voice, assembles the upload folder and uploads (private) when the user runs it.
+ * checks, makes the narration (the engine's voice, or the user's recordings), assembles the upload folder and uploads (private) when the user runs it.
  *
  * studio/episode-N/
  *   script.json        Claude: { title, style, structure, musicMood, targetDurationSec, beats: [{ heading, narration }],
  *                      shortScript: { title, narration, visualCue }, description, sources: [{ title, url }] }
- *   VOICEOVER.md       kit voiceover: one numbered block per file to record
- *   voice/             the user: section-01.wav ... section-NN.wav + short.wav
+ *   VOICEOVER.md       kit voiceover (only when the user records): one numbered block per file to record
+ *   voice/             the user's recordings, if any: section-01.wav ... section-NN.wav + short.wav
  *   audio/             kit voice: narration.mp3, short.mp3, narration.srt, short.srt, voice.json (word + section timings)
+ *                      from the engine's default voice, or from voice/ with --recorded
  *   film/              Claude: the Lemo-Opuscar project(s)
  *   final/             Claude: video.mp4, short.mp4, thumbnail.jpg (+ thumbnail-b.jpg, thumbnail-c.jpg)
  *   youtube.json       Claude: { titles, opening, summary, tags, hashtags, pinnedComment, short: { title, description, hashtags },
@@ -126,18 +128,94 @@ export async function writeVoiceover(id: number): Promise<{ sheet: string; voice
   return { sheet, voiceDir, files: [...names.sections, names.short].map((n) => `${n}.wav`) }
 }
 
-/** Joins the user's recordings, normalizes loudness, times every word and writes studio/episode-N/audio/. */
-export async function buildVoice(id: number, log: (m: string) => void = () => {}): Promise<{ dir: string; manifest: VoiceManifest; files: string[] }> {
-  const { doc } = await loadEpisodeScript(id)
+/** Where the narration comes from: the engine's own voice (default) or the user's recordings. */
+export type VoiceSource = { kind: "engine"; providers?: { name: string; impl: TtsProvider }[] } | { kind: "recorded" }
+
+interface VoiceAudio {
+  main: { audio: Buffer; contentType: string }
+  short: { audio: Buffer; contentType: string }
+  srt: string
+  manifest: VoiceManifest
+}
+
+/** The engine's default voice: runs the pipeline's own `voice` stage (per-section TTS, pauses, mastering, timings). */
+async function engineVoice(doc: ScriptDoc, id: number, workDir: string, log: (m: string) => void, providers?: { name: string; impl: TtsProvider }[]): Promise<VoiceAudio> {
+  const stage = voiceModule.stages!.find((s) => s.name === "voice")!
+  const order = voiceModule.providerOrder?.tts ?? []
+  const list = providers ?? order.map((name) => ({ name, impl: voiceModule.providers!.find((p) => p.name === name)!.impl as TtsProvider }))
+  const inputs: Record<string, string> = { "script.json": JSON.stringify(doc), "narration.txt": doc.fullNarration }
+  const out = new Map<string, { data: Buffer; contentType?: string }>()
+  const ctx: StageContext = {
+    episode: { id, workspace: "kit", params: {} },
+    run: { id: 0, attempt: 1 },
+    workDir,
+    signal: new AbortController().signal,
+    log,
+    read: async (n) => Buffer.from(inputs[n] ?? ""),
+    readText: async (n) => inputs[n] ?? "",
+    readJson: async (n) => JSON.parse(inputs[n] ?? "null"),
+    download: async () => {
+      throw new KitError("the voice stage does not download inputs")
+    },
+    write: async (n, data, contentType) => {
+      out.set(n, { data: Buffer.isBuffer(data) ? data : Buffer.from(data), contentType })
+      return {} as never
+    },
+    writeJson: async (n, v) => {
+      out.set(n, { data: Buffer.from(JSON.stringify(v)), contentType: "application/json" })
+      return {} as never
+    },
+    upload: async () => {
+      throw new KitError("the voice stage does not upload files")
+    },
+    call: async (_cap, fn) => {
+      let last: unknown
+      for (const p of list) {
+        try {
+          return await fn(p.impl as never, p.name)
+        } catch (err) {
+          last = err
+          log(`voice ${p.name} failed: ${err instanceof Error ? err.message.slice(0, 160) : String(err)}`)
+        }
+      }
+      throw last ?? new KitError("no voice provider available")
+    },
+  }
+  await stage.run(ctx)
+  const get = (n: string) => out.get(n) ?? { data: Buffer.alloc(0) }
+  return {
+    main: { audio: get("narration.wav").data, contentType: get("narration.wav").contentType ?? "audio/wav" },
+    short: { audio: get("short-narration.wav").data, contentType: get("short-narration.wav").contentType ?? "audio/wav" },
+    srt: get("narration.srt").data.toString("utf8"),
+    manifest: JSON.parse(get("voice.json").data.toString("utf8")) as VoiceManifest,
+  }
+}
+
+async function recordedVoice(doc: ScriptDoc, id: number, workDir: string, log: (m: string) => void): Promise<VoiceAudio> {
   const voiceDir = join(studioDir(id), "voice")
   const names = voiceoverFileNames(doc.beats.length)
   const { found, missing } = await findRecordings(voiceDir, [...names.sections, names.short])
   if (missing.length) throw new KitError(`missing recordings in ${voiceDir}: ${missing.map((n) => `${n}.wav`).join(", ")} (see VOICEOVER.md)`)
   const load = async (n: string): Promise<RecordedFile> => ({ file: basename(found.get(n)!), audio: await readFile(found.get(n)!) })
+  return assembleRecordedVoice({ script: doc, sections: await Promise.all(names.sections.map(load)), short: await load(names.short), workDir, log })
+}
+
+/**
+ * Makes the narration and writes studio/episode-N/audio/: narration + Short audio (-14 LUFS), captions, and
+ * voice.json with every word's and every section's timing. Source: the engine's default voice, or the user's
+ * recordings in voice/ (`{ kind: "recorded" }`).
+ */
+export async function buildVoice(
+  id: number,
+  source: VoiceSource = { kind: "engine" },
+  log: (m: string) => void = () => {},
+): Promise<{ dir: string; manifest: VoiceManifest; files: string[] }> {
+  const { doc } = await loadEpisodeScript(id)
   const workDir = await mkdtemp(join(tmpdir(), "yf-kit-voice-"))
   try {
-    const r = await assembleRecordedVoice({ script: doc, sections: await Promise.all(names.sections.map(load)), short: await load(names.short), workDir, log })
+    const r = source.kind === "recorded" ? await recordedVoice(doc, id, workDir, log) : await engineVoice(doc, id, workDir, log, source.providers)
     const dir = join(studioDir(id), "audio")
+    await rm(dir, { recursive: true, force: true })
     await mkdir(dir, { recursive: true })
     const ext = (t: string) => (t === "audio/mpeg" ? "mp3" : "wav")
     const files = [`narration.${ext(r.main.contentType)}`, `short.${ext(r.short.contentType)}`, "narration.srt", "short.srt", "voice.json"]
@@ -145,8 +223,8 @@ export async function buildVoice(id: number, log: (m: string) => void = () => {}
     await writeFile(join(dir, files[1]!), r.short.audio)
     await writeFile(join(dir, "narration.srt"), r.srt, "utf8")
     await writeFile(join(dir, "short.srt"), buildSrtFromWords(r.manifest.shortWords, 5), "utf8")
-    const sections = doc.beats.map((b, i) => ({ heading: b.heading, narration: b.narration, ...r.manifest.beatTimings![i]! }))
-    await writeFile(join(dir, "voice.json"), JSON.stringify({ ...r.manifest, sections }, null, 2), "utf8")
+    const sections = doc.beats.map((b, i) => ({ heading: b.heading, narration: b.narration, ...r.manifest.beatTimings?.[i] }))
+    await writeFile(join(dir, "voice.json"), JSON.stringify({ ...r.manifest, source: source.kind, sections }, null, 2), "utf8")
     return { dir, manifest: r.manifest, files }
   } finally {
     await rm(workDir, { recursive: true, force: true })
