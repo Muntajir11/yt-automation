@@ -125,7 +125,14 @@ describe("illustrations", () => {
     const old = { ...process.env }
     try {
       delete process.env.CLOUDFLARE_ACCOUNT_ID
+      delete process.env.CLOUDFLARE_ACCOUNT_ID_IMAGE
+      delete process.env.CLOUDFLARE_API_TOKEN_IMAGE
       assert.equal(createCloudflareProvider().available(), false)
+      process.env.CLOUDFLARE_ACCOUNT_ID_IMAGE = "acc-img"
+      process.env.CLOUDFLARE_API_TOKEN_IMAGE = "tok-img"
+      assert.equal(createCloudflareProvider().available(), true)
+      delete process.env.CLOUDFLARE_ACCOUNT_ID_IMAGE
+      delete process.env.CLOUDFLARE_API_TOKEN_IMAGE
       process.env.CLOUDFLARE_ACCOUNT_ID = "acc"
       process.env.CLOUDFLARE_API_TOKEN = "tok"
       const cf = createCloudflareProvider({ fetchImpl: (async () => new Response(JSON.stringify({ success: true, result: { image: Buffer.from("jpg").toString("base64") } }), { status: 200 })) as typeof fetch })

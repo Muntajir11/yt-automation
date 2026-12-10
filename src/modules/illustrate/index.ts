@@ -56,7 +56,11 @@ const CLOUDFLARE_FLUX1 = "@cf/black-forest-labs/flux-1-schnell"
  */
 export function createCloudflareProvider(opts: { fetchImpl?: typeof fetch } = {}): IllustrationProvider {
   const fetchImpl = opts.fetchImpl ?? fetch
-  const creds = () => ({ account: (process.env.CLOUDFLARE_ACCOUNT_ID ?? "").trim(), token: (process.env.CLOUDFLARE_API_TOKEN ?? "").trim() })
+  // The *_IMAGE variables take priority so image generation can use a different Cloudflare account than storage/tunnel.
+  const creds = () => ({
+    account: (process.env.CLOUDFLARE_ACCOUNT_ID_IMAGE ?? "").trim() || (process.env.CLOUDFLARE_ACCOUNT_ID ?? "").trim(),
+    token: (process.env.CLOUDFLARE_API_TOKEN_IMAGE ?? "").trim() || (process.env.CLOUDFLARE_API_TOKEN ?? "").trim(),
+  })
   const model = () => (process.env.CLOUDFLARE_IMAGE_MODEL ?? "").trim() || CLOUDFLARE_FLUX2
   return {
     available: () => Boolean(creds().account && creds().token),
@@ -65,7 +69,7 @@ export function createCloudflareProvider(opts: { fetchImpl?: typeof fetch } = {}
     },
     async generate(req) {
       const { account, token } = creds()
-      if (!account || !token) throw new StageError("CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN not set", false)
+      if (!account || !token) throw new StageError("CLOUDFLARE_ACCOUNT_ID_IMAGE / CLOUDFLARE_API_TOKEN_IMAGE not set", false)
       const m = model()
       const width = Math.min(1920, Math.max(256, req.width ?? (Number(process.env.CLOUDFLARE_IMAGE_WIDTH) || 1280)))
       const height = Math.min(1920, Math.max(256, req.height ?? (Number(process.env.CLOUDFLARE_IMAGE_HEIGHT) || 720)))
@@ -224,7 +228,7 @@ const ANCHOR_FILE = "_style-anchor"
 /** Prompt for the one-off character + style reference picture that every later scene copies. */
 export function anchorPrompt(style: string, cast: string[]): string {
   const who = cast.length
-    ? `Character reference sheet on a plain cream paper background. Show these recurring characters standing side by side in a neat row, full body, front view, evenly spaced, nothing else in the picture: ${cast.join("; ")}.`
+    ? `Character reference sheet on a plain cream paper background. Draw EXACTLY ${cast.length} figure${cast.length > 1 ? "s" : ""}, one single copy of each character and no duplicates, standing side by side in a neat row, full body, front view, evenly spaced, nothing else in the picture: ${cast.join("; ")}.`
     : "Style reference sheet on a plain cream paper background: one simple round-headed person standing, a small building, a tree and a table, evenly spaced, nothing else."
   return `${style} ${who} No text, no labels.`.replace(/\s+/g, " ").trim()
 }
@@ -234,7 +238,7 @@ export function referencedScenePrompt(style: string, cast: string[], scene: stri
   const castLine = cast.length ? ` Recurring characters, always drawn exactly like this: ${cast.join("; ")}.` : ""
   return (
     `Image 0 is the style and character reference. Draw a NEW scene in exactly the same art style, line work, colour palette and paper texture as image 0, ` +
-    `with the same characters (same faces, hair, glasses and clothes in the same colours).${castLine} ${style} Scene: ${scene}`
+    `with the same characters (same faces, hair, glasses and clothes in the same colours). Draw ONLY the characters this scene needs, each exactly once, and no extra people.${castLine} ${style} Scene: ${scene}`
   )
     .replace(/\s+/g, " ")
     .trim()

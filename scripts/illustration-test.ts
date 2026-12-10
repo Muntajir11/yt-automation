@@ -1,6 +1,6 @@
 // Dev tool: checks character/style consistency of the Cloudflare image setup before a real episode.
 // It makes a style/character anchor, then 4 different scenes that reuse it, and a contact sheet.
-// Needs CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env.   Usage: node --env-file=.env --import tsx scripts/illustration-test.ts
+// Needs CLOUDFLARE_ACCOUNT_ID_IMAGE and CLOUDFLARE_API_TOKEN_IMAGE in .env.   Usage: node --env-file=.env --import tsx scripts/illustration-test.ts
 import { execFile } from "node:child_process"
 import { mkdir, writeFile } from "node:fs/promises"
 import { promisify } from "node:util"
@@ -20,7 +20,7 @@ const scenes = [
 ]
 const cf = createCloudflareProvider()
 if (!cf.available()) {
-  console.log("Set CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN in .env first.")
+  console.log("Set CLOUDFLARE_ACCOUNT_ID_IMAGE and CLOUDFLARE_API_TOKEN_IMAGE in .env first.")
   process.exit(1)
 }
 const out = "./data/illustration-test"
@@ -39,5 +39,5 @@ for (let i = 0; i < scenes.length; i++) {
   console.log("scene", i + 1, "ok", Math.round((Date.now() - t0) / 1000) + "s")
 }
 await run("ffmpeg", ["-y", "-v", "error", "-i", `${out}/0-anchor.jpg`, "-i", `${out}/1.jpg`, "-i", `${out}/2.jpg`, "-i", `${out}/3.jpg`, "-i", `${out}/4.jpg`,
-  "-filter_complex", "[0]scale=640:360[a];[1]scale=640:360[b];[2]scale=640:360[c];[3]scale=640:360[d];[4]scale=640:360[e];[a][b][c]hstack=inputs=3[r1];[d][e]hstack=inputs=2[r2];[r1][r2]vstack=inputs=2:shortest=0,pad=1920:720", "-frames:v", "1", `${out}/sheet.jpg`])
+  "-filter_complex", "[0]scale=640:360[a];[1]scale=640:360[b];[2]scale=640:360[c];[3]scale=640:360[d];[4]scale=640:360[e];[a][b][c][d][e]xstack=inputs=5:layout=0_0|640_0|1280_0|0_360|640_360:fill=white", "-frames:v", "1", `${out}/sheet.jpg`])
 console.log("done ->", out + "/sheet.jpg")

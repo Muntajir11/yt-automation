@@ -382,7 +382,7 @@ export const directorModule: FactoryModule = {
           "",
           "ILLUSTRATIONS: describe the scene concretely: who, where, doing what, what is in frame, camera distance. No style words (the art style is added later).",
           "CAST (critical for consistency): define 1-3 recurring characters in `cast`, each as \"Name: exact look\" naming the head shape, hair or no hair, glasses, build, and the exact clothing with colours, e.g. \"Mina: round bald head, tiny dot eyes, round black glasses, navy sweater, grey trousers\". Keep them simple and flat so an image model can repeat them. In every illustration prompt refer to characters by Name, draw at most two per picture, and never change their clothes. Scenes about objects, places or crowds may have no named character.",
-          "ILLUSTRATION PROMPTS must be one or two plain sentences, positive wording only (say what IS there), with a clear single subject and a simple background.",
+          "ILLUSTRATION PROMPTS must be one or two plain sentences, positive wording only (say what IS there), with a clear single subject and a simple background. NEVER ask an illustration for a map, flag, chart, diagram, screen with text or any lettering: image models get these wrong. Use a map, compare, flow, stat or other card for those.",
           "",
           "KINDS:",
           VISUAL_KINDS_HELP,
