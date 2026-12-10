@@ -97,6 +97,31 @@ export const exportModule: FactoryModule = {
   ],
   pipelines: [
     {
+      name: "episode-studio",
+      description:
+        "You pick the topic from 5 ideas (rerun for 5 more), Claude Code writes the script with /write-script, then everything else is automatic: voice, visuals, Short, thumbnails and the upload sheet.",
+      steps: [
+        { stage: "trends" },
+        { stage: "topic-ideas" },
+        { gate: "topic.pick" },
+        { stage: "topic.choose" },
+        { stage: "research" },
+        { stage: "script-brief" },
+        { gate: "script.write" },
+        { stage: "script.load" },
+        { stage: "voice" },
+        { stage: "beats" },
+        { stage: "illustrate" },
+        { stage: "scenes.template" },
+        { stage: "video" },
+        { stage: "shorts" },
+        { stage: "thumbnail" },
+        { stage: "qc" },
+        { stage: "youtube-meta" },
+        { stage: "export" },
+      ],
+    },
+    {
       name: "episode",
       description:
         "Fully automatic, free-tier: trending topic -> research -> human-voice script -> voice -> template scenes (real photos, maps, charts) -> 2-3 min video + Short + thumbnail -> QC -> ./output/. No gates; press Cancel any time.",

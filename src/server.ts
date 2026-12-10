@@ -1,4 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http"
+import { mkdir, writeFile } from "node:fs/promises"
+import { join } from "node:path"
+import { studioDir } from "./modules/studio/index.js"
 import { timingSafeEqual, createHash } from "node:crypto"
 import { missingProviderEnv, type AppConfig } from "./config.js"
 import { errorMessage } from "./kernel/errors.js"
@@ -162,6 +165,18 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
 
       if ((m = path.match(/^\/api\/episodes\/(\d+)$/)) && method === "GET") {
         return send(res, 200, { ...(await kernel.detail(parseId(m[1]!))) })
+      }
+
+      // Studio mode: pick one of the 5 topic ideas, then continue past the "topic.pick" gate.
+      if ((m = path.match(/^\/api\/episodes\/(\d+)\/pick-topic$/)) && method === "POST") {
+        const id = parseId(m[1]!)
+        const body = await readJson(req)
+        const index = Number(body.index)
+        if (!Number.isInteger(index) || index < 0 || index > 9) throw new KernelError('"index" must be the number of an idea')
+        const dir = studioDir(id)
+        await mkdir(dir, { recursive: true })
+        await writeFile(join(dir, "pick.json"), JSON.stringify({ index, pickedAt: new Date().toISOString() }), "utf8")
+        return send(res, 200, { episode: await kernel.approve(id, `picked idea ${index + 1}`) })
       }
 
       if ((m = path.match(/^\/api\/episodes\/(\d+)\/(approve|rerun|cancel)$/)) && method === "POST") {

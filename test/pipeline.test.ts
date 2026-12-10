@@ -10,6 +10,7 @@ import { fetchIconifyIcons, fetchReadyModel3D } from "../src/modules/assets/inde
 import { directorModule } from "../src/modules/director/index.js"
 import { illustrateModule } from "../src/modules/illustrate/index.js"
 import { publishModule } from "../src/modules/publish/index.js"
+import { studioModule } from "../src/modules/studio/index.js"
 import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
@@ -330,6 +331,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       thumbnailModule,
       qcModule,
       publishModule,
+      studioModule,
       exportModule,
     ])
 
@@ -465,6 +467,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       thumbnailModule,
       qcModule,
       publishModule,
+      studioModule,
       exportModule,
     ])
 

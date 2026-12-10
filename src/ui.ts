@@ -352,6 +352,16 @@ async function loadDetail() {
     renderSceneBriefBoard(briefArt);
   }
 
+  // Studio mode: pick a topic from the 5 ideas, or hand the script to Claude Code.
+  const ideasArt = [...d.artifacts].reverse().find((a) => a.name === "topic-ideas.json");
+  if (ideasArt && e.status === "waiting" && e.currentStage === "topic.pick") {
+    renderIdeasBoard(e.id, ideasArt);
+  }
+  const briefArt2 = [...d.artifacts].reverse().find((a) => a.name === "script-brief.json");
+  if (briefArt2 && e.status === "waiting" && e.currentStage === "script.write") {
+    renderScriptHandoff(e.id, briefArt2);
+  }
+
   // Image prompt sheet for the illustrated pipeline (copy prompts into the Gemini app / Flow, save as beat-NN.png)
   const beatsArt = [...d.artifacts].reverse().find((a) => a.name === "beats.json");
   if (beatsArt && e.currentStage === "images.drop") {
@@ -364,6 +374,61 @@ async function loadDetail() {
   if (conceptArt || shotlistArt) {
     renderCinemaBoard(e.id, conceptArt, shotlistArt);
   }
+}
+
+async function renderIdeasBoard(epId, ideasArt) {
+  const host = $("cinemaBoard");
+  if (!host) return;
+  const doc = await fetch("/api/artifacts/" + ideasArt.id).then((r) => r.json());
+  const cards = (doc.ideas || []).map((t, i) =>
+    '<div class="card" style="margin-bottom:10px">' +
+      '<div class="row" style="justify-content:space-between;align-items:flex-start;gap:12px">' +
+        '<div><h3 style="margin:0 0 6px">' + (i + 1) + '. ' + esc(t.title) + '</h3>' +
+        '<div><strong>Hook:</strong> ' + esc(t.hook || "") + '</div>' +
+        '<div class="muted" style="margin-top:4px">' + esc(t.pitch || t.angle || "") + '</div>' +
+        '<div class="muted mono" style="margin-top:4px">' + esc(t.structure) + ' · ' + esc(String(t.targetDurationSec)) + 's</div></div>' +
+        '<button class="primary pickBtn" data-i="' + i + '">Pick</button>' +
+      '</div>' +
+    '</div>'
+  ).join("");
+  host.innerHTML =
+    '<div class="card"><div class="row" style="justify-content:space-between;margin-bottom:10px">' +
+      '<h2 style="margin:0">Choose a story (round ' + esc(String(doc.round || 1)) + ')</h2>' +
+      '<button id="moreIdeasBtn">5 more ideas</button>' +
+    '</div>' + cards + '</div>';
+  document.querySelectorAll(".pickBtn").forEach((btn) => {
+    btn.onclick = async () => {
+      btn.textContent = "Picked";
+      await api("/api/episodes/" + epId + "/pick-topic", { method: "POST", body: JSON.stringify({ index: Number(btn.dataset.i) }) });
+      loadDetail(epId);
+    };
+  });
+  const more = $("moreIdeasBtn");
+  if (more) more.onclick = async () => {
+    more.textContent = "Thinking...";
+    await api("/api/episodes/" + epId + "/rerun", { method: "POST", body: JSON.stringify({ stage: "topic-ideas" }) });
+    loadDetail(epId);
+  };
+}
+
+async function renderScriptHandoff(epId, briefArt) {
+  const host = $("cinemaBoard");
+  if (!host) return;
+  const doc = await fetch("/api/artifacts/" + briefArt.id).then((r) => r.json());
+  host.innerHTML =
+    '<div class="card">' +
+      '<h2 style="margin:0 0 8px">Write the script with Claude</h2>' +
+      '<p>Open Claude Code in this project folder and run:</p>' +
+      '<pre class="log" style="font-size:16px">' + esc(doc.command) + '</pre>' +
+      '<p class="muted">Claude reads <strong>' + esc(doc.dir) + '\\BRIEF.md</strong>, writes and checks the script, and saves <strong>script.json</strong> in the same folder.</p>' +
+      '<div class="row" style="gap:8px"><button id="copyCmdBtn">Copy command</button>' +
+      '<button class="primary" id="scriptDoneBtn">Script saved, continue</button></div>' +
+    '</div>';
+  $("copyCmdBtn").onclick = async () => { await navigator.clipboard.writeText(doc.command); $("copyCmdBtn").textContent = "Copied!"; };
+  $("scriptDoneBtn").onclick = async () => {
+    await api("/api/episodes/" + epId + "/approve", { method: "POST", body: JSON.stringify({ note: "script written in Claude Code" }) });
+    loadDetail(epId);
+  };
 }
 
 async function renderImageDropBoard(beatsArt) {

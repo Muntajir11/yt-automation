@@ -13,6 +13,7 @@ import { researchModule } from "./modules/research/index.js"
 import { scriptModule } from "./modules/script/index.js"
 import { shortsModule } from "./modules/shorts/index.js"
 import { storyboardModule } from "./modules/storyboard/index.js"
+import { studioModule } from "./modules/studio/index.js"
 import { thumbnailModule } from "./modules/thumbnail/index.js"
 import { topicsModule } from "./modules/topics/index.js"
 import { trendsModule } from "./modules/trends/index.js"
@@ -31,6 +32,7 @@ export const modules: FactoryModule[] = [
   llmModule,
   cinemaModule,
   trendsModule,
+  studioModule,
   topicsModule,
   researchModule,
   scriptModule,
