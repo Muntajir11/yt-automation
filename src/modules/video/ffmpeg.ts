@@ -56,6 +56,11 @@ export interface RenderThumbnailRequest {
   statValue?: string
   statLabel?: string
   imagePath?: string
+  /** Paper-look thumbnail: a scene module (TSX) rendered as a still, with its own asset catalog and pictures. */
+  sceneCode?: string
+  extraSceneFiles?: Record<string, string>
+  photoPaths?: Record<string, string>
+  workDir?: string
   outputPath: string
   signal?: AbortSignal
 }

@@ -99,7 +99,9 @@ export const researchModule: FactoryModule = {
         if (topic.trend?.url && process.env.RESEARCH_ARTICLE !== "off" && ctx.episode.params.skipAssets !== true) {
           const article = await fetchArticleText(topic.trend.url, { signal: ctx.signal })
           if (article) {
-            hits.unshift({ title: topic.trend.context ?? `Why "${topic.trend.title}" is in the news`, url: topic.trend.url, snippet: article, source: "news" })
+            // Trend "context" is sometimes just a counter ("87 points on Hacker News"); only use real headlines as the title.
+            const headline = topic.trend.context && !/points on Hacker News|Wikipedia views/i.test(topic.trend.context) ? topic.trend.context : topic.trend.title
+            hits.unshift({ title: headline, url: topic.trend.url, snippet: article, source: "news" })
             ctx.log(`read the trending news article (${article.length} chars): ${topic.trend.url}`)
           } else {
             ctx.log(`could not read the trending article (${topic.trend.url}); using encyclopedia sources only`)

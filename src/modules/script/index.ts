@@ -1,6 +1,7 @@
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
+import { loadEpisodeHistory, mostSimilar, outputRoot } from "../history/index.js"
 import type { ResearchBrief } from "../research/index.js"
 import type { TopicSpec } from "../topics/index.js"
 
@@ -730,10 +731,14 @@ export const scriptModule: FactoryModule = {
         ]
         let doc: ScriptDoc | undefined
         let modelUsed = ""
-        const lintOf = (d: ScriptDoc) => ({
-          slop: findSlopPhrases(`${d.fullNarration}\n${d.shortScript.narration}`),
-          repeats: findRepetitions(d.fullNarration),
-        })
+        const history = await loadEpisodeHistory(outputRoot(ctx.episode.params), `episode-${ctx.episode.id}-`)
+        const lintOf = (d: ScriptDoc) => {
+          const sim = mostSimilar(d.fullNarration, history)
+          const repeats = findRepetitions(d.fullNarration)
+          // Episodes that read alike side by side are exactly what YouTube calls repetitive content.
+          if (sim.score > 0.12) repeats.push(`this script is ${Math.round(sim.score * 100)}% similar to the earlier episode "${sim.title}": change the angle, structure, opening and wording`)
+          return { slop: findSlopPhrases(`${d.fullNarration}\n${d.shortScript.narration}`), repeats }
+        }
         for (let pass = 1; pass <= 3; pass++) {
           const { data, response } = await ctx.call<LlmProvider, { data: unknown; response: { model: string } }>(
             "llm",

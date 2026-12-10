@@ -775,9 +775,9 @@ export function groupCaptionPhrases(words: CaptionWord[], maxWords = 5, maxChars
  * Subtitles that belong to the notebook: a paper label with an ink border, handwritten marker text, and the
  * word being spoken right now highlighted in the accent colour. Sits low and centred, under every scene.
  */
-export const PaperCaptions: React.FC<{ words: CaptionWord[]; frame: number; fps: number }> = ({ words, frame, fps }) => {
+export const PaperCaptions: React.FC<{ words: CaptionWord[]; frame: number; fps: number; vertical?: boolean }> = ({ words, frame, fps, vertical }) => {
   const t = usePaperTheme()
-  const phrases = React.useMemo(() => groupCaptionPhrases(words), [words])
+  const phrases = React.useMemo(() => (vertical ? groupCaptionPhrases(words, 3, 18) : groupCaptionPhrases(words)), [words, vertical])
   const now = frame / fps
   let idx = -1
   for (let i = 0; i < phrases.length; i++) {
@@ -793,7 +793,7 @@ export const PaperCaptions: React.FC<{ words: CaptionWord[]; frame: number; fps:
   const local = Math.max(0, Math.round((now - ph.start) * fps))
   const pop = spring({ frame: local, fps, config: { damping: 15, stiffness: 220 } })
   return (
-    <div style={{ position: "absolute", left: 0, right: 0, bottom: 58, display: "flex", justifyContent: "center", pointerEvents: "none", zIndex: 60 }}>
+    <div style={{ position: "absolute", left: 0, right: 0, ...(vertical ? { top: 1420 } : { bottom: 58 }), display: "flex", justifyContent: "center", pointerEvents: "none", zIndex: 60 }}>
       <div
         style={{
           background: "rgba(246,240,224,0.95)",
@@ -804,7 +804,7 @@ export const PaperCaptions: React.FC<{ words: CaptionWord[]; frame: number; fps:
           transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])}) rotate(${idx % 2 ? 0.6 : -0.6}deg)`,
           fontFamily: FONT_MARKER,
           fontWeight: 700,
-          fontSize: 60,
+          fontSize: vertical ? 92 : 60,
           lineHeight: 1.1,
           color: INK,
           whiteSpace: "nowrap",
@@ -820,5 +820,126 @@ export const PaperCaptions: React.FC<{ words: CaptionWord[]; frame: number; fps:
         })}
       </div>
     </div>
+  )
+}
+
+// --------------------------------------------------------------------------------------
+// Thumbnail
+// --------------------------------------------------------------------------------------
+
+/**
+ * Click-worthy thumbnail: one big illustration (a face with emotion + the key object), 1-4 huge words on a bold
+ * plate that ADD to the title instead of repeating it, and one curiosity mark (arrow, circle or "?") pointing at
+ * the subject. Built to read at phone size. Rendered at 1920x1080 and scaled to 1280x720.
+ */
+export const ThumbnailPlate: React.FC<{
+  imageKey?: string
+  text: string
+  emphasis?: string[]
+  mark?: "arrow" | "circle" | "question" | "none"
+  side?: "left" | "right"
+  frame: number
+}> = ({ imageKey, text, emphasis = [], mark = "arrow", side = "left", frame }) => {
+  const { assetBaseUrl, photos } = useEpisodeAssets()
+  const t = usePaperTheme()
+  const entry = imageKey ? photos?.[imageKey.trim().toLowerCase()] : undefined
+  const src = entry ? `${assetBaseUrl.replace(/\/+$/, "")}/${entry.file.replace(/^\/+/, "")}` : ""
+  const words = text.split(/\s+/).filter(Boolean).slice(0, 5)
+  const em = new Set(emphasis.map((e) => e.toLowerCase().replace(/[^a-z0-9']/g, "")))
+  const left = side === "left"
+  // One word per line, sized so the longest word fills the ~820 px text column (big enough to read on a phone).
+  const longest = Math.max(...words.map((w) => w.length), 1)
+  const size = Math.round(Math.min(270, Math.max(130, 820 / (0.6 * longest))))
+  const outline = [-5, 0, 5].flatMap((x) => [-5, 0, 5].map((y) => `${x}px ${y}px 0 ${PAPER}`)).join(", ")
+  return (
+    <AbsoluteFill style={{ background: PAPER, overflow: "hidden" }}>
+      <PaperDefs seed={frame % 4} />
+      {src ? (
+        <Img
+          src={src}
+          style={{
+            position: "absolute",
+            top: 0,
+            [left ? "right" : "left"]: 0,
+            // Picture keeps to its own side so the subject is never hidden behind the words.
+            width: 1180,
+            height: 1080,
+            objectFit: "cover",
+            objectPosition: "50% 40%",
+            filter: "saturate(1.25) contrast(1.12) brightness(1.03)",
+          }}
+        />
+      ) : null}
+      {/* fade the picture into the text side so the words sit on a clean, high-contrast field */}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: left
+            ? `linear-gradient(90deg, ${PAPER} 0%, ${PAPER} 38%, rgba(246,240,224,0.6) 42%, rgba(246,240,224,0) 47%)`
+            : `linear-gradient(270deg, ${PAPER} 0%, ${PAPER} 38%, rgba(246,240,224,0.6) 42%, rgba(246,240,224,0) 47%)`,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          top: 0,
+          bottom: 0,
+          [left ? "left" : "right"]: 60,
+          width: 820,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          alignItems: left ? "flex-start" : "flex-end",
+          textAlign: left ? "left" : "right",
+        }}
+      >
+        {words.map((w, i) => {
+          const isEm = em.has(w.toLowerCase().replace(/[^a-z0-9']/g, "")) || (em.size === 0 && i === words.length - 1)
+          return (
+            <div
+              key={`${w}-${i}`}
+              style={{
+                position: "relative",
+                fontFamily: FONT_MARKER,
+                fontWeight: 700,
+                fontSize: size,
+                lineHeight: 0.92,
+                letterSpacing: "-0.02em",
+                color: isEm ? PAPER : INK,
+                padding: isEm ? "6px 22px 14px" : "0 4px",
+                margin: "4px 0",
+                background: isEm ? t.accents[0] : "transparent",
+                borderRadius: isEm ? 18 : 0,
+                transform: `rotate(${isEm ? -2.5 : i % 2 ? 1 : -1}deg)`,
+                textShadow: isEm ? "0 6px 0 rgba(31,41,51,0.35)" : outline,
+                boxShadow: isEm ? "0 14px 0 rgba(31,41,51,0.9)" : "none",
+                textTransform: "uppercase",
+              }}
+            >
+              {w}
+            </div>
+          )
+        })}
+      </div>
+      {mark !== "none" ? (
+        <svg width="1920" height="1080" style={{ position: "absolute", inset: 0, pointerEvents: "none" }}>
+          <g filter="url(#pp-wobble)" fill="none" stroke={t.accents[0]} strokeWidth={22} strokeLinecap="round" strokeLinejoin="round">
+            {mark === "arrow" ? (
+              left ? (
+                <path d="M760,820 C900,880 1040,820 1120,700 M1060,690 L1125,695 L1110,760" />
+              ) : (
+                <path d="M1160,820 C1020,880 880,820 800,700 M860,690 L795,695 L810,760" />
+              )
+            ) : mark === "circle" ? (
+              <ellipse cx={left ? 1330 : 590} cy={500} rx={320} ry={300} />
+            ) : (
+              <text x={left ? 1700 : 160} y={300} fontSize={360} fontFamily={FONT_MARKER} fontWeight={700} fill={t.accents[2]} stroke={INK} strokeWidth={10} textAnchor="middle">?</text>
+            )}
+          </g>
+        </svg>
+      ) : null}
+      <div style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 0 14px " + INK, pointerEvents: "none" }} />
+    </AbsoluteFill>
   )
 }

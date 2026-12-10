@@ -1,5 +1,6 @@
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
+import { loadEpisodeHistory, mostSimilar, outputRoot } from "../history/index.js"
 import { findSlopPhrases, type ScriptDoc } from "../script/index.js"
 import type { ShortManifest } from "../shorts/index.js"
 import type { TopicSpec } from "../topics/index.js"
@@ -25,6 +26,8 @@ export function runQcChecks(input: {
   videoBytes: number
   shortBytes: number
   thumbBytes: number
+  /** Highest similarity to any earlier episode's narration (0..1). */
+  pastSimilarity?: { score: number; title?: string }
 }): QcReport {
   const foundCliches = findSlopPhrases(`${input.script.fullNarration}\n${input.script.shortScript.narration}`)
 
@@ -56,6 +59,13 @@ export function runQcChecks(input: {
       name: "sources_attributed",
       passed: input.script.description.includes("Sources:"),
       detail: input.script.description.includes("Sources:") ? "sources included" : "missing Sources section",
+    },
+    {
+      name: "original_vs_past_episodes",
+      passed: (input.pastSimilarity?.score ?? 0) <= 0.25,
+      detail: input.pastSimilarity?.title
+        ? `${Math.round((input.pastSimilarity.score ?? 0) * 100)}% overlap with "${input.pastSimilarity.title}" (max 25%)`
+        : "no earlier episodes to compare",
     },
     {
       name: "distinct_structure",
@@ -91,7 +101,9 @@ export const qcModule: FactoryModule = {
           ctx.read("thumbnail.jpg"),
         ])
 
+        const history = await loadEpisodeHistory(outputRoot(ctx.episode.params), `episode-${ctx.episode.id}-`)
         const report = runQcChecks({
+          pastSimilarity: mostSimilar(script.fullNarration, history),
           topic,
           script,
           video,

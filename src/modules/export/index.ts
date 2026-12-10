@@ -3,7 +3,10 @@ import { join, resolve } from "node:path"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { QcReport } from "../qc/index.js"
 import type { AnimatedScenesDoc } from "../animate/index.js"
+import { renderUploadSheet, type YouTubeMeta } from "../publish/index.js"
+import type { ShortManifest } from "../shorts/index.js"
 import type { ScriptDoc } from "../script/index.js"
+import type { ThumbnailsDoc } from "../thumbnail/index.js"
 
 export interface ExportManifest {
   folder: string
@@ -27,14 +30,17 @@ export const exportModule: FactoryModule = {
     {
       name: "export",
       description: "Saves the finished video, Short, thumbnail, captions, and script into a local output folder for review (no YouTube upload).",
-      needs: ["script.json", "scenes.json", "qc.json", "video.mp4", "short.mp4", "thumbnail.jpg", "narration.srt"],
+      needs: ["script.json", "scenes.json", "qc.json", "video.mp4", "short.mp4", "short.json", "thumbnail.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg", "thumbnails.json", "youtube.json", "narration.srt"],
       produces: ["export.json"],
       defaults: { maxAttempts: 2, timeoutMs: 60_000 },
       async run(ctx) {
-        const [script, qc, scenes] = await Promise.all([
+        const [script, qc, scenes, meta, thumbs, short] = await Promise.all([
           ctx.readJson<ScriptDoc>("script.json"),
           ctx.readJson<QcReport>("qc.json"),
           ctx.readJson<AnimatedScenesDoc>("scenes.json"),
+          ctx.readJson<YouTubeMeta>("youtube.json"),
+          ctx.readJson<ThumbnailsDoc>("thumbnails.json"),
+          ctx.readJson<ShortManifest>("short.json"),
         ])
         const baseDir = resolve(
           (typeof ctx.episode.params.outputDir === "string" && ctx.episode.params.outputDir.trim()) ||
@@ -44,33 +50,44 @@ export const exportModule: FactoryModule = {
         const folder = join(baseDir, `episode-${ctx.episode.id}-${slugify(script.title)}`)
         await mkdir(folder, { recursive: true })
 
-        const [videoSrc, shortSrc, thumbSrc, srtText] = await Promise.all([
+        const [videoSrc, shortSrc, thumbSrc, thumbB, thumbC, srtText] = await Promise.all([
           ctx.download("video.mp4"),
           ctx.download("short.mp4"),
           ctx.download("thumbnail.jpg"),
+          ctx.download("thumbnail-b.jpg"),
+          ctx.download("thumbnail-c.jpg"),
           ctx.readText("narration.srt"),
         ])
+        const credits = scenes.credits ?? []
+        const description = credits.length ? `${meta.description}\n\nPhoto credits:\n${credits.map((c) => `- ${c}`).join("\n")}` : meta.description
+        const metaOut: YouTubeMeta = { ...meta, description }
 
         await Promise.all([
           copyFile(videoSrc, join(folder, "video.mp4")),
           copyFile(shortSrc, join(folder, "short.mp4")),
           copyFile(thumbSrc, join(folder, "thumbnail.jpg")),
+          copyFile(thumbB, join(folder, "thumbnail-b.jpg")),
+          copyFile(thumbC, join(folder, "thumbnail-c.jpg")),
+          writeFile(join(folder, "youtube.json"), JSON.stringify(metaOut, null, 2), "utf8"),
+          writeFile(join(folder, "tags.txt"), metaOut.tags.join(", "), "utf8"),
+          writeFile(
+            join(folder, "UPLOAD.md"),
+            renderUploadSheet(metaOut, {
+              thumbnails: thumbs.files.map((f, i) => ({ file: f, text: thumbs.concepts[i]?.text ?? "" })),
+              shortDurationSec: short.durationSec,
+              qcPassed: qc.passed,
+            }),
+            "utf8",
+          ),
           writeFile(join(folder, "narration.srt"), srtText, "utf8"),
           writeFile(join(folder, "script.json"), JSON.stringify(script, null, 2), "utf8"),
           writeFile(join(folder, "qc.json"), JSON.stringify(qc, null, 2), "utf8"),
-          // Ready-to-paste YouTube description: summary + sources + photo credits (Commons licences require attribution).
-          writeFile(
-            join(folder, "description.txt"),
-            [script.description, scenes.credits?.length ? `Photo credits:\n${scenes.credits.map((c) => `- ${c}`).join("\n")}` : ""]
-              .filter(Boolean)
-              .join("\n\n"),
-            "utf8",
-          ),
+          writeFile(join(folder, "description.txt"), description, "utf8"),
         ])
 
         const manifest: ExportManifest = {
           folder,
-          files: ["video.mp4", "short.mp4", "thumbnail.jpg", "narration.srt", "script.json", "qc.json", "description.txt"],
+          files: ["UPLOAD.md", "video.mp4", "short.mp4", "thumbnail.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg", "description.txt", "tags.txt", "youtube.json", "narration.srt", "script.json", "qc.json"],
           exportedAt: new Date().toISOString(),
         }
         ctx.log(`saved episode to ${folder}`)
@@ -96,6 +113,7 @@ export const exportModule: FactoryModule = {
         { stage: "shorts" },
         { stage: "thumbnail" },
         { stage: "qc" },
+        { stage: "youtube-meta" },
         { stage: "export" },
       ],
     },
@@ -108,6 +126,7 @@ export const exportModule: FactoryModule = {
         { stage: "research" },
         { stage: "script" },
         { stage: "voice" },
+        { stage: "beats" },
         { stage: "scene-brief" },
         { gate: "scenes.review" },
         { stage: "scenes.load" },
@@ -115,6 +134,7 @@ export const exportModule: FactoryModule = {
         { stage: "shorts" },
         { stage: "thumbnail" },
         { stage: "qc" },
+        { stage: "youtube-meta" },
         { stage: "export" },
       ],
     },
@@ -136,6 +156,7 @@ export const exportModule: FactoryModule = {
         { stage: "shorts" },
         { stage: "thumbnail" },
         { stage: "qc" },
+        { stage: "youtube-meta" },
         { stage: "export" },
       ],
     },
@@ -157,6 +178,7 @@ export const exportModule: FactoryModule = {
         { stage: "shorts" },
         { stage: "thumbnail" },
         { stage: "qc" },
+        { stage: "youtube-meta" },
         { stage: "export" },
       ],
     },

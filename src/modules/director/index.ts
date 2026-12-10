@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { StageError } from "../../kernel/errors.js"
-import type { FactoryModule } from "../../kernel/types.js"
+import type { FactoryModule, StageContext } from "../../kernel/types.js"
 import type { AlignedBeat } from "../animate/index.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
 import { countWords, parseBeatVisualFields, type BeatSceneKind, type ScriptDoc } from "../script/index.js"
@@ -329,6 +329,81 @@ function style0(prompts: ImagePrompt[]): string {
   return i > 0 ? first.slice(0, i) : ""
 }
 
+
+/**
+ * Ask the model for a beat plan (visual per 2-second beat + recurring cast). Shared by the main video and the Short.
+ * Returns undefined raw beats when the model is unavailable, so callers fall back to the deterministic splitter.
+ */
+export async function askDirector(
+  ctx: Pick<StageContext, "call" | "signal" | "log">,
+  script: Pick<ScriptDoc, "title" | "beats">,
+  maxIll: number,
+): Promise<{ raw?: RawDirectedBeat[]; cast: string[] }> {
+  const sectionsBlock = script.beats.map((b) => `[Section ${b.id}] ${b.narration}`).join("\n\n")
+  const system = [
+    "You are the director of a faceless explainer channel. You decide what the viewer SEES for every moment of the narration.",
+    "Return ONLY a valid JSON object.",
+    "",
+    "PACING (critical): cut each section into short beats of about 4-8 spoken words (about 2 seconds). A new picture or card for every idea, like a fast explainer: the viewer should never look at the same frame for more than 3 seconds.",
+    "OPENING: beat 1 MUST be kind \"hook\": the most striking 3-8 words of the opening line on a bold ink card, with 1-2 emphasis words. Use \"hook\" once more at the twist, nowhere else.",
+    "Beat `text` fields must be consecutive pieces of the section's narration, copied exactly and in order, so that all beats of a section together equal the whole section.",
+    "",
+    "STATEMENTS: give most statement cards an `icon` (an Iconify name such as lucide:clock, lucide:globe, lucide:shield-alert, lucide:coins, lucide:users) that pictures the idea.",
+    `ILLUSTRATION BUDGET: at most ${maxIll} illustrations in the whole video; spend them on the most visual moments (people, places, objects, events). Everything else is a card.`,
+    "MIX: roughly half illustrations (drawn scenes that SHOW what is said) and half handwritten cards (statement, stat, flow, compare, pie, split, list, timeline, map, quote). Use cards for facts, numbers, comparisons, processes and places; use illustrations for scenes, people, objects and feelings.",
+    "Never use the same kind three beats in a row. Open on an illustration or a statement. Use a card ONLY when the facts in the narration contain its data: never invent numbers, dates or places.",
+    "Heavy cards (flow, list, pie, split, timeline, compare, map, quote) need at least 14 words of narration; otherwise use a statement.",
+    "",
+    "ILLUSTRATIONS: describe the scene concretely: who, where, doing what, what is in frame, camera distance. No style words (the art style is added later).",
+    "CAST (critical for consistency): define 1-3 recurring characters in `cast`, each as \"Name: exact look\" naming the head shape, hair or no hair, glasses, build, and the exact clothing with colours, e.g. \"Mina: round bald head, tiny dot eyes, round black glasses, navy sweater, grey trousers\". Keep them simple and flat so an image model can repeat them. In every illustration prompt refer to characters by Name, draw at most two per picture, and never change their clothes. Scenes about objects, places or crowds may have no named character.",
+    "ILLUSTRATION PROMPTS must be one or two plain sentences, positive wording only (say what IS there), with a clear single subject and a simple background. NEVER ask an illustration for a map, flag, chart, diagram, screen with text or any lettering: image models get these wrong. Use a map, compare, flow, stat or other card for those.",
+    "",
+    "KINDS:",
+    VISUAL_KINDS_HELP,
+  ].join("\n")
+  const user = [
+    `Title: ${script.title}`,
+    "",
+    sectionsBlock,
+    "",
+    'Return: { "cast": ["…"], "beats": [ { "section": 1, "text": "exact narration piece", "heading": "2-3 word label", "visual": { "kind": "…", … } } ] }',
+  ].join("\n")
+
+  let raw: RawDirectedBeat[] | undefined
+  let cast: string[] = []
+  try {
+    const { data, response } = await ctx.call<LlmProvider, { data: unknown; response: { model: string } }>(
+      "llm",
+      (llm) =>
+        completeJson(llm, {
+          messages: [
+            { role: "system", content: system },
+            { role: "user", content: user },
+          ],
+          temperature: 0.6,
+          maxTokens: 14_000,
+          signal: ctx.signal,
+        }),
+    )
+    const obj = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>
+    cast = Array.isArray(obj.cast) ? obj.cast.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim().slice(0, 220)).slice(0, 3) : []
+    raw = (Array.isArray(obj.beats) ? obj.beats : [])
+      .filter((b): b is Record<string, unknown> => typeof b === "object" && b !== null)
+      .map((b) => ({
+        section: Number(b.section),
+        text: typeof b.text === "string" ? b.text : "",
+        heading: typeof b.heading === "string" ? b.heading : undefined,
+        visual: typeof b.visual === "object" && b.visual !== null ? (b.visual as Record<string, unknown>) : undefined,
+      }))
+    ctx.log(`model=${response.model} proposed ${raw.length} beat(s) across ${script.beats.length} section(s)`)
+  } catch (err) {
+    if (ctx.signal.aborted) throw err
+    ctx.log(`director model unavailable (${err instanceof Error ? err.message.slice(0, 160) : String(err)}); using the deterministic splitter`)
+  }
+
+  return { raw, cast }
+}
+
 // ---------------------------------------------------------------------------------------------
 // Stage
 // ---------------------------------------------------------------------------------------------
@@ -365,68 +440,7 @@ export const directorModule: FactoryModule = {
         const style = (process.env.ILLUSTRATION_STYLE ?? "").trim() || DEFAULT_ILLUSTRATION_STYLE
         const maxIll = Number(process.env.MAX_ILLUSTRATIONS) > 0 ? Number(process.env.MAX_ILLUSTRATIONS) : 14
 
-        const sectionsBlock = script.beats.map((b) => `[Section ${b.id}] ${b.narration}`).join("\n\n")
-        const system = [
-          "You are the director of a faceless explainer channel. You decide what the viewer SEES for every moment of the narration.",
-          "Return ONLY a valid JSON object.",
-          "",
-          "PACING (critical): cut each section into short beats of about 4-8 spoken words (about 2 seconds). A new picture or card for every idea, like a fast explainer: the viewer should never look at the same frame for more than 3 seconds.",
-          "OPENING: beat 1 MUST be kind \"hook\": the most striking 3-8 words of the opening line on a bold ink card, with 1-2 emphasis words. Use \"hook\" once more at the twist, nowhere else.",
-          "Beat `text` fields must be consecutive pieces of the section's narration, copied exactly and in order, so that all beats of a section together equal the whole section.",
-          "",
-          "STATEMENTS: give most statement cards an `icon` (an Iconify name such as lucide:clock, lucide:globe, lucide:shield-alert, lucide:coins, lucide:users) that pictures the idea.",
-          `ILLUSTRATION BUDGET: at most ${maxIll} illustrations in the whole video; spend them on the most visual moments (people, places, objects, events). Everything else is a card.`,
-          "MIX: roughly half illustrations (drawn scenes that SHOW what is said) and half handwritten cards (statement, stat, flow, compare, pie, split, list, timeline, map, quote). Use cards for facts, numbers, comparisons, processes and places; use illustrations for scenes, people, objects and feelings.",
-          "Never use the same kind three beats in a row. Open on an illustration or a statement. Use a card ONLY when the facts in the narration contain its data: never invent numbers, dates or places.",
-          "Heavy cards (flow, list, pie, split, timeline, compare, map, quote) need at least 14 words of narration; otherwise use a statement.",
-          "",
-          "ILLUSTRATIONS: describe the scene concretely: who, where, doing what, what is in frame, camera distance. No style words (the art style is added later).",
-          "CAST (critical for consistency): define 1-3 recurring characters in `cast`, each as \"Name: exact look\" naming the head shape, hair or no hair, glasses, build, and the exact clothing with colours, e.g. \"Mina: round bald head, tiny dot eyes, round black glasses, navy sweater, grey trousers\". Keep them simple and flat so an image model can repeat them. In every illustration prompt refer to characters by Name, draw at most two per picture, and never change their clothes. Scenes about objects, places or crowds may have no named character.",
-          "ILLUSTRATION PROMPTS must be one or two plain sentences, positive wording only (say what IS there), with a clear single subject and a simple background. NEVER ask an illustration for a map, flag, chart, diagram, screen with text or any lettering: image models get these wrong. Use a map, compare, flow, stat or other card for those.",
-          "",
-          "KINDS:",
-          VISUAL_KINDS_HELP,
-        ].join("\n")
-        const user = [
-          `Title: ${script.title}`,
-          "",
-          sectionsBlock,
-          "",
-          'Return: { "cast": ["…"], "beats": [ { "section": 1, "text": "exact narration piece", "heading": "2-3 word label", "visual": { "kind": "…", … } } ] }',
-        ].join("\n")
-
-        let raw: RawDirectedBeat[] | undefined
-        let cast: string[] = []
-        try {
-          const { data, response } = await ctx.call<LlmProvider, { data: unknown; response: { model: string } }>(
-            "llm",
-            (llm) =>
-              completeJson(llm, {
-                messages: [
-                  { role: "system", content: system },
-                  { role: "user", content: user },
-                ],
-                temperature: 0.6,
-                maxTokens: 14_000,
-                signal: ctx.signal,
-              }),
-          )
-          const obj = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>
-          cast = Array.isArray(obj.cast) ? obj.cast.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim().slice(0, 220)).slice(0, 3) : []
-          raw = (Array.isArray(obj.beats) ? obj.beats : [])
-            .filter((b): b is Record<string, unknown> => typeof b === "object" && b !== null)
-            .map((b) => ({
-              section: Number(b.section),
-              text: typeof b.text === "string" ? b.text : "",
-              heading: typeof b.heading === "string" ? b.heading : undefined,
-              visual: typeof b.visual === "object" && b.visual !== null ? (b.visual as Record<string, unknown>) : undefined,
-            }))
-          ctx.log(`model=${response.model} proposed ${raw.length} beat(s) across ${script.beats.length} section(s)`)
-        } catch (err) {
-          if (ctx.signal.aborted) throw err
-          ctx.log(`director model unavailable (${err instanceof Error ? err.message.slice(0, 160) : String(err)}); using the deterministic splitter`)
-        }
-
+        const { raw, cast } = await askDirector(ctx, script, maxIll)
         const { beats, usedFallback } = buildDirectedBeats({ script, voice, raw, maxIllustrations: maxIll })
         if (beats.length < 1) throw new StageError("director produced no beats", true)
 

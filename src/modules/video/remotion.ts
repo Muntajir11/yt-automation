@@ -5,6 +5,8 @@ import type { AddressInfo } from "node:net"
 import { cpus } from "node:os"
 import { dirname, extname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
+import { execFile } from "node:child_process"
+import { promisify } from "node:util"
 import { bundle } from "@remotion/bundler"
 import { renderMedia, renderStill, selectComposition } from "@remotion/renderer"
 import { StageError } from "../../kernel/errors.js"
@@ -26,6 +28,7 @@ const MIME: Record<string, string> = {
   ".mp4": "video/mp4",
 }
 
+const execFileP = promisify(execFile)
 const CHROMIUM_WEBGL_OPTS = { gl: "angle" as const }
 
 /** Parallel Chromium tabs for the main render. WebGL scenes are heavy, so stay well below the core count. */
@@ -378,7 +381,7 @@ async function buildDynamicEpisodeBundle(
     const foleyKey = s.foley ?? (look === "paper" ? "" : "whoosh")
     const actText = JSON.stringify(s.act ?? "")
     sceneTable.push(
-      `  { id: ${s.id}, startSec: ${s.startSec}, endSec: ${s.endSec}, foley: ${JSON.stringify(foleyKey)}, act: ${actText}, Comp: Scene${i + 1} },`,
+      `  { id: ${s.id}, startSec: ${s.startSec}, endSec: ${s.endSec}, foley: ${JSON.stringify(foleyKey)}, act: ${actText}, kind: ${JSON.stringify(s.sceneKind ?? "")}, Comp: Scene${i + 1} },`,
     )
   }
 
@@ -386,7 +389,7 @@ async function buildDynamicEpisodeBundle(
 import { AbsoluteFill, Audio, Composition, Easing, Sequence, interpolate, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
 import { CinemaVfxOverlay, ParticleField } from "${vfxCompsImport}"
 import { EpisodeAssetContext, FONT_MONO, getEpisodePalette } from "./primitives"
-import { PaperCaptions } from "./paper"
+import { FONT_MARKER, PaperCaptions } from "./paper"
 import { READY_3D_MODELS, READY_ICONIFY_SVGS, READY_PHOTOS } from "./asset-catalog"
 ${imports.join("\n")}
 
@@ -425,6 +428,18 @@ const SceneRunner: React.FC<{
 }
 
 const PAPER_LOOK = ${look === "paper"}
+
+/**
+ * Where a 1920x1080 scene sits in a vertical Short. Text cards fill the whole phone screen (they wrap nicely);
+ * illustrations are zoomed and centre-cropped into a big window; wide cards (charts, flows, maps) fit the width.
+ */
+const NATIVE_KINDS = new Set(["statement", "hook", "stat", "headline", "quote", "list", "chapter-card", "cta", ""])
+function verticalFrame(vertical: boolean, kind: string, width: number): React.CSSProperties {
+  if (!vertical || NATIVE_KINDS.has(kind)) return { position: "absolute", inset: 0 }
+  const scale = kind === "illustration" || kind === "photo" ? 0.82 : width / 1920
+  const w = 1920 * scale
+  return { position: "absolute", left: (width - w) / 2, top: 420, width: 1920, height: 1080, transform: \`scale(\${scale})\`, transformOrigin: "top left", overflow: "hidden" }
+}
 const SHOW_CAPTIONS = ${process.env.CAPTIONS !== "off"}
 
 const DynamicEpisode: React.FC<{
@@ -439,7 +454,9 @@ const DynamicEpisode: React.FC<{
   durationSec: number
 }> = ({ episodeId, assetBaseUrl, title, audioUrl, musicUrl, sfxMap, beatTimings, words, durationSec }) => {
   const frame = useCurrentFrame()
-  const { fps, durationInFrames } = useVideoConfig()
+  const { fps, durationInFrames, width, height } = useVideoConfig()
+  // Shorts (1080x1920): the 16:9 scenes sit in a window under a title band, with big captions below.
+  const vertical = width < height
   const palette = getEpisodePalette(episodeId)
   const gridShift = (frame * 0.35) % 56
   const progress = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100)
@@ -496,13 +513,25 @@ const DynamicEpisode: React.FC<{
           const foleyVol = s.foley === "impact" ? 0.36 : s.foley === "riser" ? 0.32 : 0.22
           return (
             <Sequence key={s.id} from={from} durationInFrames={len}>
-              <SceneRunner Comp={s.Comp} durationInFrames={len} index={i} foleyUrl={foleyUrl} foleyVolume={foleyVol} />
+              <div style={verticalFrame(vertical, s.kind, width)}>
+                <SceneRunner Comp={s.Comp} durationInFrames={len} index={i} foleyUrl={foleyUrl} foleyVolume={foleyVol} />
+              </div>
             </Sequence>
           )
         })}
+        {vertical ? (
+          <>
+            <div style={{ position: "absolute", left: 50, right: 50, top: 90, height: 260, display: "flex", alignItems: "center", justifyContent: "center", textAlign: "center", fontFamily: FONT_MARKER, fontWeight: 700, fontSize: title.length > 40 ? 76 : 92, lineHeight: 1.04, color: activeScene?.kind === "hook" ? "#f6f0e0" : "#1f2933", textShadow: activeScene?.kind === "hook" ? "none" : "0 0 18px #f6f0e0, 0 0 8px #f6f0e0" }}>
+              {title}
+            </div>
+            <div style={{ position: "absolute", left: 80, right: 80, bottom: 110, height: 12, borderRadius: 6, background: "rgba(31,41,51,0.12)" }}>
+              <div style={{ width: \`\${progress}%\`, height: "100%", borderRadius: 6, background: "#e4572e" }} />
+            </div>
+          </>
+        ) : null}
 
         {PAPER_LOOK ? null : <CinemaVfxOverlay />}
-        {PAPER_LOOK && SHOW_CAPTIONS && words && words.length ? <PaperCaptions words={words} frame={frame} fps={fps} /> : null}
+        {PAPER_LOOK && SHOW_CAPTIONS && words && words.length ? <PaperCaptions words={words} frame={frame} fps={fps} vertical={vertical} /> : null}
         {audioUrl ? <Audio src={audioUrl} /> : null}
         {musicUrl ? (
           <Audio
@@ -527,6 +556,20 @@ const DynamicEpisode: React.FC<{
 }
 
 const Root: React.FC = () => (
+  <>
+  <Composition
+    id="DynamicShort"
+    component={DynamicEpisode as unknown as React.FC<Record<string, unknown>>}
+    durationInFrames={300}
+    fps={30}
+    width={1080}
+    height={1920}
+    defaultProps={{ episodeId: 1, assetBaseUrl: "", title: "", audioUrl: "", durationSec: 10 }}
+    calculateMetadata={({ props }) => {
+      const p = props as { durationSec?: number }
+      return { durationInFrames: Math.max(30, Math.ceil((p.durationSec || 10) * 30)) }
+    }}
+  />
   <Composition
     id="DynamicEpisode"
     component={DynamicEpisode as unknown as React.FC<Record<string, unknown>>}
@@ -540,6 +583,7 @@ const Root: React.FC = () => (
       return { durationInFrames: Math.max(30, Math.ceil((p.durationSec || 10) * 30)) }
     }}
   />
+  </>
 )
 
 registerRoot(Root)
@@ -573,7 +617,7 @@ export function createRemotionProvider(): MediaProvider {
   return {
     async renderSlideshow(req: RenderVideoRequest): Promise<{ durationSec: number }> {
       const isVertical = req.height > req.width
-      const hasCustom = Boolean(req.generatedScenes?.length) && !isVertical
+      const hasCustom = Boolean(req.generatedScenes?.length)
       const useVfx = Boolean(req.vfxScenes?.length) || req.slides.length === 0
       const durationSec = Math.max(
         3,
@@ -627,7 +671,7 @@ export function createRemotionProvider(): MediaProvider {
           }
           const composition = await selectComposition({
             serveUrl,
-            id: "DynamicEpisode",
+            id: isVertical ? "DynamicShort" : "DynamicEpisode",
             inputProps,
             chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
@@ -760,6 +804,22 @@ export function createRemotionProvider(): MediaProvider {
     },
 
     async renderThumbnail(req: RenderThumbnailRequest): Promise<void> {
+      if (req.sceneCode) {
+        // Paper-look thumbnail: render the scene as a 1920x1080 still, then save a 1280x720 JPEG (YouTube's size, < 2 MB).
+        const work = req.workDir ?? dirname(req.outputPath)
+        const stills = await renderScenePreviewStills({
+          workDir: work,
+          episodeId: 1,
+          sceneIndex: Math.floor(Math.random() * 1e6),
+          code: req.sceneCode,
+          durationInFrames: 40,
+          extraFiles: req.extraSceneFiles,
+          photoPaths: req.photoPaths,
+          outDir: join(work, "thumb-stills"),
+        })
+        await execFileP(process.env.FFMPEG_PATH || "ffmpeg", ["-y", "-v", "error", "-i", stills.latePath, "-vf", "scale=1280:720:flags=lanczos", "-q:v", "2", req.outputPath])
+        return
+      }
       const serveUrl = await getBundleLocation()
       if (!req.imagePath) {
         try {

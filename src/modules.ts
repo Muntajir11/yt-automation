@@ -7,6 +7,7 @@ import { exportModule } from "./modules/export/index.js"
 import { illustrateModule } from "./modules/illustrate/index.js"
 import { llmModule } from "./modules/llm/index.js"
 import { picturesModule } from "./modules/pictures/index.js"
+import { publishModule } from "./modules/publish/index.js"
 import { qcModule } from "./modules/qc/index.js"
 import { researchModule } from "./modules/research/index.js"
 import { scriptModule } from "./modules/script/index.js"
@@ -43,5 +44,6 @@ export const modules: FactoryModule[] = [
   shortsModule,
   thumbnailModule,
   qcModule,
+  publishModule,
   exportModule,
 ]

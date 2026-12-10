@@ -1,6 +1,7 @@
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
+import { loadEpisodeHistory, outputRoot } from "../history/index.js"
 import type { TrendsDoc } from "../trends/index.js"
 
 export const NARRATIVE_STRUCTURES = [
@@ -124,8 +125,11 @@ export const topicsModule: FactoryModule = {
             ? desiredDurationSec
             : undefined
 
-        const avoidTopics = strList(ctx.episode.params.avoidTopics)
-        const avoidStructures = strList(ctx.episode.params.avoidStructures)
+        // Never repeat a past subject, and rotate away from the last two story structures.
+        const history = await loadEpisodeHistory(outputRoot(ctx.episode.params), `episode-${ctx.episode.id}-`)
+        const avoidTopics = [...strList(ctx.episode.params.avoidTopics), ...history.slice(-40).map((h) => h.title)]
+        const recentStructures = history.slice(-2).map((h) => h.structure).filter((x): x is string => Boolean(x))
+        const avoidStructures = [...strList(ctx.episode.params.avoidStructures), ...recentStructures]
         const allowedStructures = NARRATIVE_STRUCTURES.filter((s) => !avoidStructures.includes(s))
         const structuresToOffer = allowedStructures.length > 0 ? allowedStructures : [...NARRATIVE_STRUCTURES]
 
