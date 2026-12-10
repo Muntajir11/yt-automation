@@ -166,6 +166,10 @@ export async function uploadEpisodeFolder(
   const recordPath = join(folder, "upload.json")
   const record: UploadRecord = existsSync(recordPath) ? (JSON.parse(await readFile(recordPath, "utf8")) as UploadRecord) : {}
   const save = () => writeFile(recordPath, JSON.stringify(record, null, 2), "utf8")
+  if (!existsSync(join(folder, "youtube.json"))) {
+    throw new Error("This episode was exported before the YouTube fields step existed, so it has no title/description/tags to upload. Use an episode made with the current pipeline.")
+  }
+  if (!existsSync(join(folder, "video.mp4"))) throw new Error("video.mp4 is missing from the episode folder")
   const meta = JSON.parse(await readFile(join(folder, "youtube.json"), "utf8")) as YouTubeMeta
 
   onProgress({ phase: "starting", percent: 1, message: "Signing in to YouTube" })

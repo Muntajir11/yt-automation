@@ -439,7 +439,8 @@ async function renderOutputCard(epId, d) {
       b.onclick = async () => { await navigator.clipboard.writeText($(b.dataset.id).textContent); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1200); };
     });
   }
-  if (latestArt(d, "export.json")) refreshUploadPanel(epId);
+  if (latestArt(d, "export.json") && metaArt) refreshUploadPanel(epId);
+  else if (latestArt(d, "export.json")) $("uploadPanel").innerHTML = '<p class="muted">This episode was made before the YouTube fields step existed, so it cannot be uploaded from here. Episodes made with the current pipelines can.</p>';
 }
 
 let uploadTimer = null;
