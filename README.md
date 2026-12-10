@@ -44,6 +44,13 @@ npm run cli -- show 1
    ```
 3. Point your Cloudflare Tunnel at `http://127.0.0.1:3000`.
 
+## Making a video (one click)
+
+Run `npm run dev`, open `http://127.0.0.1:3000`, choose the **`episode`** pipeline and press *Start Episode*. It runs unattended:
+trends -> topic -> research -> script -> voice -> scenes -> video + Short + thumbnail -> QC -> `./output/episode-<id>-<title>/`.
+Press **Cancel** to stop it at any time, or **Rerun from here** on any stage. Optional start params: `{"topic":"...","targetDurationSec":150,"geo":"GB"}`.
+Preview the scene look without running an episode: `node --import tsx scripts/preview-templates.ts` (writes PNGs to `./data/preview-templates/`).
+
 ## Web monitoring interface
 
 Start the server + worker locally:

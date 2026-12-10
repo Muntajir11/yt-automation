@@ -12,6 +12,7 @@ import { shortsModule } from "./modules/shorts/index.js"
 import { storyboardModule } from "./modules/storyboard/index.js"
 import { thumbnailModule } from "./modules/thumbnail/index.js"
 import { topicsModule } from "./modules/topics/index.js"
+import { trendsModule } from "./modules/trends/index.js"
 import { videoModule } from "./modules/video/index.js"
 import { voiceModule } from "./modules/voice/index.js"
 
@@ -26,6 +27,7 @@ export const modules: FactoryModule[] = [
   demoModule,
   llmModule,
   cinemaModule,
+  trendsModule,
   topicsModule,
   researchModule,
   scriptModule,

@@ -119,6 +119,21 @@ export async function startAssetServer(rootDir: string): Promise<{
   }
 }
 
+/** Copy cached Wikimedia photos next to the 3D models so the Remotion asset server can serve them. */
+async function stagePhotos(workDir: string, photoPaths?: Record<string, string>): Promise<void> {
+  if (!photoPaths || Object.keys(photoPaths).length === 0) return
+  const destDir = join(workDir, "assets-photos")
+  await mkdir(destDir, { recursive: true })
+  for (const [key, srcPath] of Object.entries(photoPaths)) {
+    if (!existsSync(srcPath)) continue
+    const safeKey = key.replace(/[^a-z0-9_-]/gi, "").toLowerCase()
+    const ext = srcPath.toLowerCase().endsWith(".png") ? "png" : "jpg"
+    if (!safeKey) continue
+    const target = join(destDir, `${safeKey}.${ext}`)
+    if (!existsSync(target)) await copyFile(srcPath, target).catch(() => {})
+  }
+}
+
 async function stageModelGlbs(workDir: string, modelPaths?: Record<string, string>): Promise<void> {
   if (!modelPaths || Object.keys(modelPaths).length === 0) return
   const destDir = join(workDir, "assets-3d")
@@ -145,6 +160,7 @@ export async function renderScenePreviewStills(opts: {
   durationInFrames: number
   extraFiles?: Record<string, string>
   modelPaths?: Record<string, string>
+  photoPaths?: Record<string, string>
   outDir: string
 }): Promise<{ midPng: Buffer; latePng: Buffer; midPath: string; latePath: string }> {
   const previewWork = join(opts.workDir, `qa-scene-${opts.sceneIndex + 1}`)
@@ -152,6 +168,7 @@ export async function renderScenePreviewStills(opts: {
   await mkdir(appDir, { recursive: true })
   await mkdir(opts.outDir, { recursive: true })
   await stageModelGlbs(previewWork, opts.modelPaths)
+  await stagePhotos(previewWork, opts.photoPaths)
 
   if (opts.extraFiles) {
     for (const [relPath, content] of Object.entries(opts.extraFiles)) {
@@ -173,7 +190,7 @@ export async function renderScenePreviewStills(opts: {
   if (!hasCatalog) {
     await writeFile(
       join(appDir, "asset-catalog.ts"),
-      "export const READY_3D_MODELS = {};\nexport const READY_ICONIFY_SVGS = {};\n",
+      "export const READY_3D_MODELS = {};\nexport const READY_ICONIFY_SVGS = {};\nexport const READY_PHOTOS = {};\n",
       "utf8",
     )
   }
@@ -183,7 +200,7 @@ export async function renderScenePreviewStills(opts: {
   const entryTsx = `import React from "react"
 import { AbsoluteFill, Composition, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
 import { EpisodeAssetContext, getEpisodePalette } from "./primitives"
-import { READY_3D_MODELS, READY_ICONIFY_SVGS } from "./asset-catalog"
+import { READY_3D_MODELS, READY_ICONIFY_SVGS, READY_PHOTOS } from "./asset-catalog"
 import Scene from "./Scene"
 
 const PreviewComp: React.FC<{ assetBaseUrl: string; episodeId: number }> = ({ assetBaseUrl, episodeId }) => {
@@ -191,7 +208,7 @@ const PreviewComp: React.FC<{ assetBaseUrl: string; episodeId: number }> = ({ as
   const { fps, durationInFrames } = useVideoConfig()
   const palette = getEpisodePalette(episodeId)
   return (
-    <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, palette }}>
+    <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, photos: READY_PHOTOS, palette }}>
       <AbsoluteFill style={{ backgroundColor: palette.bg }}>
         <Scene frame={frame} fps={fps} durationInFrames={durationInFrames} />
       </AbsoluteFill>
@@ -303,7 +320,7 @@ async function buildDynamicEpisodeBundle(
   if (!extraFiles?.["asset-catalog.ts"]) {
     await writeFile(
       join(appDir, "asset-catalog.ts"),
-      "export const READY_3D_MODELS = {};\nexport const READY_ICONIFY_SVGS = {};\n",
+      "export const READY_3D_MODELS = {};\nexport const READY_ICONIFY_SVGS = {};\nexport const READY_PHOTOS = {};\n",
       "utf8",
     )
   }
@@ -335,7 +352,7 @@ async function buildDynamicEpisodeBundle(
 import { AbsoluteFill, Audio, Composition, Sequence, interpolate, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
 import { CinemaVfxOverlay, ParticleField } from "${vfxCompsImport}"
 import { EpisodeAssetContext, FONT_MONO, getEpisodePalette } from "./primitives"
-import { READY_3D_MODELS, READY_ICONIFY_SVGS } from "./asset-catalog"
+import { READY_3D_MODELS, READY_ICONIFY_SVGS, READY_PHOTOS } from "./asset-catalog"
 ${imports.join("\n")}
 
 const SCENES = [
@@ -382,7 +399,7 @@ const DynamicEpisode: React.FC<{
   })
 
   return (
-    <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, palette }}>
+    <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, photos: READY_PHOTOS, palette }}>
       <AbsoluteFill
         style={{
           backgroundColor: palette.bg,
@@ -515,6 +532,7 @@ export function createRemotionProvider(): MediaProvider {
 
       if (hasCustom) {
         await stageModelGlbs(req.workDir, req.modelPaths)
+        await stagePhotos(req.workDir, req.photoPaths)
       }
 
       const serveUrl = hasCustom

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useMemo, useRef, useState } from "react"
-import { AbsoluteFill, Easing, continueRender, delayRender, interpolate, spring, useVideoConfig } from "remotion"
+import { AbsoluteFill, Easing, Img, continueRender, delayRender, interpolate, spring, useVideoConfig } from "remotion"
 import { ThreeCanvas } from "@remotion/three"
 import { useThree } from "@react-three/fiber"
 import { loadFont as loadSpaceGrotesk } from "@remotion/google-fonts/SpaceGrotesk"
@@ -112,6 +112,8 @@ export interface EpisodeAssetContextValue {
   assetBaseUrl: string
   models: Record<string, { file: string; title: string; source: string; attribution: string }>
   icons: Record<string, { body: string; width: number; height: number }>
+  /** Real photographs (Wikimedia Commons) staged for this episode, keyed by `photoKey`. */
+  photos?: Record<string, { file: string; title: string; credit: string; width: number; height: number }>
   palette: DocumentaryPalette
 }
 
@@ -119,6 +121,7 @@ export const EpisodeAssetContext = createContext<EpisodeAssetContextValue>({
   assetBaseUrl: "",
   models: {},
   icons: {},
+  photos: {},
   palette: DOCUMENTARY_PALETTES[0]!,
 })
 
@@ -472,8 +475,13 @@ export const D3TelemetryChart: React.FC<{
 
   const vals = safeData.map((d) => d.value)
   if (threshold !== undefined) vals.push(threshold)
-  const minV = Math.min(0, ...vals)
-  const maxV = Math.max(minV + 1, ...vals) * 1.12
+  const lo = Math.min(...vals)
+  const hi = Math.max(...vals)
+  // When every value sits far above zero (e.g. a reservoir level of 1040-1200 ft) a zero baseline flattens the story,
+  // so zoom the axis to the data with generous padding instead.
+  const zoomed = lo > 0 && (hi - lo) / hi < 0.6
+  const minV = zoomed ? Math.max(0, lo - (hi - lo) * 0.45) : Math.min(0, lo)
+  const maxV = zoomed ? hi + (hi - lo) * 0.18 : Math.max(minV + 1, hi) * 1.12
 
   const xScale = scaleLinear().domain([0, safeData.length - 1]).range([0, innerW])
   const yScale = scaleLinear().domain([minV, maxV]).range([innerH, 0])
@@ -556,13 +564,13 @@ export const D3TelemetryChart: React.FC<{
                 strokeDasharray="8 6"
               />
               <text
-                x={innerW - 6}
-                y={yScale(threshold) - 8}
+                x={8}
+                y={yScale(threshold) - 10}
                 fill={palette.danger}
-                fontSize="13"
+                fontSize="18"
                 fontFamily={FONT_MONO}
                 fontWeight="700"
-                textAnchor="end"
+                textAnchor="start"
               >
                 {thresholdLabel} ({threshold}
                 {unit})
@@ -1371,5 +1379,436 @@ export const MapFlyover3D: React.FC<{
       </div>
       {overlay ? <AbsoluteFill style={{ pointerEvents: "none" }}>{overlay}</AbsoluteFill> : null}
     </AbsoluteFill>
+  )
+}
+
+
+// ---------------------------------------------------------------------------------------------
+// Editorial scene primitives: real photos, big numbers, bars, timelines, quotes, headlines.
+// Pure 2D, deterministic, driven only by `frame` props (safe to render in Node SSR validation).
+// ---------------------------------------------------------------------------------------------
+
+const clamp01 = { extrapolateLeft: "clamp", extrapolateRight: "clamp" } as const
+
+/** Subtle animated film grain. Breaks up the flat "generated" look of pure gradients. */
+export const FilmGrain: React.FC<{ frame: number; opacity?: number }> = ({ frame, opacity = 0.09 }) => (
+  <svg
+    width="100%"
+    height="100%"
+    style={{ position: "absolute", inset: 0, pointerEvents: "none", mixBlendMode: "overlay", opacity }}
+    xmlns="http://www.w3.org/2000/svg"
+  >
+    <filter id={`grain-${Math.floor(frame / 2) % 6}`}>
+      <feTurbulence type="fractalNoise" baseFrequency="0.85" numOctaves="2" seed={Math.floor(frame / 2) % 6} stitchTiles="stitch" />
+      <feColorMatrix type="saturate" values="0" />
+    </filter>
+    <rect width="100%" height="100%" filter={`url(#grain-${Math.floor(frame / 2) % 6})`} />
+  </svg>
+)
+
+/** Dark editorial background: soft radial light that drifts, faint grid, grain, vignette. */
+export const SceneBackdrop: React.FC<{ frame: number; variant?: number; children?: React.ReactNode }> = ({
+  frame,
+  variant = 0,
+  children,
+}) => {
+  const { palette } = useEpisodeAssets()
+  const drift = Math.sin(frame / 90 + variant) * 6
+  const lx = [28, 72, 50, 35][variant % 4]! + drift
+  return (
+    <AbsoluteFill style={{ background: palette.bg, overflow: "hidden" }}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: `radial-gradient(ellipse 70% 60% at ${lx}% 38%, ${palette.bgAlt} 0%, ${palette.bg} 70%)`,
+        }}
+      />
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          backgroundImage: `linear-gradient(${palette.grid} 1px, transparent 1px), linear-gradient(90deg, ${palette.grid} 1px, transparent 1px)`,
+          backgroundSize: "96px 96px",
+        }}
+      />
+      {children}
+      <FilmGrain frame={frame} />
+      <div style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 220px rgba(0,0,0,0.55)", pointerEvents: "none" }} />
+    </AbsoluteFill>
+  )
+}
+
+/** Full-bleed REAL photograph with slow Ken Burns move, grain, vignette, caption and an on-screen credit. */
+export const PhotoPlate: React.FC<{
+  photoKey: string
+  frame: number
+  fps: number
+  durationInFrames: number
+  caption?: string
+  kicker?: string
+  variant?: number
+}> = ({ photoKey, frame, fps, durationInFrames, caption, kicker, variant = 0 }) => {
+  const { assetBaseUrl, photos, palette } = useEpisodeAssets()
+  const entry = photos?.[photoKey.trim().toLowerCase()]
+  const t = interpolate(frame, [0, Math.max(1, durationInFrames)], [0, 1], clamp01)
+  const dir = variant % 2 === 0 ? 1 : -1
+  const scale = interpolate(t, [0, 1], [1.06, 1.17])
+  const panX = interpolate(t, [0, 1], [-22 * dir, 22 * dir])
+  const panY = interpolate(t, [0, 1], [10, -10])
+  const enter = spring({ frame, fps, config: { damping: 22, stiffness: 120 } })
+  const fadeIn = interpolate(frame, [0, 10], [0, 1], clamp01)
+  const src = entry ? `${assetBaseUrl.replace(/\/+$/, "")}/${entry.file.replace(/^\/+/, "")}` : ""
+  return (
+    <AbsoluteFill style={{ background: palette.bg, overflow: "hidden" }}>
+      {src ? (
+        <Img
+          src={src}
+          style={{
+            position: "absolute",
+            inset: 0,
+            width: "100%",
+            height: "100%",
+            objectFit: "cover",
+            transform: `translate(${panX}px, ${panY}px) scale(${scale})`,
+            filter: "contrast(1.06) saturate(0.88) brightness(0.9)",
+            opacity: fadeIn,
+          }}
+        />
+      ) : null}
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          background: "linear-gradient(180deg, rgba(0,0,0,0.35) 0%, rgba(0,0,0,0) 28%, rgba(0,0,0,0) 52%, rgba(0,0,0,0.82) 100%)",
+        }}
+      />
+      <FilmGrain frame={frame} opacity={0.11} />
+      <div style={{ position: "absolute", inset: 0, boxShadow: "inset 0 0 260px rgba(0,0,0,0.6)" }} />
+      {caption ? (
+        <div
+          style={{
+            position: "absolute",
+            left: 96,
+            bottom: 108,
+            maxWidth: 1100,
+            opacity: Math.min(1, enter * 1.3),
+            transform: `translateY(${interpolate(enter, [0, 1], [18, 0])}px)`,
+          }}
+        >
+          {kicker ? (
+            <div style={{ fontFamily: FONT_MONO, fontSize: 18, letterSpacing: "0.28em", color: palette.primary, marginBottom: 12, textTransform: "uppercase" }}>
+              {kicker}
+            </div>
+          ) : null}
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 60, fontWeight: 700, color: palette.text, letterSpacing: "-0.02em", lineHeight: 1.06, textShadow: "0 4px 30px rgba(0,0,0,0.7)" }}>
+            {caption}
+          </div>
+        </div>
+      ) : null}
+      {entry ? (
+        <div style={{ position: "absolute", right: 36, bottom: 28, fontFamily: FONT_MONO, fontSize: 13, color: "rgba(244,246,251,0.62)", maxWidth: 780, textAlign: "right" }}>
+          Photo: {entry.credit}
+        </div>
+      ) : null}
+    </AbsoluteFill>
+  )
+}
+
+function splitNumeric(value: string): { prefix: string; num: number; decimals: number; suffix: string } | null {
+  const m = value.match(/^([^\d-]*)(-?[\d,]*\.?\d+)(.*)$/)
+  if (!m) return null
+  const raw = m[2]!.replace(/,/g, "")
+  const num = Number(raw)
+  if (!Number.isFinite(num)) return null
+  const decimals = raw.includes(".") ? raw.split(".")[1]!.length : 0
+  return { prefix: m[1]!, num, decimals, suffix: m[3]! }
+}
+
+/** One big animated number with a label. Counts up when the value is numeric. */
+export const BigStat: React.FC<{
+  value: string
+  label: string
+  frame: number
+  fps: number
+  kicker?: string
+  variant?: number
+}> = ({ value, label, frame, fps, kicker, variant = 0 }) => {
+  const { palette } = useEpisodeAssets()
+  const enter = spring({ frame, fps, config: { damping: 20, stiffness: 120 } })
+  const parts = splitNumeric(value)
+  // Years (1900-2100 with no suffix) read better static than counting up from zero.
+  const isYear = parts && parts.decimals === 0 && !parts.suffix && !parts.prefix && parts.num >= 1800 && parts.num <= 2100
+  let shown = value
+  if (parts && !isYear) {
+    const p = easeOutCubic(interpolate(frame, [6, 54], [0, 1], clamp01))
+    const cur = parts.num * p
+    const body = parts.decimals > 0 ? cur.toFixed(parts.decimals) : Math.round(cur).toLocaleString("en-US")
+    shown = `${parts.prefix}${body}${parts.suffix}`
+  }
+  const left = variant % 2 === 0
+  return (
+    <SceneBackdrop frame={frame} variant={variant}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          alignItems: left ? "flex-start" : "flex-end",
+          textAlign: left ? "left" : "right",
+          padding: "0 150px",
+        }}
+      >
+        {kicker ? (
+          <div style={{ fontFamily: FONT_MONO, fontSize: 20, letterSpacing: "0.3em", color: palette.primary, textTransform: "uppercase", marginBottom: 18, opacity: enter }}>
+            {kicker}
+          </div>
+        ) : null}
+        <div
+          style={{
+            fontFamily: FONT_DISPLAY,
+            fontWeight: 700,
+            fontSize: shown.length > 9 ? 190 : 250,
+            lineHeight: 0.95,
+            letterSpacing: "-0.04em",
+            color: palette.text,
+            transform: `translateY(${interpolate(enter, [0, 1], [30, 0])}px)`,
+            opacity: Math.min(1, enter * 1.4),
+          }}
+        >
+          {shown}
+        </div>
+        <div style={{ width: interpolate(enter, [0, 1], [0, 220]), height: 4, background: palette.primary, margin: "26px 0 22px", boxShadow: `0 0 18px ${palette.primary}` }} />
+        <div
+          style={{
+            fontFamily: FONT_DISPLAY,
+            fontSize: 44,
+            color: palette.muted,
+            maxWidth: 1000,
+            lineHeight: 1.18,
+            opacity: interpolate(frame, [14, 30], [0, 1], clamp01),
+          }}
+        >
+          {label}
+        </div>
+      </div>
+    </SceneBackdrop>
+  )
+}
+
+/** 2-4 horizontal bars drawn to scale. The highlighted bar uses the accent colour. */
+export const BarCompare: React.FC<{
+  bars: { label: string; value: number; displayValue?: string; highlight?: boolean }[]
+  frame: number
+  fps: number
+  title?: string
+  variant?: number
+}> = ({ bars, frame, fps, title, variant = 0 }) => {
+  const { palette } = useEpisodeAssets()
+  const max = Math.max(...bars.map((b) => b.value), 1)
+  const enter = spring({ frame, fps, config: { damping: 20, stiffness: 120 } })
+  return (
+    <SceneBackdrop frame={frame} variant={variant}>
+      <div style={{ position: "absolute", inset: 0, padding: "130px 170px 110px", display: "flex", flexDirection: "column", justifyContent: "center" }}>
+        {title ? (
+          <div style={{ fontFamily: FONT_DISPLAY, fontSize: 52, fontWeight: 700, color: palette.text, letterSpacing: "-0.02em", marginBottom: 54, opacity: enter }}>
+            {title}
+          </div>
+        ) : null}
+        {bars.map((b, i) => {
+          const start = 8 + i * 9
+          const p = easeOutCubic(interpolate(frame, [start, start + 40], [0, 1], clamp01))
+          const color = b.highlight ? palette.secondary : palette.primary
+          return (
+            <div key={`${b.label}-${i}`} style={{ marginBottom: 38 }}>
+              <div style={{ display: "flex", justifyContent: "space-between", fontFamily: FONT_DISPLAY, fontSize: 34, color: palette.text, marginBottom: 12 }}>
+                <span style={{ opacity: Math.min(1, p * 2) }}>{b.label}</span>
+                <span style={{ fontFamily: FONT_MONO, color, opacity: Math.min(1, p * 2) }}>{b.displayValue ?? b.value}</span>
+              </div>
+              <div style={{ height: 34, background: "rgba(255,255,255,0.07)", borderRadius: 6, overflow: "hidden" }}>
+                <div style={{ width: `${(b.value / max) * 100 * p}%`, height: "100%", background: color, borderRadius: 6, boxShadow: `0 0 22px ${color}66` }} />
+              </div>
+            </div>
+          )
+        })}
+      </div>
+    </SceneBackdrop>
+  )
+}
+
+/** 3-5 dated steps along a horizontal line. */
+export const TimelineSteps: React.FC<{
+  items: { time: string; label: string }[]
+  frame: number
+  fps: number
+  title?: string
+  variant?: number
+}> = ({ items, frame, fps, title, variant = 0 }) => {
+  const { palette } = useEpisodeAssets()
+  const enter = spring({ frame, fps, config: { damping: 20, stiffness: 120 } })
+  const lineP = easeInOutCubic(interpolate(frame, [4, 50], [0, 1], clamp01))
+  return (
+    <SceneBackdrop frame={frame} variant={variant}>
+      <div style={{ position: "absolute", inset: 0, padding: "0 140px" }}>
+        {title ? (
+          <div style={{ position: "absolute", top: 150, left: 140, fontFamily: FONT_DISPLAY, fontSize: 50, fontWeight: 700, color: palette.text, letterSpacing: "-0.02em", opacity: enter }}>
+            {title}
+          </div>
+        ) : null}
+        <div style={{ position: "absolute", left: "12%", right: "12%", top: 590, height: 3, background: "rgba(255,255,255,0.12)" }}>
+          <div style={{ width: `${lineP * 100}%`, height: "100%", background: palette.primary, boxShadow: `0 0 16px ${palette.primary}` }} />
+        </div>
+        {items.map((it, i) => {
+          const x = items.length === 1 ? 50 : (i / (items.length - 1)) * 100
+          const start = 12 + i * 14
+          const p = spring({ frame: Math.max(0, frame - start), fps, config: { damping: 18, stiffness: 140 } })
+          const up = i % 2 === 0
+          return (
+            <div
+              key={`${it.time}-${i}`}
+              style={{
+                position: "absolute",
+                left: `${12 + x * 0.76}%`,
+                top: up ? 400 : 630,
+                width: 300,
+                transform: `translate(-50%, ${interpolate(p, [0, 1], [up ? 20 : -20, 0])}px)`,
+                opacity: Math.min(1, p * 1.4),
+                textAlign: "center",
+              }}
+            >
+              <div style={{ fontFamily: FONT_MONO, fontSize: 34, fontWeight: 700, color: palette.primary }}>{it.time}</div>
+              <div style={{ fontFamily: FONT_DISPLAY, fontSize: 28, color: palette.text, marginTop: 8, lineHeight: 1.2 }}>{it.label}</div>
+            </div>
+          )
+        })}
+        {items.map((_, i) => {
+          const x = items.length === 1 ? 50 : (i / (items.length - 1)) * 100
+          const start = 12 + i * 14
+          const p = spring({ frame: Math.max(0, frame - start), fps, config: { damping: 18, stiffness: 140 } })
+          return (
+            <div
+              key={`dot-${i}`}
+              style={{
+                position: "absolute",
+                left: `${12 + x * 0.76}%`,
+                top: 578,
+                width: 28,
+                height: 28,
+                borderRadius: 14,
+                background: palette.bg,
+                border: `4px solid ${palette.primary}`,
+                transform: `translate(-50%, 0) scale(${p})`,
+              }}
+            />
+          )
+        })}
+      </div>
+    </SceneBackdrop>
+  )
+}
+
+/** A short real quote with attribution. */
+export const QuoteCard: React.FC<{
+  text: string
+  attribution: string
+  frame: number
+  fps: number
+  variant?: number
+}> = ({ text, attribution, frame, fps, variant = 0 }) => {
+  const { palette } = useEpisodeAssets()
+  const enter = spring({ frame, fps, config: { damping: 22, stiffness: 100 } })
+  return (
+    <SceneBackdrop frame={frame} variant={variant}>
+      <div style={{ position: "absolute", inset: 0, display: "flex", flexDirection: "column", justifyContent: "center", padding: "0 220px" }}>
+        <div style={{ fontFamily: FONT_DISPLAY, fontSize: 200, lineHeight: 0.6, color: palette.primary, opacity: 0.85 * enter, height: 90 }}>“</div>
+        <div
+          style={{
+            fontFamily: FONT_DISPLAY,
+            fontSize: text.length > 90 ? 54 : 66,
+            fontWeight: 500,
+            lineHeight: 1.22,
+            color: palette.text,
+            letterSpacing: "-0.01em",
+            opacity: Math.min(1, enter * 1.4),
+            transform: `translateY(${interpolate(enter, [0, 1], [24, 0])}px)`,
+          }}
+        >
+          {text}
+        </div>
+        <div
+          style={{
+            marginTop: 36,
+            fontFamily: FONT_MONO,
+            fontSize: 24,
+            letterSpacing: "0.12em",
+            color: palette.muted,
+            textTransform: "uppercase",
+            opacity: interpolate(frame, [16, 32], [0, 1], clamp01),
+          }}
+        >
+          — {attribution}
+        </div>
+      </div>
+    </SceneBackdrop>
+  )
+}
+
+/** Big headline card. Used as the safe fallback when a beat has no data or image of its own. */
+export const HeadlineCard: React.FC<{
+  title: string
+  kicker?: string
+  subtitle?: string
+  iconName?: string
+  frame: number
+  fps: number
+  variant?: number
+}> = ({ title, kicker, subtitle, iconName, frame, fps, variant = 0 }) => {
+  const { palette } = useEpisodeAssets()
+  const enter = spring({ frame, fps, config: { damping: 20, stiffness: 110 } })
+  const left = variant % 2 === 0
+  return (
+    <SceneBackdrop frame={frame} variant={variant}>
+      <div
+        style={{
+          position: "absolute",
+          inset: 0,
+          display: "flex",
+          flexDirection: "column",
+          justifyContent: "center",
+          alignItems: left ? "flex-start" : "flex-end",
+          textAlign: left ? "left" : "right",
+          padding: "0 150px",
+        }}
+      >
+        {iconName ? <IconifyIcon name={iconName} size={72} style={{ opacity: enter, marginBottom: 28 }} /> : null}
+        {kicker ? (
+          <div style={{ fontFamily: FONT_MONO, fontSize: 20, letterSpacing: "0.3em", color: palette.primary, textTransform: "uppercase", marginBottom: 18, opacity: enter }}>
+            {kicker}
+          </div>
+        ) : null}
+        <div
+          style={{
+            fontFamily: FONT_DISPLAY,
+            fontSize: title.length > 28 ? 96 : 124,
+            fontWeight: 700,
+            lineHeight: 1.02,
+            letterSpacing: "-0.035em",
+            color: palette.text,
+            maxWidth: 1450,
+            transform: `translateY(${interpolate(enter, [0, 1], [28, 0])}px)`,
+            opacity: Math.min(1, enter * 1.4),
+          }}
+        >
+          {title}
+        </div>
+        {subtitle ? (
+          <div style={{ marginTop: 28, fontFamily: FONT_DISPLAY, fontSize: 38, color: palette.muted, maxWidth: 1100, lineHeight: 1.22, opacity: interpolate(frame, [12, 28], [0, 1], clamp01) }}>
+            {subtitle}
+          </div>
+        ) : null}
+      </div>
+    </SceneBackdrop>
   )
 }

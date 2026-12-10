@@ -2,6 +2,7 @@ import { copyFile, mkdir, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { QcReport } from "../qc/index.js"
+import type { AnimatedScenesDoc } from "../animate/index.js"
 import type { ScriptDoc } from "../script/index.js"
 
 export interface ExportManifest {
@@ -26,11 +27,15 @@ export const exportModule: FactoryModule = {
     {
       name: "export",
       description: "Saves the finished video, Short, thumbnail, captions, and script into a local output folder for review (no YouTube upload).",
-      needs: ["script.json", "qc.json", "video.mp4", "short.mp4", "thumbnail.jpg", "narration.srt"],
+      needs: ["script.json", "scenes.json", "qc.json", "video.mp4", "short.mp4", "thumbnail.jpg", "narration.srt"],
       produces: ["export.json"],
       defaults: { maxAttempts: 2, timeoutMs: 60_000 },
       async run(ctx) {
-        const [script, qc] = await Promise.all([ctx.readJson<ScriptDoc>("script.json"), ctx.readJson<QcReport>("qc.json")])
+        const [script, qc, scenes] = await Promise.all([
+          ctx.readJson<ScriptDoc>("script.json"),
+          ctx.readJson<QcReport>("qc.json"),
+          ctx.readJson<AnimatedScenesDoc>("scenes.json"),
+        ])
         const baseDir = resolve(
           (typeof ctx.episode.params.outputDir === "string" && ctx.episode.params.outputDir.trim()) ||
             (process.env.OUTPUT_DIR ?? "").trim() ||
@@ -53,11 +58,19 @@ export const exportModule: FactoryModule = {
           writeFile(join(folder, "narration.srt"), srtText, "utf8"),
           writeFile(join(folder, "script.json"), JSON.stringify(script, null, 2), "utf8"),
           writeFile(join(folder, "qc.json"), JSON.stringify(qc, null, 2), "utf8"),
+          // Ready-to-paste YouTube description: summary + sources + photo credits (Commons licences require attribution).
+          writeFile(
+            join(folder, "description.txt"),
+            [script.description, scenes.credits?.length ? `Photo credits:\n${scenes.credits.map((c) => `- ${c}`).join("\n")}` : ""]
+              .filter(Boolean)
+              .join("\n\n"),
+            "utf8",
+          ),
         ])
 
         const manifest: ExportManifest = {
           folder,
-          files: ["video.mp4", "short.mp4", "thumbnail.jpg", "narration.srt", "script.json", "qc.json"],
+          files: ["video.mp4", "short.mp4", "thumbnail.jpg", "narration.srt", "script.json", "qc.json", "description.txt"],
           exportedAt: new Date().toISOString(),
         }
         ctx.log(`saved episode to ${folder}`)
@@ -68,13 +81,15 @@ export const exportModule: FactoryModule = {
   pipelines: [
     {
       name: "episode",
-      description: "1-click unattended 3D + OpenFreeMap + Kokoro-82M + Gemini Vision-QA documentary -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
+      description:
+        "Fully automatic, free-tier: trending topic -> research -> human-voice script -> voice -> template scenes (real photos, maps, charts) -> 2-3 min video + Short + thumbnail -> QC -> ./output/. No gates; press Cancel any time.",
       steps: [
+        { stage: "trends" },
         { stage: "topics" },
         { stage: "research" },
         { stage: "script" },
         { stage: "voice" },
-        { stage: "animate" },
+        { stage: "scenes.template" },
         { stage: "video" },
         { stage: "shorts" },
         { stage: "thumbnail" },
@@ -86,6 +101,7 @@ export const exportModule: FactoryModule = {
       name: "local-studio",
       description: "Local Studio pipeline: auto-generates script + mastered voice + timestamped scene-brief, pauses so you author Remotion components in Cursor/Grok/Gemini, then renders & exports.",
       steps: [
+        { stage: "trends" },
         { stage: "topics" },
         { stage: "research" },
         { stage: "script" },
@@ -102,15 +118,16 @@ export const exportModule: FactoryModule = {
     },
     {
       name: "episode-reviewed",
-      description: "Same 3D + Vision-QA Remotion pipeline, pausing for human review after topics and script.",
+      description: "Same automatic pipeline, pausing for human review after topics and script.",
       steps: [
+        { stage: "trends" },
         { stage: "topics" },
         { gate: "topic.review" },
         { stage: "research" },
         { stage: "script" },
         { gate: "script.review" },
         { stage: "voice" },
-        { stage: "animate" },
+        { stage: "scenes.template" },
         { stage: "video" },
         { stage: "shorts" },
         { stage: "thumbnail" },

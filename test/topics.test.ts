@@ -3,7 +3,8 @@ import assert from "node:assert/strict"
 import type { FactoryModule } from "../src/kernel/types.js"
 import type { LlmProvider, LlmRequest } from "../src/modules/llm/index.js"
 import { parseTopicSpec, topicsModule, type TopicSpec } from "../src/modules/topics/index.js"
-import { testKernel } from "./helpers.js"
+import { trendsModule } from "../src/modules/trends/index.js"
+import { fakeTrendsModule, testKernel } from "./helpers.js"
 
 const SAMPLE_TOPIC: TopicSpec = {
   title: "Why Concrete Ships Floated in WWII",
@@ -37,7 +38,7 @@ describe("topics module", () => {
       providerOrder: { llm: ["groq"] },
     }
 
-    const { kernel, cleanup } = await testKernel([fakeMod, topicsModule])
+    const { kernel, cleanup } = await testKernel([fakeMod, trendsModule, fakeTrendsModule, topicsModule])
     try {
       const ep = await kernel.createEpisode({
         pipeline: "topics",
@@ -52,8 +53,10 @@ describe("topics module", () => {
       const d = await kernel.detail(ep.id)
       assert.equal(d.episode.status, "waiting")
       assert.equal(d.episode.currentStage, "topic.review")
-      assert.equal(d.runs[0]!.provider, "llm:groq")
+      assert.ok(d.runs.some((r) => r.provider === "llm:groq"))
       assert.match(seenPrompt, /forgotten engineering/)
+      assert.match(seenPrompt, /Trending right now/)
+      assert.match(seenPrompt, /concrete ships/)
       assert.match(seenPrompt, /Panama Canal locks/)
       assert.doesNotMatch(seenPrompt, /"mystery-reveal"/)
 
@@ -72,9 +75,9 @@ describe("topics module", () => {
     }
   })
 
-  test("parseTopicSpec clamps duration to 90-660s and rejects invalid structures", () => {
+  test("parseTopicSpec clamps duration to 90-180s and rejects invalid structures", () => {
     const clamped = parseTopicSpec({ ...SAMPLE_TOPIC, targetDurationSec: 900 })
-    assert.equal(clamped.targetDurationSec, 660)
+    assert.equal(clamped.targetDurationSec, 180)
 
     const clampedLow = parseTopicSpec({ ...SAMPLE_TOPIC, targetDurationSec: 30 })
     assert.equal(clampedLow.targetDurationSec, 90)

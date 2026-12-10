@@ -30,6 +30,8 @@ export interface RenderVideoRequest {
   generatedScenes?: GeneratedScene[]
   extraSceneFiles?: Record<string, string>
   modelPaths?: Record<string, string>
+  /** `photoKey` -> cached Wikimedia photo on disk. */
+  photoPaths?: Record<string, string>
   beatTimings?: { id: number; startSec: number; speechEndSec: number; endSec: number }[]
   sfxPaths?: ProceduralSfxPaths
   audioPath: string

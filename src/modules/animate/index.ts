@@ -7,18 +7,21 @@ import { transformSync } from "esbuild"
 import * as LucideIcons from "lucide-react"
 import { StageError } from "../../kernel/errors.js"
 import { formatSkillsPrompt } from "../../kernel/skills.js"
+import { buildTemplateSceneCode } from "./templates.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import * as Primitives from "../../remotion/primitives.js"
 import {
   BASELINE_DOCUMENTARY_ICONS,
   buildAssetCatalogModuleTs,
   fetchIconifyIcons,
+  fetchCommonsPhoto,
   fetchReadyModel3D,
   type CachedModel3D,
+  type CachedPhoto,
   type EpisodeReadyAssets,
 } from "../assets/index.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
-import type { BeatFoleyCue, BeatMapCoords, BeatSceneKind, ScriptDoc } from "../script/index.js"
+import type { BeatFoleyCue, BeatMapCoords, BeatSceneKind, ScriptBeat, ScriptDoc } from "../script/index.js"
 import { renderScenePreviewStills } from "../video/remotion.js"
 import type { VoiceManifest, WordTiming } from "../voice/index.js"
 
@@ -54,6 +57,10 @@ export interface AnimatedScenesDoc {
   extraFiles?: Record<string, string>
   /** Map of `modelKey` -> local cached `.glb` binary path staged into Remotion's asset server. */
   modelPaths?: Record<string, string>
+  /** Map of `photoKey` -> cached Wikimedia Commons photo staged into Remotion's asset server. */
+  photoPaths?: Record<string, string>
+  /** Attribution lines for every photo used (Commons licences require credit). */
+  credits?: string[]
 }
 
 export interface SceneBriefItem {
@@ -83,19 +90,14 @@ export interface SceneBriefDoc {
   masterPrompt: string
 }
 
-export interface AlignedBeat {
-  id: number
-  act?: string
-  sceneKind?: BeatSceneKind
-  foley?: BeatFoleyCue
-  model3dQuery?: string
-  mapCoords?: BeatMapCoords
-  iconifyIcons?: string[]
-  heading: string
-  narration: string
-  visualCue: string
+export type AlignedBeat = Omit<ScriptBeat, "estimatedSec"> & {
   startSec: number
   endSec: number
+}
+
+function beatCore(b: ScriptBeat): Omit<AlignedBeat, "startSec" | "endSec"> {
+  const { estimatedSec: _estimatedSec, ...rest } = b
+  return rest
 }
 
 /**
@@ -108,16 +110,7 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): Alig
     return script.beats.map((b, i) => {
       const bt = voice.beatTimings![i]!
       return {
-        id: b.id,
-        act: b.act,
-        sceneKind: b.sceneKind,
-        foley: b.foley,
-        model3dQuery: b.model3dQuery,
-        mapCoords: b.mapCoords,
-        iconifyIcons: b.iconifyIcons,
-        heading: b.heading,
-        narration: b.narration,
-        visualCue: b.visualCue,
+        ...beatCore(b),
         startSec: Number(bt.startSec.toFixed(2)),
         endSec: Number(Math.max(bt.startSec + 0.8, bt.endSec).toFixed(2)),
       }
@@ -137,16 +130,7 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): Alig
       const endSec = Number((i === script.beats.length - 1 ? totalDur : cursor + dur).toFixed(2))
       cursor = endSec
       return {
-        id: b.id,
-        act: b.act,
-        sceneKind: b.sceneKind,
-        foley: b.foley,
-        model3dQuery: b.model3dQuery,
-        mapCoords: b.mapCoords,
-        iconifyIcons: b.iconifyIcons,
-        heading: b.heading,
-        narration: b.narration,
-        visualCue: b.visualCue,
+        ...beatCore(b),
         startSec,
         endSec,
       }
@@ -164,16 +148,7 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): Alig
     const endSec = i === script.beats.length - 1 ? totalDur : (nextFirst ? nextFirst.startSec : words[lastIdx]!.endSec)
     wordIdx = Math.min(words.length - 1, lastIdx + 1)
     return {
-      id: b.id,
-      act: b.act,
-      sceneKind: b.sceneKind,
-      foley: b.foley,
-      model3dQuery: b.model3dQuery,
-      mapCoords: b.mapCoords,
-      iconifyIcons: b.iconifyIcons,
-      heading: b.heading,
-      narration: b.narration,
-      visualCue: b.visualCue,
+      ...beatCore(b),
       startSec: Number(startSec.toFixed(2)),
       endSec: Number(Math.max(startSec + 1.5, endSec).toFixed(2)),
     }
@@ -201,7 +176,13 @@ function cleanCode(raw: string): string {
  */
 const validationStage: React.FC<{ children?: React.ReactNode; overlay?: React.ReactNode }> = ({ children, overlay }) =>
   React.createElement("div", null, children, overlay)
-const validationPrimitives = { ...Primitives, Studio3DStage: validationStage, MapFlyover3D: validationStage }
+const validationPhoto: React.FC<{ caption?: string }> = ({ caption }) => React.createElement("div", null, caption ?? "photo")
+const validationPrimitives = {
+  ...Primitives,
+  Studio3DStage: validationStage,
+  MapFlyover3D: validationStage,
+  PhotoPlate: validationPhoto,
+}
 
 export function validateSceneCode(code: string): string | null {
   if (!code.includes("export default")) return "must contain `export default function Scene(...)`"
@@ -531,21 +512,37 @@ async function prefetchEpisodeReadyAssets(
   allowNetwork: boolean,
   log: (msg: string) => void,
   signal: AbortSignal,
-): Promise<{ assets: EpisodeReadyAssets; modelPaths: Record<string, string> }> {
+): Promise<{ assets: EpisodeReadyAssets; modelPaths: Record<string, string>; photoPaths: Record<string, string> }> {
   if (!allowNetwork) {
-    return { assets: { models: [], icons: {} }, modelPaths: {} }
+    return { assets: { models: [], icons: {}, photos: [] }, modelPaths: {}, photoPaths: {} }
   }
 
   const distinct3dQueries = [...new Set(script.beats.map((b) => b.model3dQuery?.trim()).filter((q): q is string => Boolean(q)))]
+  const photoQueries = [...new Set(script.beats.map((b) => b.photoQuery?.trim()).filter((q): q is string => Boolean(q)))]
   const requestedIcons = [
     ...BASELINE_DOCUMENTARY_ICONS,
     ...script.beats.flatMap((b) => b.iconifyIcons ?? []),
   ]
 
-  log(`pre-fetching ready-made assets (${distinct3dQueries.length} 3D model queries, ${new Set(requestedIcons).size} Iconify vectors)...`)
+  log(
+    `pre-fetching assets (${photoQueries.length} real photo queries, ${distinct3dQueries.length} 3D model queries, ${new Set(requestedIcons).size} Iconify vectors)...`,
+  )
 
   const models: CachedModel3D[] = []
   const modelPaths: Record<string, string> = {}
+  const photos: CachedPhoto[] = []
+  const photoPaths: Record<string, string> = {}
+
+  for (const q of photoQueries) {
+    const ph = await fetchCommonsPhoto(q, { signal }).catch(() => null)
+    if (ph) {
+      photos.push(ph)
+      photoPaths[ph.key] = ph.localPath
+      log(`photo [${ph.key}] -> "${ph.title}" (${ph.credit})`)
+    } else {
+      log(`no usable photo found for "${q}" (scene will use a headline card instead)`)
+    }
+  }
 
   for (const q of distinct3dQueries) {
     const m = await fetchReadyModel3D(q, { signal })
@@ -557,13 +554,79 @@ async function prefetchEpisodeReadyAssets(
   }
 
   const icons = await fetchIconifyIcons(requestedIcons, { signal })
-  log(`ready-made catalog prepared: ${models.length} 3D GLB model(s), ${Object.keys(icons).length} Iconify SVG(s)`)
-  return { assets: { models, icons }, modelPaths }
+  log(`asset catalog prepared: ${photos.length} photo(s), ${models.length} 3D GLB model(s), ${Object.keys(icons).length} Iconify SVG(s)`)
+  return { assets: { models, icons, photos }, modelPaths, photoPaths }
 }
 
 export const animateModule: FactoryModule = {
   name: "animate",
   stages: [
+    {
+      name: "scenes.template",
+      description:
+        "Deterministic scene builder: turns each script beat's data (photo query, stat, bars, timeline, chart, map coords) into a Remotion scene. No LLM code generation, no vision-QA loop, no token cost.",
+      needs: ["script.json", "voice.json"],
+      produces: ["scenes.json"],
+      defaults: { maxAttempts: 2, timeoutMs: 600_000 },
+      async run(ctx) {
+        const script = await ctx.readJson<ScriptDoc>("script.json")
+        const voice = await ctx.readJson<VoiceManifest>("voice.json")
+        const aligned = alignBeatsToWords(script, voice)
+
+        // Tiny mocked narration (unit tests) must not hit the network.
+        const isRealRun = ctx.episode.params.skipAssets !== true && voice.mainDurationSec >= 20
+
+        const { assets, modelPaths, photoPaths } = await prefetchEpisodeReadyAssets(script, isRealRun, (m) => ctx.log(m), ctx.signal)
+        const catalogTs = buildAssetCatalogModuleTs(assets)
+
+        const photoKeys = new Set((assets.photos ?? []).map((p) => p.key))
+        const modelKeys = new Set(assets.models.map((m) => m.key))
+        const iconKeys = new Set(Object.keys(assets.icons))
+
+        const scenes: GeneratedScene[] = aligned.map((b, i) => {
+          const durationSec = Number(Math.max(1.5, b.endSec - b.startSec).toFixed(2))
+          const tctx = { index: i, total: aligned.length, photoKeys, modelKeys, iconKeys }
+          let code = buildTemplateSceneCode(b, tctx)
+          let err = validateSceneCode(code)
+          if (err) {
+            ctx.log(`scene ${i + 1} [${b.heading}] (${b.sceneKind ?? "auto"}) failed validation (${err.slice(0, 120)}) -> headline card`)
+            code = buildTemplateSceneCode({ ...b, sceneKind: "headline" }, tctx)
+            err = validateSceneCode(code)
+            if (err) throw new StageError(`template scene ${i + 1} failed validation even as headline card: ${err}`, false)
+          }
+          return {
+            id: b.id,
+            act: b.act,
+            sceneKind: b.sceneKind,
+            foley: b.foley,
+            heading: b.heading,
+            narration: b.narration,
+            startSec: b.startSec,
+            endSec: b.endSec,
+            durationSec,
+            code,
+          }
+        })
+
+        const kindCounts = new Map<string, number>()
+        for (const b of aligned) kindCounts.set(b.sceneKind ?? "headline", (kindCounts.get(b.sceneKind ?? "headline") ?? 0) + 1)
+        ctx.log(`built ${scenes.length} template scenes: ${[...kindCounts].map(([k, n]) => `${k}x${n}`).join(", ")}`)
+
+        const firstStat = script.beats.find((b) => b.stat)?.stat
+        const numMatch = (script.title + " " + script.fullNarration).match(/\$?\d[\d,.]*(?:%|M|B|K|s|ft|m)?/i)
+        const doc: AnimatedScenesDoc = {
+          title: script.title,
+          thumbnailStat: firstStat?.value ?? (numMatch ? numMatch[0] : undefined),
+          thumbnailStatLabel: firstStat?.label ?? aligned[0]?.heading,
+          scenes,
+          extraFiles: { "asset-catalog.ts": catalogTs },
+          modelPaths: Object.keys(modelPaths).length > 0 ? modelPaths : undefined,
+          photoPaths: Object.keys(photoPaths).length > 0 ? photoPaths : undefined,
+          credits: (assets.photos ?? []).map((p) => `${p.title} — ${p.credit} (${p.sourceUrl})`),
+        }
+        await ctx.writeJson("scenes.json", doc)
+      },
+    },
     {
       name: "scene-brief",
       description: "Aligns script beats to exact per-beat voice timestamps, pre-fetches 3D/Iconify assets, and outputs scene-brief.json.",

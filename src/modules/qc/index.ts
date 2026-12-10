@@ -1,19 +1,9 @@
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
-import type { ScriptDoc } from "../script/index.js"
+import { findSlopPhrases, type ScriptDoc } from "../script/index.js"
 import type { ShortManifest } from "../shorts/index.js"
 import type { TopicSpec } from "../topics/index.js"
 import type { VideoManifest } from "../video/index.js"
-
-const BANNED_PHRASES = [
-  "in this video we will explore",
-  "welcome back to our channel",
-  "smash that subscribe",
-  "hit the bell icon",
-  "buckle up",
-  "let's dive right in",
-  "without further ado",
-]
 
 export interface QcCheck {
   name: string
@@ -36,10 +26,10 @@ export function runQcChecks(input: {
   shortBytes: number
   thumbBytes: number
 }): QcReport {
-  const lower = input.script.fullNarration.toLowerCase()
-  const foundCliches = BANNED_PHRASES.filter((p) => lower.includes(p))
+  const foundCliches = findSlopPhrases(`${input.script.fullNarration}\n${input.script.shortScript.narration}`)
 
-  const maxMainDur = Math.max(270, Math.round((input.topic.targetDurationSec || 165) * 1.45))
+  // Channel rule: 2-3 minute videos. Never allow more than 3m30s even if the target drifted.
+  const maxMainDur = Math.min(210, Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3)))
 
   const checks: QcCheck[] = [
     {

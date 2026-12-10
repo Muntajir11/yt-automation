@@ -5,7 +5,8 @@ import type { LlmProvider } from "../src/modules/llm/index.js"
 import { researchModule, type ResearchBrief, type SearchProvider } from "../src/modules/research/index.js"
 import { scriptModule, type ScriptDoc } from "../src/modules/script/index.js"
 import { topicsModule, type TopicSpec } from "../src/modules/topics/index.js"
-import { testKernel } from "./helpers.js"
+import { trendsModule } from "../src/modules/trends/index.js"
+import { fakeTrendsModule, testKernel } from "./helpers.js"
 
 const SAMPLE_TOPIC: TopicSpec = {
   title: "Why Concrete Ships Floated",
@@ -90,7 +91,7 @@ describe("draft pipeline (topics -> research -> script)", () => {
       providerOrder: { llm: ["groq"], search: ["mock"] },
     }
 
-    const { kernel, cleanup } = await testKernel([fakes, topicsModule, researchModule, scriptModule])
+    const { kernel, cleanup } = await testKernel([fakes, trendsModule, fakeTrendsModule, topicsModule, researchModule, scriptModule])
     try {
       await kernel.store.setSetting(await kernel.workspaceId(), "providers.search", ["mock"])
 

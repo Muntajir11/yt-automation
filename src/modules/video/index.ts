@@ -70,6 +70,7 @@ export const videoModule: FactoryModule = {
             generatedScenes: scenesDoc.scenes,
             extraSceneFiles: scenesDoc.extraFiles,
             modelPaths: scenesDoc.modelPaths,
+            photoPaths: scenesDoc.photoPaths,
             beatTimings: voice.beatTimings,
             sfxPaths,
             audioPath,

@@ -17,10 +17,11 @@ import { shortsModule } from "../src/modules/shorts/index.js"
 import { storyboardModule } from "../src/modules/storyboard/index.js"
 import { thumbnailModule } from "../src/modules/thumbnail/index.js"
 import { topicsModule } from "../src/modules/topics/index.js"
+import { trendsModule } from "../src/modules/trends/index.js"
 import { videoModule, type MediaProvider } from "../src/modules/video/index.js"
 import { chunkTextForTts, concatWavBuffers, voiceModule, wavDurationSec, type TtsProvider } from "../src/modules/voice/index.js"
 import { assertPrivateUpload } from "../src/modules/youtube/index.js"
-import { testKernel } from "./helpers.js"
+import { fakeTrendsModule, testKernel } from "./helpers.js"
 
 const FAKE_PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4])
 
@@ -310,6 +311,8 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
     const outDir = await mkdtemp(join(tmpdir(), "yf-export-"))
     const { kernel, cleanup } = await testKernel([
       mockProviders,
+      trendsModule,
+      fakeTrendsModule,
       topicsModule,
       researchModule,
       scriptModule,
@@ -441,6 +444,8 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
     const scenesRoot = await mkdtemp(join(tmpdir(), "yf-studio-scenes-"))
     const { kernel, cleanup } = await testKernel([
       mockProviders,
+      trendsModule,
+      fakeTrendsModule,
       topicsModule,
       researchModule,
       scriptModule,

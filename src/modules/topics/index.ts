@@ -1,6 +1,7 @@
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
+import type { TrendsDoc } from "../trends/index.js"
 
 export const NARRATIVE_STRUCTURES = [
   "mystery-reveal",
@@ -24,9 +25,17 @@ export interface TopicSpec {
   shortAngle: string
   whyUnique: string
   searchQueries: string[]
+  /** The trending item this episode is built around (absent when no trend source was reachable). */
+  trend?: { title: string; source: string }
 }
 
-const DEFAULT_NICHE = "high-stakes engineering disasters, hidden mega-systems, and technical investigations"
+/** Hard ceiling for episode length (seconds). Short, dense videos beat padded ones. */
+export const MIN_EPISODE_SEC = 90
+export const MAX_EPISODE_SEC = 180
+export const DEFAULT_EPISODE_SEC = 150
+
+const DEFAULT_NICHE =
+  "explainers on whatever is trending right now in technology, science, engineering, space, infrastructure, economics and the history behind the news"
 
 function strList(v: unknown): string[] {
   if (!Array.isArray(v)) return []
@@ -52,11 +61,16 @@ export function parseTopicSpec(raw: unknown, overrideDurationSec?: number): Topi
 
   const dur = overrideDurationSec && Number.isFinite(overrideDurationSec) ? overrideDurationSec : Number(obj.targetDurationSec)
   if (!Number.isFinite(dur)) throw new StageError("topics output missing numeric targetDurationSec", true)
-  // Supports both 2-3 min starter videos (150-180s) and 8-10 min deep-dive documentaries (480-600s)
-  const targetDurationSec = Math.round(Math.min(660, Math.max(90, dur)))
+  const targetDurationSec = Math.round(Math.min(MAX_EPISODE_SEC, Math.max(MIN_EPISODE_SEC, dur)))
 
   const searchQueries = strList(obj.searchQueries)
   if (searchQueries.length < 2) throw new StageError("topics output must include at least 2 searchQueries", true)
+
+  const rawTrend = typeof obj.trend === "object" && obj.trend !== null ? (obj.trend as Record<string, unknown>) : null
+  const trend =
+    rawTrend && typeof rawTrend.title === "string" && rawTrend.title.trim()
+      ? { title: rawTrend.title.trim(), source: typeof rawTrend.source === "string" ? rawTrend.source.trim() : "unknown" }
+      : undefined
 
   return {
     title: nonEmpty(obj, "title"),
@@ -69,6 +83,7 @@ export function parseTopicSpec(raw: unknown, overrideDurationSec?: number): Topi
     shortAngle: nonEmpty(obj, "shortAngle"),
     whyUnique: nonEmpty(obj, "whyUnique"),
     searchQueries: searchQueries.slice(0, 6),
+    ...(trend ? { trend } : {}),
   }
 }
 
@@ -77,8 +92,8 @@ export const topicsModule: FactoryModule = {
   stages: [
     {
       name: "topics",
-      description: "Proposes one original investigative 3D documentary topic, narrative structure, visual/music direction, and research queries.",
-      needs: [],
+      description: "Picks the best trending subject (from trends.json) and turns it into an original explainer: angle, structure, research queries.",
+      needs: ["trends.json"],
       produces: ["topic.json"],
       defaults: { maxAttempts: 3, timeoutMs: 90_000 },
       async run(ctx) {
@@ -91,8 +106,11 @@ export const topicsModule: FactoryModule = {
             ? ctx.episode.params.topic.trim()
             : null
 
-        const paramDur = Number(ctx.episode.params.targetDurationSec ?? process.env.EPISODE_DURATION_SEC ?? 165)
-        const desiredDurationSec = Number.isFinite(paramDur) && paramDur >= 90 ? Math.min(660, Math.round(paramDur)) : 165
+        const paramDur = Number(ctx.episode.params.targetDurationSec ?? process.env.EPISODE_DURATION_SEC ?? DEFAULT_EPISODE_SEC)
+        const desiredDurationSec =
+          Number.isFinite(paramDur) && paramDur >= MIN_EPISODE_SEC
+            ? Math.min(MAX_EPISODE_SEC, Math.round(paramDur))
+            : DEFAULT_EPISODE_SEC
         const explicitOverride =
           ctx.episode.params.targetDurationSec !== undefined && Number.isFinite(Number(ctx.episode.params.targetDurationSec))
             ? desiredDurationSec
@@ -103,38 +121,51 @@ export const topicsModule: FactoryModule = {
         const allowedStructures = NARRATIVE_STRUCTURES.filter((s) => !avoidStructures.includes(s))
         const structuresToOffer = allowedStructures.length > 0 ? allowedStructures : [...NARRATIVE_STRUCTURES]
 
-        const minDur = Math.max(90, Math.round(desiredDurationSec * 0.85))
-        const maxDur = Math.min(660, Math.round(desiredDurationSec * 1.15))
+        const minDur = Math.max(MIN_EPISODE_SEC, Math.round(desiredDurationSec * 0.85))
+        const maxDur = Math.min(MAX_EPISODE_SEC, Math.round(desiredDurationSec * 1.15))
+
+        const trends = await ctx.readJson<TrendsDoc>("trends.json").catch(() => null)
+        const candidates = (trends?.items ?? []).slice(0, 40)
+        const candidateBlock = candidates
+          .map((c, i) => `${i + 1}. [${c.source}] ${c.title}${c.context ? ` — ${c.context}` : ""}`)
+          .join("\n")
 
         const system = [
-          "You are an investigative documentary producer for a LEMMiNO / Fern-caliber 3D engineering & technology YouTube channel.",
+          "You are the editor of a small, trusted YouTube explainer channel. Viewers come for a clear, honest answer to \"what is actually going on with X, and why does it matter?\"",
           "Return ONLY a valid JSON object matching the requested schema.",
           "Hard rules:",
-          "- Never produce generic listicles, clickbait fluff, or templated 'top 10' ideas.",
-          "- Pick a concrete, verifiable real-world incident, engineering failure, covert operation, or technical breakthrough with clear physical locations (cities/coordinates) and physical hardware/structures that look stunning in 3D.",
-          `- Target ${minDur} to ${maxDur} seconds (around ${desiredDurationSec}s).`,
-          "- Vary structure, visualStyle, and musicMood so each episode feels distinct.",
+          "- The video must be about something people are searching for RIGHT NOW (choose from the trending list when one is given), but explained with real substance and history, not hype.",
+          "- Skip candidates that are celebrity gossip, deaths or tragedies of named people, crime reports, partisan politics, sports scores, lotteries, medical or financial advice, or anything you cannot explain from reliable public sources.",
+          "- Prefer subjects with a concrete mechanism, number, place or timeline that a viewer can SEE (a map, a chart, a comparison, a real photo).",
+          "- The title states the real question or claim in plain words. No clickbait, no ALL CAPS, no \"you won't believe\".",
+          `- Target ${minDur} to ${maxDur} seconds (around ${desiredDurationSec}s). Never longer than ${MAX_EPISODE_SEC}s.`,
+          "- Vary structure, visualStyle, and musicMood so episodes feel distinct from each other.",
           "- shortAngle must make its own standalone point for a 30-50s vertical Short.",
         ].join("\n")
 
         const userLines = [
-          `Channel niche: ${niche}`,
-          forcedTopic ? `Required topic seed: ${forcedTopic}` : "Pick one gripping, specific real-world investigative topic in this niche.",
+          `Channel focus: ${niche}`,
+          forcedTopic
+            ? `Required topic seed (overrides the trend list): ${forcedTopic}`
+            : candidates.length
+              ? `Trending right now (${trends?.geo ?? "US"}, fetched ${trends?.fetchedAt ?? "now"}):\n${candidateBlock}\n\nPick the ONE candidate with the best explainable story for this channel and set "trend" to it. If none fits, pick your own timely subject and omit "trend".`
+              : "No trend data was reachable. Pick one timely, specific, well-documented subject in the channel focus.",
           `Choose structure from: ${structuresToOffer.join(", ")}`,
           avoidTopics.length ? `Do NOT repeat or closely resemble these past topics: ${avoidTopics.join(" | ")}` : "",
           "",
           "Return a JSON object with these exact keys:",
           "{",
-          '  "title": "concise investigative documentary title (under 68 chars)",',
-          '  "subject": "concrete real-world event, system, vessel, bridge, aircraft, or facility",',
-          '  "angle": "the specific investigative mystery or engineering mechanism driving this episode",',
+          '  "title": "plain-language title that states the question or claim (under 68 chars)",',
+          '  "subject": "the concrete real-world event, system, company, place or phenomenon",',
+          '  "angle": "the specific question this video answers and the surprising thing behind the headline",',
           `  "structure": one of ${JSON.stringify(structuresToOffer)},`,
-          '  "visualStyle": "3D studio clay/blueprint models, OpenFreeMap 3D building flyovers, and D3 telemetry",',
-          '  "musicMood": "dark investigative ambient pulse / sonar tension / cold industrial synth",',
+          '  "visualStyle": "short note on the visual mix: real photos, maps, charts, timelines, big numbers",',
+          '  "musicMood": "e.g. restrained low pulse / warm piano / tense minimal synth",',
           `  "targetDurationSec": integer between ${minDur} and ${maxDur},`,
           '  "shortAngle": "one standalone high-curiosity point for a 30-50s Short on this subject",',
-          '  "whyUnique": "1-2 sentences on what makes this episode distinct",',
-          '  "searchQueries": ["3 to 5 concise 2-4 word Wikipedia encyclopedia search queries (exact incident, vessel/structure name, location)"]',
+          '  "whyUnique": "1-2 sentences on what makes this take different from the usual coverage",',
+          '  "searchQueries": ["3 to 5 concise 2-4 word Wikipedia search queries (exact event, organisation, place, technology)"],',
+          '  "trend": { "title": "the chosen trending item, verbatim", "source": "google | hackernews | wikipedia" } (omit if none chosen)',
           "}",
         ].filter(Boolean)
 
@@ -153,7 +184,9 @@ export const topicsModule: FactoryModule = {
         )
 
         const spec = parseTopicSpec(data, explicitOverride)
-        ctx.log(`model=${response.model} structure=${spec.structure} target=${spec.targetDurationSec}s title="${spec.title}"`)
+        ctx.log(
+          `model=${response.model} structure=${spec.structure} target=${spec.targetDurationSec}s trend=${spec.trend ? `"${spec.trend.title}" (${spec.trend.source})` : "none"} title="${spec.title}"`,
+        )
         await ctx.writeJson("topic.json", spec)
       },
     },
@@ -161,8 +194,8 @@ export const topicsModule: FactoryModule = {
   pipelines: [
     {
       name: "topics",
-      description: "Generate a topic proposal and pause for human review.",
-      steps: [{ stage: "topics" }, { gate: "topic.review" }],
+      description: "Read trends, generate a topic proposal and pause for human review.",
+      steps: [{ stage: "trends" }, { stage: "topics" }, { gate: "topic.review" }],
     },
   ],
 }

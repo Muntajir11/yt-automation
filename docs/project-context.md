@@ -6,9 +6,11 @@ A **side hustle**, tuned for low upkeep and low risk, not maximum volume. A huma
 
 ## Channel identity
 
-- **Locked direction (decided 2026-12-09):** 100% code-driven Remotion motion graphics & VFX (Dark Minimalist Tech aesthetic — Engineering & High-Stakes Stories, zero AI-image slop).
-- **1-click `episode` pipeline:** `topics` → `research` → `script` → `storyboard` (6 procedural VFX components: `kinetic-hook`, `trajectory-hud`, `circuit-flow`, `radial-stat`, `bar-compare`, `timeline-track`) → `voice` (Edge Neural TTS + exact word timings + FFmpeg `-14 LUFS` studio mastering) → `video` (Remotion 1080p + frame-synced procedural SFX + score/ambient drone) → `shorts` (Remotion 1080×1920) → `thumbnail` (Remotion 1280×720) → `qc` → `export` (`./output/`).
-- **Optional pipelines kept available:** `episode-reviewed` (with human topic/script review gates) and `cinema` (Google Flow Nano Banana 3 + Veo 3.1 short-film studio).
+- **Updated 2026-12-10:** a trusted explainer channel on whatever is trending right now (tech, science, engineering, space, infrastructure, economics), told in a plain conversational voice. 2-3 minutes, never longer. Free-tier providers only.
+- **Fully automatic `episode` pipeline (no gates, Cancel button stops it any time):** `trends` (Google Trends RSS + Hacker News + Wikipedia top pages) -> `topics` (LLM picks the best explainable trend) -> `research` (Wikipedia) -> `script` (human-voice rules + slop-phrase lint, each beat carries real data) -> `voice` (free TTS + word timings) -> `scenes.template` (deterministic scene templates, no LLM code) -> `video` (Remotion 1080p) -> `shorts` -> `thumbnail` -> `qc` -> `export` (`./output/`, with `description.txt` including sources and photo credits).
+- **Scene kinds:** `photo` (real Wikimedia Commons photo, Ken Burns, on-screen credit), `stat`, `compare`, `timeline`, `d3-telemetry`, `3d-map`, `3d-model`, `quote`, `chapter-card`, `headline`. A beat whose data or image is missing degrades to a `headline` card, never a broken scene.
+- **Why it avoids "AI slop":** real photographs and real data instead of generated imagery; a script prompt that demands concrete details, contractions, admitted uncertainty and no stock phrases; a lint pass that rewrites machine-sounding phrases and a QC check that flags any that remain; per-episode palette and alternating layouts; every video has a clearly stated question and cited sources. This matches YouTube's "generic or repetitive content" guidance: template-looking, repetitive videos are the monetization risk, AI assistance itself is not.
+- **Optional pipelines:** `episode-reviewed` (same, with human gates after topics and script), `local-studio` (pause to hand-author scenes), `cinema` (Flow short-film studio). The old per-scene LLM code generator (`animate` stage) is still registered but no pipeline uses it.
 
 ## What it is
 

@@ -20,9 +20,25 @@ export interface IconifySvgEntry {
   height: number
 }
 
+export interface CachedPhoto {
+  /** Slug used in `<PhotoPlate photoKey="..." />`. */
+  key: string
+  query: string
+  title: string
+  /** Human-readable credit line, e.g. "Jane Doe / Wikimedia Commons, CC BY-SA 4.0". */
+  credit: string
+  sourceUrl: string
+  ext: "jpg" | "png"
+  /** Absolute path to the cached image on local disk. */
+  localPath: string
+  width: number
+  height: number
+}
+
 export interface EpisodeReadyAssets {
   models: CachedModel3D[]
   icons: Record<string, IconifySvgEntry>
+  photos?: CachedPhoto[]
 }
 
 interface PolyPizzaSearchResponse {
@@ -297,6 +313,10 @@ export const BASELINE_DOCUMENTARY_ICONS = [
  * `extraFiles` so scenes can render pre-fetched Iconify vectors synchronously and reference cached `.glb` keys.
  */
 export function buildAssetCatalogModuleTs(assets: EpisodeReadyAssets): string {
+  const photoMap: Record<string, { file: string; title: string; credit: string; width: number; height: number }> = {}
+  for (const ph of assets.photos ?? []) {
+    photoMap[ph.key] = { file: `assets-photos/${ph.key}.${ph.ext}`, title: ph.title, credit: ph.credit, width: ph.width, height: ph.height }
+  }
   const modelMap: Record<string, { file: string; title: string; source: string; attribution: string }> = {}
   for (const m of assets.models) {
     modelMap[m.key] = {
@@ -310,5 +330,119 @@ export function buildAssetCatalogModuleTs(assets: EpisodeReadyAssets): string {
     "// Auto-generated per-episode ready-made asset catalog (Iconify 275k SVGs + Sketchfab/PolyPizza 3D GLBs)",
     `export const READY_3D_MODELS: Record<string, { file: string; title: string; source: string; attribution: string }> = ${JSON.stringify(modelMap, null, 2)};`,
     `export const READY_ICONIFY_SVGS: Record<string, { body: string; width: number; height: number }> = ${JSON.stringify(assets.icons, null, 2)};`,
+    `export const READY_PHOTOS: Record<string, { file: string; title: string; credit: string; width: number; height: number }> = ${JSON.stringify(photoMap, null, 2)};`,
   ].join("\n")
 }
+
+
+// ---------- Real photos (Wikimedia Commons) ----------
+
+const COMMONS_UA = "yt-automation/0.1 (educational explainer videos; contact via repository)"
+
+function stripHtml(v: string | undefined): string {
+  return (v ?? "").replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim()
+}
+
+interface CommonsPage {
+  title?: string
+  imageinfo?: {
+    url?: string
+    thumburl?: string
+    thumbwidth?: number
+    thumbheight?: number
+    descriptionurl?: string
+    mime?: string
+    extmetadata?: Record<string, { value?: string } | undefined>
+  }[]
+}
+
+/**
+ * Find and cache one real, freely licensed landscape photo for `query` from Wikimedia Commons.
+ * Real photographs are the strongest "this was made by a person" signal a faceless channel has, and Commons
+ * licences require attribution, so the credit line is returned for on-screen and description use.
+ * Cached forever under `./data/asset-cache/photos/`.
+ */
+export async function fetchCommonsPhoto(
+  query: string,
+  opts: { cacheDir?: string; fetchImpl?: typeof fetch; signal?: AbortSignal; userAgent?: string } = {},
+): Promise<CachedPhoto | null> {
+  const clean = query.trim().replace(/\s+/g, " ")
+  if (!clean) return null
+  const fetchImpl = opts.fetchImpl ?? fetch
+  const ua = opts.userAgent ?? ((process.env.WIKIMEDIA_USER_AGENT ?? "").trim() || COMMONS_UA)
+  const key = slugKey(clean)
+  const cacheDir = opts.cacheDir ?? join(getCacheRoot(), "photos")
+  await mkdir(cacheDir, { recursive: true })
+  const metaPath = join(cacheDir, `${key}.json`)
+
+  if (existsSync(metaPath)) {
+    try {
+      const meta = JSON.parse(await readFile(metaPath, "utf8")) as Omit<CachedPhoto, "localPath">
+      const localPath = join(cacheDir, `${key}.${meta.ext}`)
+      if (existsSync(localPath)) return { ...meta, localPath }
+    } catch {
+      // fall through and refetch
+    }
+  }
+
+  const queries = [clean, clean.split(" ").slice(0, 3).join(" ")].filter((q, i, a) => q && a.indexOf(q) === i)
+  for (const q of queries) {
+    const url = new URL("https://commons.wikimedia.org/w/api.php")
+    url.searchParams.set("action", "query")
+    url.searchParams.set("generator", "search")
+    url.searchParams.set("gsrnamespace", "6")
+    url.searchParams.set("gsrsearch", `${q} filetype:bitmap`)
+    url.searchParams.set("gsrlimit", "12")
+    url.searchParams.set("prop", "imageinfo")
+    url.searchParams.set("iiprop", "url|mime|size|extmetadata")
+    url.searchParams.set("iiurlwidth", "1920")
+    url.searchParams.set("format", "json")
+
+    let res: Response
+    try {
+      res = await fetchImpl(url, { headers: { "user-agent": ua, accept: "application/json" }, signal: opts.signal })
+    } catch {
+      return null
+    }
+    if (!res.ok) continue
+    const body = (await res.json()) as { query?: { pages?: Record<string, CommonsPage> } }
+    const pages = Object.values(body.query?.pages ?? {})
+    for (const p of pages) {
+      const info = p.imageinfo?.[0]
+      const mime = (info?.mime ?? "").toLowerCase()
+      if (!info || (mime !== "image/jpeg" && mime !== "image/png")) continue
+      const w = info.thumbwidth ?? 0
+      const h = info.thumbheight ?? 0
+      if (w < 1000 || h < 600 || w < h) continue // want a usable landscape frame
+      const dl = info.thumburl || info.url
+      if (!dl) continue
+      const meta = info.extmetadata ?? {}
+      const license = stripHtml(meta.LicenseShortName?.value) || "Wikimedia Commons"
+      if (/fair use|non-?free/i.test(license)) continue
+      const author = stripHtml(meta.Artist?.value).slice(0, 60)
+      const credit = `${author ? `${author} / ` : ""}Wikimedia Commons, ${license}`
+      const imgRes = await fetchImpl(dl, { headers: { "user-agent": ua }, signal: opts.signal }).catch(() => null)
+      if (!imgRes?.ok) continue
+      const data = Buffer.from(await imgRes.arrayBuffer())
+      if (data.length < 30_000) continue
+      const ext: "jpg" | "png" = mime === "image/png" ? "png" : "jpg"
+      const localPath = join(cacheDir, `${key}.${ext}`)
+      await writeFile(localPath, data)
+      const photo: Omit<CachedPhoto, "localPath"> = {
+        key,
+        query: clean,
+        title: stripHtml(p.title).replace(/^File:/, "").replace(/\.[a-z]+$/i, "").slice(0, 100),
+        credit,
+        sourceUrl: info.descriptionurl ?? dl,
+        ext,
+        width: w,
+        height: h,
+      }
+      await writeFile(metaPath, JSON.stringify(photo, null, 2), "utf8")
+      return { ...photo, localPath }
+    }
+  }
+  return null
+}
+
+export { slugKey as photoKeyFor }
