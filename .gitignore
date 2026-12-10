@@ -9,3 +9,5 @@ music/
 .env.*
 !.env.example
 *.log
+references/
+voice-samples/
