@@ -1,0 +1,131 @@
+import { describe, test } from "node:test"
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
+import type { YouTubeMeta } from "../src/modules/publish/index.js"
+
+function silentWav(seconds: number, sampleRate = 24000): Buffer {
+  const dataLen = Math.round(seconds * sampleRate) * 2
+  const b = Buffer.alloc(44 + dataLen)
+  b.write("RIFF", 0, "ascii")
+  b.writeUInt32LE(36 + dataLen, 4)
+  b.write("WAVE", 8, "ascii")
+  b.write("fmt ", 12, "ascii")
+  b.writeUInt32LE(16, 16)
+  b.writeUInt16LE(1, 20)
+  b.writeUInt16LE(1, 22)
+  b.writeUInt32LE(sampleRate, 24)
+  b.writeUInt32LE(sampleRate * 2, 28)
+  b.writeUInt16LE(2, 32)
+  b.writeUInt16LE(16, 34)
+  b.write("data", 36, "ascii")
+  b.writeUInt32LE(dataLen, 40)
+  return b
+}
+
+const hasFfmpeg = (() => {
+  try {
+    execFileSync("ffprobe", ["-version"], { stdio: "ignore" })
+    return true
+  } catch {
+    return false
+  }
+})()
+
+/** Distinct words so the originality and repetition checks see a real, non-repeating text. */
+const vocab = "harbor lantern keeper storm ledger copper engine signal canyon orchard winter compass bridge mineral archive saddle rocket valley meadow cipher glacier furnace voyage beacon timber anchor quarry falcon prairie thunder".split(" ")
+const sentence = (seed: number, n: number) =>
+  `${Array.from({ length: n }, (_, i) => `${vocab[(seed * 7 + i * 3) % vocab.length]}${seed}x${i}`).join(" ")}.`
+
+describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }, () => {
+  test("new -> check -> voiceover -> voice -> finish builds the upload folder; upload refuses a failed QC", async () => {
+    const root = await mkdtemp(join(tmpdir(), "yf-kit-"))
+    const old = { studio: process.env.STUDIO_DIR, output: process.env.OUTPUT_DIR, groq: process.env.GROQ_API_KEY }
+    process.env.STUDIO_DIR = join(root, "studio")
+    process.env.OUTPUT_DIR = join(root, "output")
+    delete process.env.GROQ_API_KEY
+    try {
+      const ep = await newEpisode()
+      assert.equal(ep.id, 1)
+      const sections = [1, 2, 3, 4, 5].map((s) => ({ heading: `Part ${s}`, narration: `${sentence(s, 14)} ${sentence(s + 10, 14)}` }))
+      const script = {
+        title: "The Keeper Who Never Slept",
+        style: "Watercolor Brush",
+        structure: "mystery-reveal",
+        musicMood: "quiet strings",
+        targetDurationSec: 60,
+        beats: sections,
+        shortScript: { title: "One light, forty years", narration: `${sentence(40, 35)} ${sentence(41, 35)}`, visualCue: "lighthouse" },
+        description: "A keeper, a storm and a light that stayed on.",
+        sources: [
+          { title: "Lighthouse - Wikipedia", url: "https://en.wikipedia.org/wiki/Lighthouse" },
+          { title: "Lighthouse keeper - Wikipedia", url: "https://en.wikipedia.org/wiki/Lighthouse_keeper" },
+        ],
+      }
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify(script))
+      assert.deepEqual((await checkEpisode(ep.id)).problems, [])
+
+      const vo = await writeVoiceover(ep.id)
+      assert.deepEqual(vo.files, ["section-01.wav", "section-02.wav", "section-03.wav", "section-04.wav", "section-05.wav", "short.wav"])
+      assert.match(await readFile(vo.sheet, "utf8"), /## section-05\.wav/)
+
+      await assert.rejects(buildVoice(ep.id), /missing recordings.*section-01\.wav/)
+      for (const f of vo.files.slice(0, 5)) await writeFile(join(vo.voiceDir, f), silentWav(12))
+      await writeFile(join(vo.voiceDir, "short.wav"), silentWav(20))
+      const voice = await buildVoice(ep.id)
+      assert.equal(voice.manifest.voice, "recorded")
+      assert.equal(voice.manifest.beatTimings?.length, 5)
+      assert.equal(voice.manifest.mainWords.map((w) => w.text).join(" "), sections.map((s) => s.narration).join(" "))
+      const voiceJson = JSON.parse(await readFile(join(voice.dir, "voice.json"), "utf8")) as { sections: { heading: string; startSec: number }[] }
+      assert.equal(voiceJson.sections[1]!.heading, "Part 2")
+
+      await assert.rejects(finishEpisode(ep.id), /youtube\.json is missing/)
+      await writeFile(
+        join(ep.dir, "youtube.json"),
+        JSON.stringify({
+          titles: ["The Keeper Who Never Slept", "Why one light never went out"],
+          opening: "For forty years one lighthouse never went dark.",
+          summary: "The story of the keeper behind it.",
+          tags: ["lighthouse", "history", "Lighthouse"],
+          hashtags: ["history", "#lighthouse"],
+          pinnedComment: "Would you have stayed?",
+          short: { title: "One light, forty years", description: "The rule one keeper never broke." },
+          thumbnails: [{ file: "thumbnail.jpg", text: "NEVER DARK" }],
+        }),
+      )
+      const final = join(ep.dir, "final")
+      const mp4 = (name: string, sec: number, size: string) =>
+        execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `color=c=black:s=${size}:r=1`, "-t", String(sec), "-c:v", "libx264", "-pix_fmt", "yuv420p", join(final, name)])
+      mp4("video.mp4", 75, "64x36")
+      mp4("short.mp4", 20, "36x64")
+      await writeFile(join(final, "thumbnail.jpg"), Buffer.from("JPEG"))
+
+      const r = await finishEpisode(ep.id)
+      assert.equal(r.qc.passed, true, JSON.stringify(r.qc.checks.filter((c) => !c.passed)))
+      assert.match(r.folder, /episode-1-the-keeper-who-never-slept$/)
+      const meta = JSON.parse(await readFile(join(r.folder, "youtube.json"), "utf8")) as YouTubeMeta
+      assert.equal(meta.titles[0], "The Keeper Who Never Slept")
+      assert.deepEqual(meta.tags, ["lighthouse", "history"])
+      assert.deepEqual(meta.hashtags, ["#history", "#lighthouse"])
+      assert.match(meta.description, /Chapters\n0:00 Part 1/)
+      assert.match(meta.description, /Sources\n- Lighthouse - Wikipedia: https:\/\/en\.wikipedia\.org\/wiki\/Lighthouse/)
+      assert.match(await readFile(join(r.folder, "UPLOAD.md"), "utf8"), /NEVER DARK/)
+      assert.ok((await readFile(join(r.folder, "narration.srt"), "utf8")).includes("-->"))
+
+      // The next episode is numbered after the finished one and is compared against it for originality.
+      assert.equal((await newEpisode()).id, 2)
+
+      await writeFile(join(r.folder, "qc.json"), JSON.stringify({ ...r.qc, passed: false }))
+      await assert.rejects(uploadEpisode(ep.id, () => {}), (err: unknown) => err instanceof KitError && /QC failed/.test(err.message))
+    } finally {
+      for (const [k, v] of [["STUDIO_DIR", old.studio], ["OUTPUT_DIR", old.output], ["GROQ_API_KEY", old.groq]] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})

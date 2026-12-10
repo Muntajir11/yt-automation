@@ -1,36 +1,37 @@
 # YouTube Factory: notes for Claude
 
-Node 22 + TypeScript, Remotion for video, Windows / PowerShell. One kernel runs pluggable stages
-(`src/modules/*`) in named pipelines; the dashboard (`npm.cmd run dev`, http://127.0.0.1:3000) shows episodes,
-gates and artifacts. Build and test: `npm test`, `npx tsc --noEmit` (both must stay clean).
+Node 22 + TypeScript, Windows / PowerShell. Build and test: `npm test`, `npx tsc --noEmit` (both must stay clean).
 
 ## Making a video: `/make-video`
 
 Type `/make-video` (or `/make-video <subject>`) to make one episode; `.claude/skills/make-video/SKILL.md` is the
-full procedure. Pipeline `episode-voiced` (in `src/modules/export/index.ts`):
+full procedure. The split:
 
-trends -> topic-ideas -> **gate topic.pick** (user picks 1 of 5) -> topic.choose -> research -> script-brief ->
-**gate script.write** (Claude verifies facts and writes script.json) -> script.load -> voiceover-sheet ->
-**gate voice.record** (user records; Claude writes visual-plan.json) -> voice.import -> beats.plan -> illustrate ->
-scenes.template -> video -> shorts -> thumbnail -> qc -> youtube-meta -> export
-
-- Claude drives it with `node --import tsx scripts/factory.ts <command>` against the RUNNING dashboard (it reads the
-  admin login from `.env` itself and never prints it). Run it with no arguments for the command list.
-- The user records narration in their own free voice studio (cloned voice). The pipeline never synthesizes or
-  clones a voice in this flow; `voice.import` only reads their files, normalizes loudness to -14 LUFS, and times
-  the words (Groq Whisper when `GROQ_API_KEY` is set, else by word length). Captions always keep the script's words.
-- Film engine: the Remotion paper-notebook pipeline by default. Opuscar or other code-film skills are used only when
-  the user asks for them. Always say which engine, and never mix engines in one film.
+- **Claude** (creative work, from scratch each time): trending topic ideas, fact-checking from real sources, the
+  script and Short script, the film, the Short and 3 thumbnails in **Lemo-Opuscar** (`/lemo-opuscar:lemo-opuscar`),
+  titles, description and tags. **Ask the user which Opuscar style for every video before any film work.**
+- **The user**: picks the topic and the style, records the narration in their own voice studio (cloned voice)
+  from `VOICEOVER.md`, watches the result, runs the upload.
+- **The episode kit** (`npm run kit -- <command> N`, `src/kit.ts`, tests in `test/kit.test.ts`): the repetitive
+  steps, on one folder, with no server or database:
+  `new` -> `check N` (script rules) -> `voiceover N` -> `voice N` (join recordings, -14 LUFS, word timings,
+  captions) -> `finish N` (QC + upload folder) -> `upload N` (private; **only the user runs it**).
 
 ## Folders (generated media: never commit)
 
-- `studio/episode-N/`: `ideas.json`, `pick.json`, `BRIEF.md` / `brief.json`, `script.json` (Claude),
-  `VOICEOVER.md` (blocks to record), `voice/section-01.wav ... section-NN.wav + short.wav` (user),
-  `visual-plan.json` (Claude), `film/` (downloads for an alternative film engine)
-- `images/episode-N/`: illustrations and `PROMPTS.md`
-- `output/episode-N-<slug>/`: the finished episode (`video.mp4`, `short.mp4`, 3 thumbnails, `UPLOAD.md`,
-  `youtube.json`, `description.txt`, `tags.txt`, `narration.srt`, `qc.json`)
-- `data/` (pglite database + artifacts), `references/`, `voice-samples/`, `clips/`, `music/`
+- `studio/episode-N/`: `script.json` and `youtube.json` (Claude), `VOICEOVER.md`, `voice/` (the user's
+  `section-NN.wav` + `short.wav`), `audio/` (kit voice), `film/` (Opuscar projects), `final/` (video.mp4,
+  short.mp4, thumbnails), `finish.json`
+- `output/episode-N-<slug>/`: the upload folder (`video.mp4`, `short.mp4`, thumbnails, `UPLOAD.md`, `youtube.json`,
+  `description.txt`, `tags.txt`, `narration.srt`, `script.json`, `qc.json`). Earlier episodes here are what the
+  originality checks compare against.
+- `data/`, `images/`, `references/`, `voice-samples/`, `clips/`, `music/`
+
+## The older automatic pipeline (not used by /make-video)
+
+`src/modules/*`, the dashboard (`npm.cmd run dev`) and its pipelines (`episode`, `episode-studio`,
+`episode-voiced`, ...) still work and are kept as a fallback; the kit reuses their voice, script-check, QC,
+metadata and upload code. The dashboard is still where the one-time "Connect YouTube" sign-in happens.
 
 ## Rules from the user
 
@@ -38,7 +39,7 @@ scenes.template -> video -> shorts -> thumbnail -> qc -> youtube-meta -> export
 - Never print, ask for or commit secrets; `.env` is gitignored.
 - The user starts the dev server themselves (`npm.cmd run dev`). Do not start one; stop only processes you started.
 - pglite is single-process: `npm run cli` and `scripts/run-stage.ts` cannot run while the server runs.
-- Free tiers only. Episodes are 2-3 minutes. No local voice cloning by the pipeline.
-- Uploading is a manual dashboard click and always private. Never upload or call the upload API yourself.
+- Free tiers only. Episodes are 2-3 minutes. No local voice cloning or voice synthesis for /make-video.
+- Uploads are always private and only ever started by the user. Never upload yourself.
 - Commit small and clearly; never commit generated media; do not push without asking.
 - In template-literal UI code (`src/ui.ts`), a JS newline inside the page script must be written `"\\n"`.
