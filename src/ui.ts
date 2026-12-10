@@ -222,14 +222,24 @@ async function loadEpisodes() {
       '</div>';
   }).join("");
   list.querySelectorAll(".ep-item").forEach((el) => {
-    el.onclick = () => { selectedId = Number(el.dataset.id); loadEpisodes(); loadDetail(); };
+    el.onclick = () => { selectedId = Number(el.dataset.id); loadEpisodes(); loadDetail(true); };
   });
 }
 
-async function loadDetail() {
+let lastDetailSig = "";
+async function loadDetail(force) {
   if (!selectedId) return;
   const d = await api("/api/episodes/" + selectedId);
   const e = d.episode;
+  // Auto-refresh only redraws when something actually changed, and keeps open logs, previews and players as they were.
+  const sig = selectedId + "|" + JSON.stringify([e.status, e.currentStage, e.error, d.runs.map((r) => [r.id, r.status, (r.log || "").length, (r.error || "").length]), d.artifacts.map((a) => a.id)]);
+  if (!force && sig === lastDetailSig) return;
+  lastDetailSig = sig;
+  const openKeys = new Set([...document.querySelectorAll("#detail details[open]")].map((x) => x.dataset.key));
+  const oldPreview = $("previewBox");
+  const keepPreview = oldPreview && oldPreview.innerHTML ? oldPreview : null;
+  const oldOutput = $("outputCard");
+  const keepOutput = oldOutput && oldOutput.dataset.sig === outputSig(d) ? oldOutput : null;
 
   const actions = [];
   if (e.status === "waiting") actions.push('<button class="primary" id="approveBtn">Approve Gate (' + esc(e.currentStage) + ')</button>');
@@ -242,7 +252,7 @@ async function loadDetail() {
     const last = tries[tries.length - 1];
     const status = last ? last.status : (e.currentStage === name && e.status === "waiting" ? "waiting" : "pending");
     const logHtml = tries.length
-      ? '<details><summary>Runs (' + tries.length + ')</summary>' + tries.map((r) =>
+      ? '<details data-key="' + esc(name) + '"><summary>Runs (' + tries.length + ')</summary>' + tries.map((r) =>
           '<div class="muted mono" style="margin-top:6px">run #' + r.id + ' attempt ' + r.attempt + '/' + r.maxAttempts +
           ' [' + esc(r.status) + '] ' + fmtDur(r.startedAt, r.finishedAt) +
           (r.provider ? ' via ' + esc(r.provider) : '') + '</div>' +
@@ -298,6 +308,7 @@ async function loadDetail() {
       (e.error ? '<div class="err-banner">' + esc(e.error) + '</div>' : '') +
       '<div class="muted mono" style="margin-top:6px">params: ' + esc(JSON.stringify(e.params)) + '</div>' +
     '</div>' +
+    '<div id="outputCard"></div>' +
     '<div class="card">' +
       '<h2>Pipeline Stages</h2>' +
       '<table><thead><tr><th>Step</th><th>Status</th><th>Provider</th><th>Duration</th><th>Logs & Errors</th><th>Action</th></tr></thead>' +
@@ -312,19 +323,27 @@ async function loadDetail() {
       '<div id="previewBox" class="preview"></div>' +
     '</div>';
 
+  document.querySelectorAll("#detail details").forEach((x) => { if (openKeys.has(x.dataset.key)) x.open = true; });
+  if (keepPreview) $("previewBox").replaceWith(keepPreview);
+  if (keepOutput) $("outputCard").replaceWith(keepOutput);
+  else renderOutputCard(e.id, d);
+
   const approveBtn = $("approveBtn");
   if (approveBtn) approveBtn.onclick = async () => {
     await api("/api/episodes/" + e.id + "/approve", { method: "POST", body: JSON.stringify({ note: "approved in web UI" }) });
+    lastDetailSig = "";
     await refreshAll();
   };
   const cancelBtn = $("cancelBtn");
   if (cancelBtn) cancelBtn.onclick = async () => {
     await api("/api/episodes/" + e.id + "/cancel", { method: "POST", body: "{}" });
+    lastDetailSig = "";
     await refreshAll();
   };
   document.querySelectorAll(".rerunBtn").forEach((btn) => {
     btn.onclick = async () => {
       await api("/api/episodes/" + e.id + "/rerun", { method: "POST", body: JSON.stringify({ stage: btn.dataset.stage }) });
+      lastDetailSig = "";
       await refreshAll();
     };
   });
@@ -374,6 +393,95 @@ async function loadDetail() {
   if (conceptArt || shotlistArt) {
     renderCinemaBoard(e.id, conceptArt, shotlistArt);
   }
+}
+
+function latestArt(d, name) {
+  return [...d.artifacts].reverse().find((a) => a.name === name);
+}
+function outputSig(d) {
+  return ["video.mp4", "short.mp4", "thumbnail.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg", "youtube.json"].map((n) => (latestArt(d, n) || {}).id || 0).join(",");
+}
+
+/** Finished output: watch the video and Short, compare thumbnails, copy the YouTube fields, upload. */
+async function renderOutputCard(epId, d) {
+  const host = $("outputCard");
+  if (!host) return;
+  const video = latestArt(d, "video.mp4");
+  const short = latestArt(d, "short.mp4");
+  const thumbs = ["thumbnail.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg"].map((n) => latestArt(d, n)).filter(Boolean);
+  const metaArt = latestArt(d, "youtube.json");
+  host.dataset.sig = outputSig(d);
+  if (!video && !short && !thumbs.length) { host.innerHTML = ""; return; }
+  host.className = "card";
+  host.innerHTML =
+    '<h2>Output</h2>' +
+    '<div style="display:grid;grid-template-columns:2fr 1fr;gap:14px;align-items:start">' +
+      (video ? '<div><div class="muted mono">video.mp4</div><video controls preload="metadata" src="/api/artifacts/' + video.id + '" style="width:100%;border-radius:6px;background:#000"></video></div>' : '<div></div>') +
+      (short ? '<div><div class="muted mono">short.mp4</div><video controls preload="metadata" src="/api/artifacts/' + short.id + '" style="width:100%;max-height:520px;border-radius:6px;background:#000"></video></div>' : '<div></div>') +
+    '</div>' +
+    (thumbs.length ? '<div class="muted mono" style="margin-top:12px">thumbnails (upload the first; use all three in YouTube Test & Compare)</div><div style="display:grid;grid-template-columns:repeat(3,1fr);gap:10px">' +
+      thumbs.map((a) => '<a href="/api/artifacts/' + a.id + '" target="_blank"><img src="/api/artifacts/' + a.id + '" style="width:100%;border-radius:6px;border:1px solid var(--border)"></a>').join("") + '</div>' : '') +
+    '<div id="metaBox" style="margin-top:12px"></div>' +
+    '<div id="uploadPanel" style="margin-top:12px"></div>';
+  if (metaArt) {
+    const m = await fetch("/api/artifacts/" + metaArt.id).then((r) => r.json());
+    const field = (label, text, id) =>
+      '<div style="margin-top:8px"><div class="row" style="justify-content:space-between"><strong>' + esc(label) + '</strong>' +
+      '<button class="sm copyField" data-id="' + id + '">Copy</button></div><pre class="log" id="' + id + '" style="white-space:pre-wrap">' + esc(text) + '</pre></div>';
+    $("metaBox").innerHTML =
+      field("Title options", (m.titles || []).join("\\n"), "f-titles") +
+      field("Description", m.description || "", "f-desc") +
+      field("Tags", (m.tags || []).join(", "), "f-tags") +
+      field("Pinned comment", m.pinnedComment || "", "f-pin") +
+      field("Short title", (m.short || {}).title || "", "f-stitle") +
+      field("Short description", (m.short || {}).description || "", "f-sdesc");
+    document.querySelectorAll(".copyField").forEach((b) => {
+      b.onclick = async () => { await navigator.clipboard.writeText($(b.dataset.id).textContent); b.textContent = "Copied"; setTimeout(() => (b.textContent = "Copy"), 1200); };
+    });
+  }
+  if (latestArt(d, "export.json")) refreshUploadPanel(epId);
+}
+
+let uploadTimer = null;
+async function refreshUploadPanel(epId) {
+  const host = $("uploadPanel");
+  if (!host) return;
+  const [yt, up] = await Promise.all([api("/api/youtube/status"), api("/api/episodes/" + epId + "/upload")]);
+  const link = (label, rec) => rec && rec.url ? '<a href="' + esc(rec.url) + '" target="_blank">' + label + '</a>' : '';
+  let html = '<div class="card" style="margin:0;background:#fafaf8"><h3 style="margin:0 0 8px">Upload to YouTube (private)</h3>';
+  if (!yt.configured) {
+    html += '<p class="muted">Add GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET to .env first.</p>';
+  } else if (!yt.connected) {
+    html += '<p>Connect your channel once. Google will ask you to approve upload access.</p><a class="primary" href="/api/youtube/connect" target="_blank"><button class="primary">Connect YouTube</button></a>' +
+      '<p class="muted mono" style="margin-top:6px">Redirect URI in use: ' + esc(yt.redirectUri) + '</p>';
+  } else if (up.status === "running") {
+    const p = up.progress || { percent: 0, message: "" };
+    html += '<div style="height:14px;background:#eee;border-radius:7px;overflow:hidden"><div style="height:100%;width:' + p.percent + '%;background:#e4572e"></div></div>' +
+      '<div class="mono" style="margin-top:6px">' + p.percent + '% · ' + esc(p.message) + '</div>';
+  } else {
+    const rec = up.record || {};
+    if (rec.video) {
+      html += '<p>Uploaded as <strong>private</strong>: ' + link("main video", rec.video) + (rec.short ? ' · ' + link("Short", rec.short) : '') + '</p>';
+      if (rec.thumbnail && rec.thumbnail.error) html += '<div class="err-banner">Thumbnail: ' + esc(rec.thumbnail.error) + '</div>';
+      if (rec.captions && rec.captions.error) html += '<div class="err-banner">Captions: ' + esc(rec.captions.error) + '</div>';
+      html += '<p class="muted">Still to do in YouTube Studio: watch it, add thumbnails b and c to Test & Compare, link the Short to the video, post and pin the comment, then publish.</p>';
+    }
+    if (up.status === "error") html += '<div class="err-banner">' + esc(up.error || "upload failed") + '</div>';
+    if (!rec.video || !rec.short || up.status === "error" || up.status === "partial") {
+      html += '<button class="primary" id="uploadBtn">' + (rec.video ? "Finish upload" : "Upload now") + '</button> <span class="muted">Uploads stay private until you publish them.</span>';
+    }
+  }
+  html += '</div>';
+  host.innerHTML = html;
+  const btn = $("uploadBtn");
+  if (btn) btn.onclick = async () => {
+    btn.disabled = true;
+    btn.textContent = "Starting...";
+    try { await api("/api/episodes/" + epId + "/upload", { method: "POST", body: "{}" }); } catch (err) { alert(err.message); }
+    refreshUploadPanel(epId);
+  };
+  clearTimeout(uploadTimer);
+  if (up.status === "running") uploadTimer = setTimeout(() => { if (selectedId === epId) refreshUploadPanel(epId); }, 1500);
 }
 
 async function renderIdeasBoard(epId, ideasArt) {

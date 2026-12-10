@@ -2,6 +2,10 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { studioDir } from "./modules/studio/index.js"
+import { existsSync } from "node:fs"
+import { readFile } from "node:fs/promises"
+import { randomBytes } from "node:crypto"
+import { consentUrl, exchangeCode, saveRefreshToken, uploadEpisodeFolder, type UploadProgress, type UploadRecord } from "./modules/youtube/uploader.js"
 import { timingSafeEqual, createHash } from "node:crypto"
 import { missingProviderEnv, type AppConfig } from "./config.js"
 import { errorMessage } from "./kernel/errors.js"
@@ -88,6 +92,24 @@ const parseId = (s: string): number => {
   return n
 }
 
+/** Upload jobs started from the dashboard (one per episode at a time). */
+interface UploadJob {
+  status: "running" | "done" | "error"
+  progress: UploadProgress
+  record?: UploadRecord
+  error?: string
+}
+const uploadJobs = new Map<number, UploadJob>()
+const oauthStates = new Set<string>()
+
+async function exportFolder(kernel: Kernel, episodeId: number): Promise<string> {
+  const art = await kernel.store.latestArtifact(episodeId, "export.json")
+  if (!art) throw new KernelError("this episode has not been exported yet", 409)
+  const doc = JSON.parse((await kernel.storage.get(art.storageKey)).toString("utf8")) as { folder?: string }
+  if (!doc.folder || !existsSync(doc.folder)) throw new KernelError("the exported folder is missing on disk", 409)
+  return doc.folder
+}
+
 export function createApiServer(kernel: Kernel, config: AppConfig) {
   const admin = config.admin
   if (!admin) throw new Error("admin credentials are required to start the API server")
@@ -167,6 +189,61 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
         return send(res, 200, { ...(await kernel.detail(parseId(m[1]!))) })
       }
 
+      // ---------- YouTube (manual, private upload) ----------
+      if (method === "GET" && path === "/api/youtube/status") {
+        return send(res, 200, {
+          connected: Boolean((process.env.YOUTUBE_REFRESH_TOKEN ?? "").trim()),
+          configured: Boolean((process.env.GOOGLE_CLIENT_ID ?? "").trim() && (process.env.GOOGLE_CLIENT_SECRET ?? "").trim()),
+          redirectUri: (process.env.YOUTUBE_REDIRECT_URI ?? "").trim(),
+        })
+      }
+      if (method === "GET" && path === "/api/youtube/connect") {
+        const state = randomBytes(16).toString("hex")
+        oauthStates.add(state)
+        res.writeHead(302, { location: consentUrl(state) })
+        return res.end()
+      }
+      if (method === "GET" && path === "/api/youtube/callback") {
+        const state = url.searchParams.get("state") ?? ""
+        const code = url.searchParams.get("code") ?? ""
+        if (!oauthStates.delete(state)) throw new KernelError("sign-in link expired or was not started here; press Connect YouTube again", 400)
+        if (!code) throw new KernelError(`Google did not approve access: ${url.searchParams.get("error") ?? "no code"}`, 400)
+        await saveRefreshToken(await exchangeCode(code))
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" })
+        return res.end('<p style="font-family:sans-serif">YouTube connected. You can close this tab and go back to the dashboard.</p>')
+      }
+      if ((m = path.match(/^\/api\/episodes\/(\d+)\/upload$/))) {
+        const id = parseId(m[1]!)
+        if (method === "GET") {
+          const job = uploadJobs.get(id)
+          if (job) return send(res, 200, { ...job })
+          const folder = await exportFolder(kernel, id).catch(() => null)
+          const recPath = folder ? join(folder, "upload.json") : ""
+          if (recPath && existsSync(recPath)) {
+            const record = JSON.parse(await readFile(recPath, "utf8")) as UploadRecord
+            return send(res, 200, { status: record.video && record.short ? "done" : "partial", record, progress: { phase: "done", percent: record.video && record.short ? 100 : 0, message: "" } })
+          }
+          return send(res, 200, { status: "idle" })
+        }
+        if (method === "POST") {
+          if (uploadJobs.get(id)?.status === "running") throw new KernelError("an upload for this episode is already running", 409)
+          const folder = await exportFolder(kernel, id)
+          const job: UploadJob = { status: "running", progress: { phase: "starting", percent: 0, message: "Starting" } }
+          uploadJobs.set(id, job)
+          void uploadEpisodeFolder(folder, (p) => (job.progress = p))
+            .then((record) => {
+              job.status = "done"
+              job.record = record
+            })
+            .catch((err: unknown) => {
+              job.status = "error"
+              job.error = err instanceof Error ? err.message : String(err)
+              job.progress = { phase: "error", percent: job.progress.percent, message: job.error }
+            })
+          return send(res, 202, { ...job })
+        }
+      }
+
       // Studio mode: pick one of the 5 topic ideas, then continue past the "topic.pick" gate.
       if ((m = path.match(/^\/api\/episodes\/(\d+)\/pick-topic$/)) && method === "POST") {
         const id = parseId(m[1]!)
@@ -194,9 +271,28 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
         const row = rows[0]
         if (!row) throw new KernelError(`artifact ${id} not found`, 404)
         const data = await kernel.storage.get(String(row.storage_key))
+        // Byte ranges let the dashboard's video players seek without downloading the whole file first.
+        const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range ?? ""))
+        if (range && (range[1] || range[2])) {
+          const start = range[1] ? Number(range[1]) : Math.max(0, data.length - Number(range[2]))
+          const end = range[1] && range[2] ? Math.min(Number(range[2]), data.length - 1) : data.length - 1
+          if (start >= data.length || start > end) {
+            res.writeHead(416, { "content-range": `bytes */${data.length}` })
+            return res.end()
+          }
+          res.writeHead(206, {
+            "content-type": String(row.content_type),
+            "content-length": end - start + 1,
+            "content-range": `bytes ${start}-${end}/${data.length}`,
+            "accept-ranges": "bytes",
+            "cache-control": "no-store",
+          })
+          return res.end(data.subarray(start, end + 1))
+        }
         res.writeHead(200, {
           "content-type": String(row.content_type),
           "content-length": data.length,
+          "accept-ranges": "bytes",
           "content-disposition": `inline; filename="${String(row.name)}"`,
           "cache-control": "no-store",
         })
