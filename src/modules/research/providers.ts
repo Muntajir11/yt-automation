@@ -126,3 +126,55 @@ export function createBraveProvider(opts: { apiKey?: () => string; fetchImpl?: t
     },
   }
 }
+
+
+const ARTICLE_UA = "Mozilla/5.0 (compatible; yt-automation/0.1; +research)"
+
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&mdash;/g, "-")
+    .replace(/&#(\d+);/g, (_m, n: string) => String.fromCharCode(Number(n)))
+}
+
+/** Pulls readable paragraph text out of an HTML page. Pure and unit-tested; no dependencies. */
+export function extractArticleText(html: string, maxChars = 4000): string {
+  const cleaned = html
+    .replace(/<(script|style|noscript|nav|footer|aside|form|header|svg|figure)[\s\S]*?<\/\1>/gi, " ")
+    .replace(/<!--[\s\S]*?-->/g, " ")
+  const paras = [...cleaned.matchAll(/<p[^>]*>([\s\S]*?)<\/p>/gi)]
+    .map((m) => decodeEntities(m[1]!.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim())
+    .filter((p) => p.length >= 70 && !/^(subscribe|sign up|advertisement|cookie|copyright)/i.test(p))
+  let out = ""
+  for (const p of paras) {
+    if (out.length + p.length > maxChars) break
+    out += (out ? "\n" : "") + p
+  }
+  return out
+}
+
+/** Fetches a news article and returns its text, or null when it is blocked, not HTML, or too short. */
+export async function fetchArticleText(url: string, opts: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {}): Promise<string | null> {
+  const fetchImpl = opts.fetchImpl ?? fetch
+  const ctl = new AbortController()
+  const timer = setTimeout(() => ctl.abort(), 15_000)
+  const onAbort = () => ctl.abort()
+  opts.signal?.addEventListener("abort", onAbort, { once: true })
+  try {
+    const res = await fetchImpl(url, { headers: { "user-agent": ARTICLE_UA, accept: "text/html,*/*" }, signal: ctl.signal, redirect: "follow" })
+    if (!res.ok) return null
+    if (!/html/i.test(res.headers.get("content-type") ?? "html")) return null
+    const text = extractArticleText(await res.text())
+    return text.length >= 400 ? text : null
+  } catch {
+    return null
+  } finally {
+    clearTimeout(timer)
+    opts.signal?.removeEventListener("abort", onAbort)
+  }
+}

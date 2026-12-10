@@ -4,6 +4,7 @@ import { cinemaModule } from "./modules/cinema/index.js"
 import { demoModule } from "./modules/demo/index.js"
 import { directorModule } from "./modules/director/index.js"
 import { exportModule } from "./modules/export/index.js"
+import { illustrateModule } from "./modules/illustrate/index.js"
 import { llmModule } from "./modules/llm/index.js"
 import { picturesModule } from "./modules/pictures/index.js"
 import { qcModule } from "./modules/qc/index.js"
@@ -36,6 +37,7 @@ export const modules: FactoryModule[] = [
   animateModule,
   voiceModule,
   directorModule,
+  illustrateModule,
   picturesModule,
   videoModule,
   shortsModule,

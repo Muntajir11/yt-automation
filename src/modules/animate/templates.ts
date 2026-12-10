@@ -226,6 +226,11 @@ function buildPaperScene(b: AlignedBeat, ctx: TemplateContext, v: number, kicker
         )
       }
       return null
+    case "hook":
+      return P(
+        "HookCard",
+        `      <HookCard text={${lit(b.statement?.text ?? heading)}} emphasis={${lit(b.statement?.emphasis ?? [])}} frame={frame} fps={fps} />`,
+      )
     case "cta":
       return P("CtaCard", `      <CtaCard text={${lit(b.statement?.text ?? "Like and subscribe.")}} frame={frame} fps={fps} />`)
     case "flow":

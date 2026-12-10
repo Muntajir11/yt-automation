@@ -2,11 +2,11 @@ import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
 import type { TopicSpec } from "../topics/index.js"
-import { createBraveProvider, createWikipediaProvider } from "./providers.js"
+import { createBraveProvider, createWikipediaProvider, fetchArticleText } from "./providers.js"
 import type { SearchHit, SearchProvider } from "./types.js"
 
 export type { SearchHit, SearchOptions, SearchProvider } from "./types.js"
-export { createBraveProvider, createWikipediaProvider } from "./providers.js"
+export { createBraveProvider, createWikipediaProvider, extractArticleText, fetchArticleText } from "./providers.js"
 
 export interface ResearchFact {
   fact: string
@@ -95,6 +95,17 @@ export const researchModule: FactoryModule = {
           }
         }
 
+        // The news story that made this topic trend is the freshest, most specific source we have: read it first.
+        if (topic.trend?.url && process.env.RESEARCH_ARTICLE !== "off" && ctx.episode.params.skipAssets !== true) {
+          const article = await fetchArticleText(topic.trend.url, { signal: ctx.signal })
+          if (article) {
+            hits.unshift({ title: topic.trend.context ?? `Why "${topic.trend.title}" is in the news`, url: topic.trend.url, snippet: article, source: "news" })
+            ctx.log(`read the trending news article (${article.length} chars): ${topic.trend.url}`)
+          } else {
+            ctx.log(`could not read the trending article (${topic.trend.url}); using encyclopedia sources only`)
+          }
+        }
+
         if (hits.length === 0) {
           throw new StageError(`no search results found for topic "${topic.title}"`, true)
         }
@@ -102,7 +113,7 @@ export const researchModule: FactoryModule = {
 
         const sourceBlock = hits
           .slice(0, 10)
-          .map((h, i) => `[${i + 1}] ${h.title}\nURL: ${h.url}\nExcerpt: ${h.snippet}`)
+          .map((h, i) => `[${i + 1}] ${h.title}\nURL: ${h.url}\nExcerpt: ${h.snippet.slice(0, h.source === "news" ? 4000 : 900)}`)
           .join("\n\n")
 
         const system = [
@@ -110,6 +121,7 @@ export const researchModule: FactoryModule = {
           "Return ONLY a valid JSON object matching the requested schema.",
           "Hard rules:",
           "- Use ONLY facts supported by the provided source excerpts. Do NOT invent dates, numbers, or quotes.",
+          "- Prefer concrete, human details: who did what, when, how much, what went wrong, what happened next, and any direct quotes that appear in the excerpts. Skip dry background (protocol histories, definitions) unless the story cannot be understood without it.",
           "- Return 5 to 8 distinct, specific facts in keyFacts. Every item MUST cite a sourceUrl and sourceTitle from the provided sources.",
         ].join("\n")
 

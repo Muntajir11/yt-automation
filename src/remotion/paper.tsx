@@ -82,12 +82,40 @@ const PaperDefs: React.FC<{ seed: number }> = ({ seed }) => (
   </svg>
 )
 
+/** Faint hand-drawn doodles drifting in the margins so a card is never a dead, static frame. */
+const Doodles: React.FC<{ frame: number }> = ({ frame }) => {
+  const t = usePaperTheme()
+  const items = [
+    { x: 90, y: 120, kind: "star", c: t.accents[2]! },
+    { x: 1790, y: 150, kind: "squiggle", c: t.accents[1]! },
+    { x: 120, y: 900, kind: "circle", c: t.accents[3]! },
+    { x: 1780, y: 880, kind: "arrow", c: t.accents[0]! },
+  ]
+  return (
+    <svg width="1920" height="1080" style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.45 }}>
+      <g filter="url(#pp-wobble)" fill="none" strokeWidth={5} strokeLinecap="round" strokeLinejoin="round">
+        {items.map((d, i) => {
+          const dx = Math.sin(frame / 40 + i * 1.7) * 10
+          const dy = Math.cos(frame / 47 + i) * 8
+          const r = Math.sin(frame / 60 + i) * 8
+          const tr = `translate(${d.x + dx},${d.y + dy}) rotate(${r})`
+          if (d.kind === "star") return <path key={i} transform={tr} stroke={d.c} d="M0,-26 L7,-8 L26,-8 L11,4 L17,24 L0,12 L-17,24 L-11,4 L-26,-8 L-7,-8 Z" />
+          if (d.kind === "squiggle") return <path key={i} transform={tr} stroke={d.c} d="M-40,0 C-30,-18 -20,18 -10,0 S10,-18 20,0 S40,18 46,0" />
+          if (d.kind === "circle") return <circle key={i} transform={tr} stroke={d.c} r={22} />
+          return <path key={i} transform={tr} stroke={d.c} d="M-36,10 C-14,-14 10,-14 30,4 M18,-6 L32,6 L16,16" />
+        })}
+      </g>
+    </svg>
+  )
+}
+
 /** Paper background with grain, soft vignette and an SVG "line boil" filter for wobbly strokes. */
-export const PaperStage: React.FC<{ frame: number; children?: React.ReactNode; dim?: boolean }> = ({ frame, children, dim }) => {
+export const PaperStage: React.FC<{ frame: number; children?: React.ReactNode; dim?: boolean; doodles?: boolean }> = ({ frame, children, dim, doodles = true }) => {
   const seed = Math.floor(frame / 5) % 4
   return (
     <AbsoluteFill style={{ background: dim ? PAPER_DARK : PAPER, overflow: "hidden" }}>
       <PaperDefs seed={seed} />
+      {doodles ? <Doodles frame={frame} /> : null}
       {children}
       <svg width="100%" height="100%" style={{ position: "absolute", inset: 0, pointerEvents: "none", opacity: 0.07, mixBlendMode: "multiply" }}>
         <rect width="100%" height="100%" filter="url(#pp-grain)" />
@@ -546,8 +574,8 @@ export const MapCard: React.FC<{
   fps: number
 }> = ({ highlight = [], pins = [], route, title, frame, fps }) => {
   const t = usePaperTheme()
-  const W = 1700
-  const H = 820
+  const W = 1640
+  const H = 720
   const countries = world().features
   const wanted = highlight.map((h) => h.toLowerCase())
   const isHi = (name: string) => wanted.some((w) => name.toLowerCase().includes(w) || w.includes(name.toLowerCase()))
@@ -583,7 +611,7 @@ export const MapCard: React.FC<{
   return (
     <PaperStage frame={frame}>
       <Title text={title} frame={frame} fps={fps} />
-      <div style={{ position: "absolute", left: (1920 - W) / 2, top: (1080 - H) / 2 + (title ? 50 : 0), width: W, height: H, opacity: reveal }}>
+      <div style={{ position: "absolute", left: (1920 - W) / 2, top: title ? 170 : 110, width: W, height: H, opacity: reveal }}>
         <svg width={W} height={H}>
           <g filter="url(#pp-wobble)">
             {countries.map((c) => {
@@ -672,10 +700,125 @@ export const IllustrationPlate: React.FC<{
         <rect width="100%" height="100%" filter="url(#pp-grain)" />
       </svg>
       {caption ? (
-        <div style={{ position: "absolute", left: 90, bottom: 80, maxWidth: 1200, background: PAPER, border: `5px solid ${t.ink}`, borderRadius: 14, padding: "12px 30px", fontFamily: FONT_MARKER, fontWeight: 700, fontSize: 60, color: t.ink, opacity: Math.min(1, p * 1.5), transform: `translateY(${interpolate(p, [0, 1], [20, 0])}px) rotate(-1.2deg)` }}>
+        <div style={{ position: "absolute", left: 80, top: 70, maxWidth: 1100, background: PAPER, border: `5px solid ${t.ink}`, borderRadius: 14, padding: "12px 30px", fontFamily: FONT_MARKER, fontWeight: 700, fontSize: 60, color: t.ink, opacity: Math.min(1, p * 1.5), transform: `translateY(${interpolate(p, [0, 1], [20, 0])}px) rotate(-1.2deg)` }}>
           {caption}
         </div>
       ) : null}
     </AbsoluteFill>
+  )
+}
+
+// --------------------------------------------------------------------------------------
+// Hook card (pattern interrupt: ink background, marker highlight)
+// --------------------------------------------------------------------------------------
+
+/** High-contrast opener: cream marker words on ink, emphasis words get a highlighter swipe. */
+export const HookCard: React.FC<{ text: string; emphasis?: string[]; frame: number; fps: number }> = ({ text, emphasis = [], frame, fps }) => {
+  const t = usePaperTheme()
+  const words = text.split(/\s+/).filter(Boolean)
+  const em = new Set(emphasis.map((e) => e.toLowerCase().replace(/[^a-z0-9']/g, "")))
+  const size = text.length <= 30 ? 140 : text.length <= 60 ? 112 : 88
+  const shake = frame < 8 ? Math.sin(frame * 2.3) * (8 - frame) * 1.2 : 0
+  return (
+    <AbsoluteFill style={{ background: INK, overflow: "hidden" }}>
+      <PaperDefs seed={Math.floor(frame / 5) % 4} />
+      <Center style={{ transform: `translateX(${shake}px)` }}>
+        <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: `0 ${size * 0.26}px`, maxWidth: 1600, textAlign: "center" }}>
+          {words.map((w, i) => {
+            const p = appear(frame, fps, 2 + i * 3)
+            const isEm = em.has(w.toLowerCase().replace(/[^a-z0-9']/g, ""))
+            const hl = draw(frame, 6 + i * 3, 8)
+            return (
+              <span key={`${w}-${i}`} style={{ position: "relative", display: "inline-block", fontFamily: FONT_MARKER, fontWeight: 700, fontSize: size, lineHeight: 1.12, color: isEm ? INK : PAPER, opacity: Math.min(1, p * 1.8), transform: `scale(${interpolate(p, [0, 1], [1.4, 1])})` }}>
+                {isEm ? (
+                  <span style={{ position: "absolute", left: -10, right: -10, top: "18%", bottom: "8%", background: t.accents[2], borderRadius: 10, transformOrigin: "left", transform: `scaleX(${hl}) rotate(-1.5deg)`, zIndex: 0 }} />
+                ) : null}
+                <span style={{ position: "relative", zIndex: 1 }}>{w}</span>
+              </span>
+            )
+          })}
+        </div>
+      </Center>
+    </AbsoluteFill>
+  )
+}
+
+// --------------------------------------------------------------------------------------
+// Captions
+// --------------------------------------------------------------------------------------
+
+interface CaptionWord {
+  text: string
+  startSec: number
+  endSec: number
+}
+
+/** Groups words into short caption phrases (max 5 words / ~30 characters, breaking after punctuation). */
+export function groupCaptionPhrases(words: CaptionWord[], maxWords = 5, maxChars = 30): { words: CaptionWord[]; start: number; end: number }[] {
+  const phrases: { words: CaptionWord[]; start: number; end: number }[] = []
+  let cur: CaptionWord[] = []
+  const flush = () => {
+    if (cur.length) phrases.push({ words: cur, start: cur[0]!.startSec, end: cur[cur.length - 1]!.endSec })
+    cur = []
+  }
+  for (const w of words) {
+    const len = cur.reduce((a, x) => a + x.text.length + 1, 0)
+    if (cur.length >= maxWords || (cur.length > 0 && len + w.text.length > maxChars)) flush()
+    cur.push(w)
+    if (/[.!?;:,]$/.test(w.text)) flush()
+  }
+  flush()
+  return phrases
+}
+
+/**
+ * Subtitles that belong to the notebook: a paper label with an ink border, handwritten marker text, and the
+ * word being spoken right now highlighted in the accent colour. Sits low and centred, under every scene.
+ */
+export const PaperCaptions: React.FC<{ words: CaptionWord[]; frame: number; fps: number }> = ({ words, frame, fps }) => {
+  const t = usePaperTheme()
+  const phrases = React.useMemo(() => groupCaptionPhrases(words), [words])
+  const now = frame / fps
+  let idx = -1
+  for (let i = 0; i < phrases.length; i++) {
+    const next = phrases[i + 1]
+    const holdUntil = next ? Math.min(next.start, phrases[i]!.end + 0.6) : phrases[i]!.end + 0.6
+    if (now >= phrases[i]!.start - 0.04 && now < holdUntil) {
+      idx = i
+      break
+    }
+  }
+  if (idx < 0) return null
+  const ph = phrases[idx]!
+  const local = Math.max(0, Math.round((now - ph.start) * fps))
+  const pop = spring({ frame: local, fps, config: { damping: 15, stiffness: 220 } })
+  return (
+    <div style={{ position: "absolute", left: 0, right: 0, bottom: 58, display: "flex", justifyContent: "center", pointerEvents: "none", zIndex: 60 }}>
+      <div
+        style={{
+          background: "rgba(246,240,224,0.95)",
+          border: `4px solid ${INK}`,
+          borderRadius: 16,
+          padding: "8px 28px 12px",
+          boxShadow: "0 10px 26px rgba(31,41,51,0.25)",
+          transform: `scale(${interpolate(pop, [0, 1], [0.9, 1])}) rotate(${idx % 2 ? 0.6 : -0.6}deg)`,
+          fontFamily: FONT_MARKER,
+          fontWeight: 700,
+          fontSize: 60,
+          lineHeight: 1.1,
+          color: INK,
+          whiteSpace: "nowrap",
+        }}
+      >
+        {ph.words.map((w, i) => {
+          const active = now >= w.startSec - 0.03 && now < (ph.words[i + 1]?.startSec ?? w.endSec + 0.25)
+          return (
+            <span key={`${w.text}-${i}`} style={{ color: active ? t.accents[0] : INK, marginRight: i < ph.words.length - 1 ? 16 : 0 }}>
+              {w.text}
+            </span>
+          )
+        })}
+      </div>
+    </div>
   )
 }

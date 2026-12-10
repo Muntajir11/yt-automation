@@ -272,6 +272,126 @@ function getKokoroInstance(): Promise<KokoroTTS> {
   return kokoroSingleton
 }
 
+
+/** Splits narration into spoken sentences (keeps the punctuation). */
+export function splitSpokenSentences(text: string): string[] {
+  const out = text.replace(/\s+/g, " ").trim().match(/[^.!?]+(?:[.!?]+["')\]]?|$)/g) ?? []
+  return out.map((s) => s.trim()).filter(Boolean)
+}
+
+/** Pause after a sentence, in seconds: longer after questions and exclamations, a breath after statements. */
+export function breathAfter(sentence: string): number {
+  if (/[?!]["')\]]?$/.test(sentence)) return 0.4
+  if (sentence.split(/\s+/).length <= 5) return 0.34
+  return 0.26
+}
+
+const SPEAKABLE_ACRONYMS = new Set(["NASA", "NATO", "OPEC", "FIFA", "UEFA", "UNESCO", "UNICEF", "NASDAQ", "LASER", "RADAR", "SCUBA", "COVID", "AIDS", "NAFTA", "OSHA", "FEMA", "ASEAN", "GIF", "JPEG", "SWAT", "NAND", "RAM", "ROM", "SIM", "PIN", "WIFI", "ISIS"])
+const SCALE: Record<string, string> = { k: "thousand", m: "million", b: "billion", bn: "billion", t: "trillion" }
+
+/**
+ * Rewrites text so a TTS voice says it the way a person would: IP-style numbers with "dot", acronyms spelled
+ * out, currency and units expanded. Only used for what is SPOKEN; captions keep the original text.
+ */
+export function normalizeForSpeech(text: string): string {
+  return text
+    .replace(/\b\d+(?:\.\d+){2,}\b/g, (m) => m.split(".").join(" dot "))
+    .replace(/\$(\d+(?:\.\d+)?)\s?(bn|[kmbt])\b/gi, (_m, n: string, u: string) => `${n} ${SCALE[u.toLowerCase()]} dollars`)
+    .replace(/(\d)\s?%/g, "$1 percent")
+    .replace(/\s&\s/g, " and ")
+    .replace(/\bvs\.?\s/gi, "versus ")
+    .replace(/\be\.g\.,?/gi, "for example")
+    .replace(/\bi\.e\.,?/gi, "that is")
+    .replace(/(\d)\s?km\b/g, "$1 kilometers")
+    .replace(/(\d)\s?kg\b/g, "$1 kilograms")
+    .replace(/(\d)\s?°C\b/g, "$1 degrees Celsius")
+    .replace(/\b([A-Z]{2,5})(s?)\b/g, (m, letters: string, plural: string) =>
+      SPEAKABLE_ACRONYMS.has(letters) ? m : `${letters.split("").join(" ")}${plural ? "s" : ""}`,
+    )
+}
+
+/**
+ * Timings for the ORIGINAL words of a passage. When the voice returned the same number of words, times map one
+ * to one; otherwise (numbers and acronyms were expanded) the original words are spread over the spoken span by
+ * length. Captions and beat alignment then show and count what the script actually says.
+ */
+export function alignOriginalWords(original: string, spoken: WordTiming[] | undefined, start: number, end: number): WordTiming[] {
+  const tokens = original.split(/\s+/).filter(Boolean)
+  if (tokens.length === 0) return []
+  if (spoken && spoken.length === tokens.length) {
+    return tokens.map((t, i) => ({ text: t, startSec: spoken[i]!.startSec, endSec: spoken[i]!.endSec }))
+  }
+  const s0 = spoken && spoken.length ? spoken[0]!.startSec : start
+  const s1 = spoken && spoken.length ? spoken[spoken.length - 1]!.endSec : end
+  const weights = tokens.map((t) => t.length + 2)
+  const total = weights.reduce((a, b) => a + b, 0)
+  let cursor = s0
+  return tokens.map((t, i) => {
+    const dur = ((s1 - s0) * weights[i]!) / total
+    const w = { text: t, startSec: Number(cursor.toFixed(3)), endSec: Number((cursor + dur).toFixed(3)) }
+    cursor += dur
+    return w
+  })
+}
+
+
+/** Groups ElevenLabs character alignment into word timings. Pure and unit-tested. */
+export function wordsFromCharAlignment(chars: string[], starts: number[], ends: number[]): WordTiming[] {
+  const words: WordTiming[] = []
+  let cur = ""
+  let s = 0
+  let e = 0
+  for (let i = 0; i < chars.length; i++) {
+    const c = chars[i]!
+    if (/\s/.test(c)) {
+      if (cur) words.push({ text: cur, startSec: s, endSec: e })
+      cur = ""
+      continue
+    }
+    if (!cur) s = starts[i] ?? e
+    cur += c
+    e = ends[i] ?? e
+  }
+  if (cur) words.push({ text: cur, startSec: s, endSec: e })
+  return words
+}
+
+/**
+ * ElevenLabs TTS (paid, the most human-sounding option). Used only when ELEVENLABS_API_KEY and
+ * ELEVENLABS_VOICE_ID are set; returns MP3 plus word timings from the character alignment.
+ */
+export function createElevenLabsProvider(opts: { fetchImpl?: typeof fetch } = {}): TtsProvider {
+  const fetchImpl = opts.fetchImpl ?? fetch
+  return {
+    async synthesize(req: TtsRequest): Promise<TtsResult> {
+      const key = (process.env.ELEVENLABS_API_KEY ?? "").trim()
+      const voiceId = (req.voice && !/^[a-z]{2}_/.test(req.voice) ? req.voice : "") || (process.env.ELEVENLABS_VOICE_ID ?? "").trim()
+      if (!key || !voiceId) throw new StageError("ELEVENLABS_API_KEY / ELEVENLABS_VOICE_ID not set", false)
+      const model = (process.env.ELEVENLABS_MODEL ?? "").trim() || "eleven_multilingual_v2"
+      const res = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
+        method: "POST",
+        headers: { "xi-api-key": key, "content-type": "application/json", accept: "application/json" },
+        body: JSON.stringify({ text: req.text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true } }),
+        signal: req.signal,
+      })
+      if (!res.ok) {
+        const body = (await res.text().catch(() => "")).slice(0, 200)
+        throw new StageError(`ElevenLabs HTTP ${res.status}: ${body}`, res.status === 429 || res.status >= 500)
+      }
+      const data = (await res.json()) as {
+        audio_base64?: string
+        alignment?: { characters?: string[]; character_start_times_seconds?: number[]; character_end_times_seconds?: number[] }
+      }
+      if (!data.audio_base64) throw new StageError("ElevenLabs returned no audio", true)
+      const audio = Buffer.from(data.audio_base64, "base64")
+      const a = data.alignment
+      const words = a?.characters ? wordsFromCharAlignment(a.characters, a.character_start_times_seconds ?? [], a.character_end_times_seconds ?? []) : []
+      const durationSec = Number(((words.at(-1)?.endSec ?? audio.length / 16_000) + 0.05).toFixed(3))
+      return { audio, contentType: "audio/mpeg", durationSec, words }
+    },
+  }
+}
+
 /**
  * Embedded Kokoro-82M ONNX CPU TTS provider (`kokoro-js`).
  * Runs 100% inside Node.js on CPU — zero Python, zero GPU, zero API limits.
@@ -294,20 +414,32 @@ export function createKokoroLocalProvider(opts: { defaultVoice?: string } = {}):
         const words: WordTiming[] = []
         let cursorSec = 0
 
-        // kokoro-js only emits the LAST sentence of a plain string once the splitter is closed; without close()
-        // the stream waits forever for more text (the voice stage looked "stuck" on beat 1).
-        const splitter = new TextSplitterStream()
-        splitter.push(clean)
-        splitter.close()
-        for await (const part of tts.stream(splitter, { voice, speed })) {
-          if (req.signal?.aborted) throw new StageError("Kokoro local TTS aborted", true)
-          const samples = part.audio.audio
-          sampleRate = part.audio.sampling_rate || 24000
-          if (samples && samples.length > 0) {
-            floatChunks.push(samples)
-            const segDur = samples.length / sampleRate
-            words.push(...distributeWordsInSpan(part.text, cursorSec, cursorSec + segDur))
-            cursorSec += segDur
+        // Sentence-by-sentence synthesis with human-like pacing: short punchy lines slightly slower, questions a touch
+        // slower, real breaths between sentences (a run-on single pass is what made the narration sound robotic).
+        const sentences = splitSpokenSentences(clean)
+        for (let si = 0; si < sentences.length; si++) {
+          const sentence = sentences[si]!
+          const nWords = sentence.split(/\s+/).length
+          const sentenceSpeed = Number((speed * (nWords <= 5 ? 0.93 : sentence.endsWith("?") ? 0.97 : nWords >= 22 ? 1.03 : 1)).toFixed(3))
+          // kokoro-js only emits the LAST sentence once the splitter is closed; without close() the stream waits forever.
+          const splitter = new TextSplitterStream()
+          splitter.push(sentence)
+          splitter.close()
+          for await (const part of tts.stream(splitter, { voice, speed: sentenceSpeed })) {
+            if (req.signal?.aborted) throw new StageError("Kokoro local TTS aborted", true)
+            const samples = part.audio.audio
+            sampleRate = part.audio.sampling_rate || 24000
+            if (samples && samples.length > 0) {
+              floatChunks.push(samples)
+              const segDur = samples.length / sampleRate
+              words.push(...distributeWordsInSpan(part.text, cursorSec, cursorSec + segDur))
+              cursorSec += segDur
+            }
+          }
+          if (si < sentences.length - 1) {
+            const pause = breathAfter(sentence)
+            floatChunks.push(new Float32Array(Math.round(pause * sampleRate)))
+            cursorSec += pause
           }
         }
 
@@ -604,12 +736,16 @@ const PAUSE_BETWEEN_BEATS_SEC = 0.3
 export const voiceModule: FactoryModule = {
   name: "voice",
   providers: [
+    { capability: "tts", name: "elevenlabs", impl: createElevenLabsProvider() },
     { capability: "tts", name: "kokoro-local", impl: createKokoroLocalProvider() },
     { capability: "tts", name: "groq-orpheus", impl: createGroqOrpheusProvider() },
     { capability: "tts", name: "edge", impl: createEdgeTtsProvider() },
     { capability: "tts", name: "kokoro", impl: createKokoroProvider() },
   ],
-  providerOrder: { tts: ["kokoro-local", "groq-orpheus", "edge"] },
+  // ElevenLabs goes first only when it is configured, so free runs never log a failed attempt per section.
+  providerOrder: {
+    tts: (process.env.ELEVENLABS_API_KEY ?? "").trim() ? ["elevenlabs", "kokoro-local", "edge"] : ["kokoro-local", "groq-orpheus", "edge"],
+  },
   stages: [
     {
       name: "voice",
@@ -634,7 +770,7 @@ export const voiceModule: FactoryModule = {
             const b = script.beats[i]!
             ctx.log(`synthesizing beat ${i + 1}/${script.beats.length} [${b.heading}]`)
             const res = await ctx.call<TtsProvider, TtsResult>("tts", (p) =>
-              p.synthesize({ text: b.narration, voice, signal: ctx.signal }),
+              p.synthesize({ text: normalizeForSpeech(b.narration), voice, signal: ctx.signal }),
             )
             beatResults.push(res)
           }
@@ -665,15 +801,8 @@ export const voiceModule: FactoryModule = {
               const endSec = Number((cursor + speechDur + pause).toFixed(3))
 
               beatTimings.push({ id: beatObj.id, startSec, speechEndSec, endSec })
-              const beatWords =
-                res.words && res.words.length > 0
-                  ? res.words.map((w) => ({
-                      text: w.text,
-                      startSec: Number((cursor + w.startSec).toFixed(3)),
-                      endSec: Number((cursor + w.endSec).toFixed(3)),
-                    }))
-                  : distributeWordsInSpan(beatObj.narration, startSec, speechEndSec)
-              mainWords.push(...beatWords)
+              const spoken = res.words?.map((w) => ({ text: w.text, startSec: cursor + w.startSec, endSec: cursor + w.endSec }))
+              mainWords.push(...alignOriginalWords(beatObj.narration, spoken, startSec, speechEndSec))
 
               parts.push(res.audio)
               if (pause > 0) parts.push(gapWav)
@@ -703,15 +832,8 @@ export const voiceModule: FactoryModule = {
                 const speechEndSec = Number((cursor + speechDur).toFixed(3))
                 const endSec = Number((cursor + speechDur + pause).toFixed(3))
                 beatTimings.push({ id: beatObj.id, startSec, speechEndSec, endSec })
-                const beatWords =
-                  res.words && res.words.length > 0
-                    ? res.words.map((w) => ({
-                        text: w.text,
-                        startSec: Number((cursor + w.startSec).toFixed(3)),
-                        endSec: Number((cursor + w.endSec).toFixed(3)),
-                      }))
-                    : distributeWordsInSpan(beatObj.narration, startSec, speechEndSec)
-                mainWords.push(...beatWords)
+                const spoken = res.words?.map((w) => ({ text: w.text, startSec: cursor + w.startSec, endSec: cursor + w.endSec }))
+                mainWords.push(...alignOriginalWords(beatObj.narration, spoken, startSec, speechEndSec))
                 cursor += speechDur + pause
               }
               mainDurationSec = wavDurationSec(mainAudio) ?? cursor
@@ -737,7 +859,7 @@ export const voiceModule: FactoryModule = {
         }
 
         const short = await ctx.call<TtsProvider, TtsResult>("tts", (p) =>
-          p.synthesize({ text: script.shortScript.narration, voice, signal: ctx.signal }),
+          p.synthesize({ text: normalizeForSpeech(script.shortScript.narration), voice, signal: ctx.signal }),
         )
 
         const mainMaster = await masterVoiceAudio(mainAudio, ctx.workDir, "main", ctx.signal)
@@ -752,8 +874,11 @@ export const voiceModule: FactoryModule = {
               ? transcribeWordsWithWhisper(shortMaster.audio, "short.mp3", { signal: ctx.signal })
               : Promise.resolve(null),
           ])
-          if (whisperMain && whisperMain.length >= Math.floor(script.wordCount * 0.6)) {
-            mainWords = whisperMain
+          // Whisper hears expanded numbers/acronyms, so only borrow its (more exact) timings when it heard exactly
+          // as many words as the script has; captions always keep the script's own words.
+          const scriptTokens = script.beats.flatMap((b) => b.narration.split(/\s+/).filter(Boolean))
+          if (whisperMain && whisperMain.length === scriptTokens.length) {
+            mainWords = scriptTokens.map((t, i) => ({ text: t, startSec: whisperMain[i]!.startSec, endSec: whisperMain[i]!.endSec }))
           }
           if (whisperShort && whisperShort.length >= 5) {
             shortWords = whisperShort

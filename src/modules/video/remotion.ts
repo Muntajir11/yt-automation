@@ -383,9 +383,10 @@ async function buildDynamicEpisodeBundle(
   }
 
   const entryTsx = `import React from "react"
-import { AbsoluteFill, Audio, Composition, Sequence, interpolate, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
+import { AbsoluteFill, Audio, Composition, Easing, Sequence, interpolate, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
 import { CinemaVfxOverlay, ParticleField } from "${vfxCompsImport}"
 import { EpisodeAssetContext, FONT_MONO, getEpisodePalette } from "./primitives"
+import { PaperCaptions } from "./paper"
 import { READY_3D_MODELS, READY_ICONIFY_SVGS, READY_PHOTOS } from "./asset-catalog"
 ${imports.join("\n")}
 
@@ -396,15 +397,27 @@ ${sceneTable.join("\n")}
 const SceneRunner: React.FC<{
   Comp: React.FC<{ frame: number; fps: number; durationInFrames: number }>
   durationInFrames: number
+  index: number
   foleyUrl?: string
   foleyVolume?: number
-}> = ({ Comp, durationInFrames, foleyUrl, foleyVolume = 0.28 }) => {
+}> = ({ Comp, durationInFrames, index, foleyUrl, foleyVolume = 0.28 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const fadeIn = interpolate(frame, [0, 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
-  const fadeOut = interpolate(frame, [Math.max(1, durationInFrames - 9), durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+  let style: React.CSSProperties
+  if (PAPER_LOOK) {
+    // Snappy entrances (7 frames) that rotate between slide-up, pop and slide-left; hard cut out, like an editor would.
+    const p = interpolate(frame, [0, 7], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp", easing: Easing.out(Easing.cubic) })
+    const kind = index % 3
+    const transform =
+      kind === 0 ? \`translateY(\${(1 - p) * 46}px)\` : kind === 1 ? \`scale(\${1.06 - 0.06 * p})\` : \`translateX(\${(1 - p) * 70}px)\`
+    style = { opacity: 0.35 + 0.65 * p, transform }
+  } else {
+    const fadeIn = interpolate(frame, [0, 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+    const fadeOut = interpolate(frame, [Math.max(1, durationInFrames - 9), durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+    style = { opacity: fadeIn * fadeOut }
+  }
   return (
-    <AbsoluteFill style={{ opacity: fadeIn * fadeOut }}>
+    <AbsoluteFill style={style}>
       {foleyUrl ? <Sequence from={0} durationInFrames={Math.min(durationInFrames, 42)}><Audio src={foleyUrl} volume={foleyVolume} /></Sequence> : null}
       <Comp frame={frame} fps={fps} durationInFrames={durationInFrames} />
     </AbsoluteFill>
@@ -412,6 +425,7 @@ const SceneRunner: React.FC<{
 }
 
 const PAPER_LOOK = ${look === "paper"}
+const SHOW_CAPTIONS = ${process.env.CAPTIONS !== "off"}
 
 const DynamicEpisode: React.FC<{
   episodeId: number
@@ -421,8 +435,9 @@ const DynamicEpisode: React.FC<{
   musicUrl?: string
   sfxMap?: Record<string, string | undefined>
   beatTimings?: { id: number; startSec: number; speechEndSec: number; endSec: number }[]
+  words?: { text: string; startSec: number; endSec: number }[]
   durationSec: number
-}> = ({ episodeId, assetBaseUrl, title, audioUrl, musicUrl, sfxMap, beatTimings, durationSec }) => {
+}> = ({ episodeId, assetBaseUrl, title, audioUrl, musicUrl, sfxMap, beatTimings, words, durationSec }) => {
   const frame = useCurrentFrame()
   const { fps, durationInFrames } = useVideoConfig()
   const palette = getEpisodePalette(episodeId)
@@ -481,12 +496,13 @@ const DynamicEpisode: React.FC<{
           const foleyVol = s.foley === "impact" ? 0.36 : s.foley === "riser" ? 0.32 : 0.22
           return (
             <Sequence key={s.id} from={from} durationInFrames={len}>
-              <SceneRunner Comp={s.Comp} durationInFrames={len} foleyUrl={foleyUrl} foleyVolume={foleyVol} />
+              <SceneRunner Comp={s.Comp} durationInFrames={len} index={i} foleyUrl={foleyUrl} foleyVolume={foleyVol} />
             </Sequence>
           )
         })}
 
         {PAPER_LOOK ? null : <CinemaVfxOverlay />}
+        {PAPER_LOOK && SHOW_CAPTIONS && words && words.length ? <PaperCaptions words={words} frame={frame} fps={fps} /> : null}
         {audioUrl ? <Audio src={audioUrl} /> : null}
         {musicUrl ? (
           <Audio
@@ -606,6 +622,7 @@ export function createRemotionProvider(): MediaProvider {
             musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
             sfxMap,
             beatTimings: req.beatTimings ?? [],
+            words: req.words ?? [],
             durationSec,
           }
           const composition = await selectComposition({

@@ -24,6 +24,7 @@ export type BeatSceneKind =
   | "map"
   | "illustration"
   | "cta"
+  | "hook"
 
 export interface BeatStat {
   /** Display value, e.g. "$375M", "36.5 s", "1912", "78%". */
@@ -204,6 +205,7 @@ const VALID_SCENE_KINDS = new Set<BeatSceneKind>([
   "map",
   "illustration",
   "cta",
+  "hook",
 ])
 
 function str(v: unknown, max = 120): string | undefined {
@@ -398,6 +400,7 @@ function resolveSceneKind(
     case "3d-map":
       return b.mapCoords ? kind : "headline"
     case "statement":
+    case "hook":
       return b.statement ? kind : "headline"
     case "flow":
       return b.flow ? kind : "headline"
@@ -455,6 +458,36 @@ export const SLOP_PHRASES = [
 export function findSlopPhrases(text: string): string[] {
   const lower = text.toLowerCase().replace(/[\u2018\u2019]/g, "'")
   return SLOP_PHRASES.filter((p) => lower.includes(p))
+}
+
+const STOP = new Set(
+  "the a an and or but so of to in on at for with from by is are was were be been it its that this these those as not no you your we our they their he she his her i me my there then than when what which who how why if into out up down over under again more most just also very can will would could should have has had do does did about because while after before between through".split(" "),
+)
+
+/**
+ * Repetition that makes narration feel machine-written: repeated 4-word phrases, identifiers (IP addresses,
+ * versions) said more than once, and a content word used over and over. Returns human-readable findings.
+ */
+export function findRepetitions(text: string): string[] {
+  const words = text.toLowerCase().replace(/[\u2018\u2019]/g, "'").match(/[a-z0-9][a-z0-9'.-]*[a-z0-9]|[a-z0-9]/g) ?? []
+  const findings: string[] = []
+  const grams = new Map<string, number>()
+  for (let i = 0; i + 4 <= words.length; i++) {
+    const g = words.slice(i, i + 4)
+    if (g.every((w) => STOP.has(w))) continue
+    const key = g.join(" ")
+    grams.set(key, (grams.get(key) ?? 0) + 1)
+  }
+  for (const [g, n] of grams) if (n >= 2) findings.push(`the phrase "${g}" appears ${n} times`)
+
+  const ids = new Map<string, number>()
+  for (const w of words) if (/\d/.test(w) && /[.-]/.test(w) && w.length >= 5) ids.set(w, (ids.get(w) ?? 0) + 1)
+  for (const [w, n] of ids) if (n > 1) findings.push(`"${w}" is said ${n} times: say it once, then use a short nickname`)
+
+  const freq = new Map<string, number>()
+  for (const w of words) if (w.length >= 6 && !STOP.has(w)) freq.set(w, (freq.get(w) ?? 0) + 1)
+  for (const [w, n] of freq) if (n >= 5) findings.push(`the word "${w}" is used ${n} times: vary it or cut some`)
+  return findings.slice(0, 8)
 }
 const VALID_FOLEY = new Set<BeatFoleyCue>(["whoosh", "impact", "chime", "riser", "mapPing", "click"])
 
@@ -523,7 +556,7 @@ export function parseBeatVisualFields(b: Record<string, unknown>): BeatVisualFie
     chart: resolvedKind === "d3-telemetry" ? chart : undefined,
     photoQuery: resolvedKind === "photo" ? photoQuery : undefined,
     quote: resolvedKind === "quote" ? quote : undefined,
-    statement: resolvedKind === "statement" || resolvedKind === "cta" ? statement : undefined,
+    statement: resolvedKind === "statement" || resolvedKind === "cta" || resolvedKind === "hook" ? statement : undefined,
     flow: resolvedKind === "flow" ? flow : undefined,
     pie: resolvedKind === "pie" ? pie : undefined,
     split: resolvedKind === "split" ? split : undefined,
@@ -637,8 +670,20 @@ export const scriptModule: FactoryModule = {
           "- Plain verbs. Cut adjectives like 'incredible', 'massive', 'revolutionary'. No rhetorical question stacks. At most one 'not just X, but Y'.",
           `- NEVER use stock phrases such as: ${SLOP_PHRASES.slice(0, 14).map((p) => `'${p}'`).join(", ")}, or similar. Never ask the viewer to subscribe in the narration.`,
           "",
+          "HOOK AND RETENTION (this decides whether anyone watches past 10 seconds):",
+          "- Sentence 1-2 is the HOOK, at most 28 words: a vivid, specific, slightly unbelievable true fact, or a high-stakes situation, that makes a stranger think 'wait, what?'. Then, in the next sentence, state the question this video will answer. No greeting, no 'in this video', no background yet.",
+          "- Early (section 1 or 2) say why this matters to the viewer's own life in one line.",
+          "- OPEN LOOPS: each section should end by raising the next question or a small cliffhanger (\"but that raises a stranger question\", \"and then the second problem showed up\"), then the next section answers it and opens another. Vary the wording of these bridges; never reuse one.",
+          "- Plant a promise early (\"by the end you'll know exactly why\") and keep it. Include one twist: a moment where the obvious explanation turns out to be wrong.",
+          "- Tell it through people and moments where possible: who did what, what went wrong, what it cost. A concrete \"you\" scenario counts as a person.",
+          "- Make every idea concrete: compare numbers to everyday things (\"about the weight of a school bus\"), name the place and the person, give the date.",
+          "- JARGON: explain any technical term the first time with an everyday analogy in a few words, and use at most three technical terms in the whole video. Prefer plain words.",
+          "- NEVER REPEAT YOURSELF: say a name, number or identifier (an IP address, a version, a long title) in full only ONCE, then use a short nickname (\"that address\", \"the rule\"). Never state the same fact, date range or comparison twice. Do not reuse a sentence opening three times. If two sections cover the same ground, merge them.",
+          "- Vary rhythm: mix very short punchy lines with longer ones. At most one list of three things. No filler transitions.",
+          "- The ending answers the opening question in one clear sentence, then leaves one concrete thought or a real open question. No moral, no slogan.",
+          "",
           "FACTS:",
-          "- Use ONLY the verified facts in the research brief. Never invent statistics, dates, quotes or names. If you do not have a number, say it without one.",
+          "- Use ONLY the verified facts in the research brief. Never invent statistics, dates, quotes or names. If you do not have a number, say it without one. Prefer the freshest, most human facts (the news that made this topic trend) over dry background.",
           "",
           "STRUCTURE:",
           `- Write ${minSections} to ${maxSections} narration sections. Each section is one flowing paragraph of 3-5 sentences (about 28-55 spoken words). A later step cuts every section into 2-3 second visual beats, so make each sentence carry one clear, showable idea.`,
@@ -650,6 +695,8 @@ export const scriptModule: FactoryModule = {
           `Subject: ${topic.subject}`,
           `Angle: ${topic.angle}`,
           topic.trend ? `Why it is trending now: "${topic.trend.title}" (${topic.trend.source})` : "",
+          topic.hook ? `The hook claim to open with (rewrite it in your own words, keep it true): ${topic.hook}` : "",
+          topic.stakes ? `Why the viewer should care: ${topic.stakes}` : "",
           `Narrative structure: ${topic.structure}`,
           `Music mood: ${topic.musicMood}`,
           "",
@@ -675,31 +722,54 @@ export const scriptModule: FactoryModule = {
           "}",
         ].filter((l) => l !== "")
 
-        // Generate, then lint the narration. One targeted repair pass if machine-sounding phrases slip through.
+        // Pass 1 writes the script. Pass 2 is an editor that fixes the hook, jargon and repetition. Pass 3 only runs if
+        // lint still finds machine-sounding phrases or repeated phrases.
         const messages: { role: "system" | "user" | "assistant"; content: string }[] = [
           { role: "system", content: system },
           { role: "user", content: userLines.join("\n") },
         ]
         let doc: ScriptDoc | undefined
         let modelUsed = ""
-        for (let pass = 1; pass <= 2; pass++) {
+        const lintOf = (d: ScriptDoc) => ({
+          slop: findSlopPhrases(`${d.fullNarration}\n${d.shortScript.narration}`),
+          repeats: findRepetitions(d.fullNarration),
+        })
+        for (let pass = 1; pass <= 3; pass++) {
           const { data, response } = await ctx.call<LlmProvider, { data: unknown; response: { model: string } }>(
             "llm",
-            (llm) => completeJson(llm, { messages, temperature: 0.68, maxTokens: 8192, signal: ctx.signal }),
+            (llm) => completeJson(llm, { messages, temperature: pass === 1 ? 0.8 : 0.55, maxTokens: 8192, signal: ctx.signal }),
           )
           modelUsed = response.model
           const candidate = parseScriptDoc(data, topic, research)
-          const slop = findSlopPhrases(`${candidate.fullNarration}\n${candidate.shortScript.narration}`)
           doc = candidate
-          if (slop.length === 0) break
-          ctx.log(`script pass ${pass}: found machine-sounding phrases [${slop.join(", ")}]${pass === 1 ? " -> rewriting" : " (keeping; QC will flag)"}`)
+          const lint = lintOf(candidate)
+          const clean = lint.slop.length === 0 && lint.repeats.length === 0
+          if (pass === 3 || (pass === 2 && clean)) break
           if (pass === 1) {
+            ctx.log(`script draft: ${candidate.wordCount} words${lint.slop.length ? `, slop [${lint.slop.join(", ")}]` : ""}${lint.repeats.length ? `, repeats [${lint.repeats.slice(0, 3).join("; ")}]` : ""} -> editor pass`)
             messages.push(
               { role: "assistant", content: JSON.stringify(data) },
               {
                 role: "user",
-                content: `Rewrite the JSON. Same facts and structure, but remove these phrases and anything that sounds like them: ${slop.join(", ")}. Keep it conversational and specific.`,
+                content: [
+                  "Now act as a tough script editor who reads for a viewer who is ready to click away. Rewrite the JSON, same schema and same facts, fixing every problem below. Return the full improved JSON.",
+                  "1. HOOK: do the first two sentences make a stranger think 'wait, what?' and name the question? If not, rewrite them around the single most surprising true fact.",
+                  "2. STORY: does each section end with a different open loop that the next section pays off? Is there a real twist? Cut anything that is just background.",
+                  "3. JARGON: replace technical terms with plain words or a quick analogy; at most three technical terms overall.",
+                  "4. REPETITION: remove any repeated phrase, repeated fact, repeated date range, and any identifier said more than once.",
+                  "5. VOICE: read it aloud. Cut anything that sounds like a textbook or an AI. Use contractions, concrete nouns and varied sentence length.",
+                  lint.slop.length ? `Banned phrases found, remove them: ${lint.slop.join(", ")}.` : "",
+                  lint.repeats.length ? `Repetition found, fix it: ${lint.repeats.join("; ")}.` : "",
+                ]
+                  .filter(Boolean)
+                  .join("\n"),
               },
+            )
+          } else {
+            ctx.log(`editor pass still has issues [${[...lint.slop, ...lint.repeats].slice(0, 4).join("; ")}] -> final fix`)
+            messages.push(
+              { role: "assistant", content: JSON.stringify(data) },
+              { role: "user", content: `Fix only these problems and return the full JSON: ${[...lint.slop.map((p) => `remove the phrase "${p}"`), ...lint.repeats].join("; ")}.` },
             )
           }
         }

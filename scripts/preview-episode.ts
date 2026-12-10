@@ -9,7 +9,7 @@ import { validateSceneCode, type GeneratedScene } from "../src/modules/animate/i
 import { buildDirectedBeats, type RawDirectedBeat } from "../src/modules/director/index.js"
 import { createRemotionProvider } from "../src/modules/video/remotion.js"
 import { ensureProceduralSfx } from "../src/modules/voice/index.js"
-import { concatWavBuffers, createKokoroLocalProvider, wavDurationSec, type VoiceManifest, type WordTiming } from "../src/modules/voice/index.js"
+import { alignOriginalWords, concatWavBuffers, createKokoroLocalProvider, normalizeForSpeech, wavDurationSec, type VoiceManifest, type WordTiming } from "../src/modules/voice/index.js"
 import type { ScriptDoc } from "../src/modules/script/index.js"
 
 const SECTIONS = [
@@ -17,8 +17,8 @@ const SECTIONS = [
   "Every tiny fidget squeezes the veins. One way valves snap shut, and blood climbs back toward your chest. Stop moving, and the pump just stops.",
 ]
 const RAW: RawDirectedBeat[] = [
-  { section: 1, text: "Sit still for three hours, and your legs quietly start to fail.", visual: { kind: "statement", statement: { text: "Sit still for three hours and your legs start to fail.", emphasis: ["three", "hours", "fail"] } } },
-  { section: 1, text: "Not because of your heart.", visual: { kind: "statement", statement: { text: "Not your heart.", emphasis: ["heart"] } } },
+  { section: 1, text: "Sit still for three hours, and your legs quietly start to fail.", visual: { kind: "hook", statement: { text: "Sit still for three hours and your legs start to fail.", emphasis: ["three", "hours", "fail"] } } },
+  { section: 1, text: "Not because of your heart.", visual: { kind: "statement", statement: { text: "Not your heart.", emphasis: ["heart"], icon: "lucide:heart" } } },
   { section: 1, text: "Because your calf is a second pump.", visual: { kind: "stat", stat: { value: "2nd", label: "pump in your body" } } },
   { section: 2, text: "Every tiny fidget squeezes the veins. One way valves snap shut, and blood climbs back toward your chest.", visual: { kind: "flow", flow: { title: "How the calf pump works", steps: [{ label: "Squeeze", icon: "lucide:hand" }, { label: "Valves shut", icon: "lucide:lock" }, { label: "Blood climbs", icon: "lucide:arrow-up" }, { label: "Chest", icon: "lucide:heart" }] } } },
   { section: 2, text: "Stop moving, and the pump just stops.", visual: { kind: "split", split: { left: { title: "Still leg", note: "pump idle", verdict: "no" }, right: { title: "Fidgeting leg", note: "pump working", verdict: "yes" } } } },
@@ -41,9 +41,9 @@ const words: WordTiming[] = []
 const beatTimings: VoiceManifest["beatTimings"] = []
 let cursor = 0
 for (let i = 0; i < SECTIONS.length; i++) {
-  const r = await kokoro.synthesize({ text: SECTIONS[i]!, voice: "af_heart", speed: 1.0 })
+  const r = await kokoro.synthesize({ text: normalizeForSpeech(SECTIONS[i]!), voice: "af_heart", speed: 1.0 })
   const dur = wavDurationSec(r.audio) ?? r.durationSec
-  words.push(...(r.words ?? []).map((w) => ({ ...w, startSec: w.startSec + cursor, endSec: w.endSec + cursor })))
+  words.push(...alignOriginalWords(SECTIONS[i]!, r.words?.map((w) => ({ ...w, startSec: w.startSec + cursor, endSec: w.endSec + cursor })), cursor, cursor + dur))
   beatTimings.push({ id: i + 1, startSec: cursor, speechEndSec: cursor + dur, endSec: cursor + dur + (i < SECTIONS.length - 1 ? 0.3 : 0) })
   parts.push(r.audio)
   cursor += dur

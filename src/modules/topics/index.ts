@@ -26,7 +26,11 @@ export interface TopicSpec {
   whyUnique: string
   searchQueries: string[]
   /** The trending item this episode is built around (absent when no trend source was reachable). */
-  trend?: { title: string; source: string }
+  trend?: { title: string; source: string; url?: string; context?: string }
+  /** The single most surprising true claim of the video, in one sentence (the hook). */
+  hook?: string
+  /** Why an ordinary viewer should care, in one sentence. */
+  stakes?: string
 }
 
 /** Hard ceiling for episode length (seconds). Short, dense videos beat padded ones. */
@@ -72,6 +76,8 @@ export function parseTopicSpec(raw: unknown, overrideDurationSec?: number): Topi
       ? { title: rawTrend.title.trim(), source: typeof rawTrend.source === "string" ? rawTrend.source.trim() : "unknown" }
       : undefined
 
+  const optText = (k: string): string | undefined => (typeof obj[k] === "string" && (obj[k] as string).trim() ? (obj[k] as string).trim().slice(0, 240) : undefined)
+
   return {
     title: nonEmpty(obj, "title"),
     subject: nonEmpty(obj, "subject"),
@@ -84,6 +90,8 @@ export function parseTopicSpec(raw: unknown, overrideDurationSec?: number): Topi
     whyUnique: nonEmpty(obj, "whyUnique"),
     searchQueries: searchQueries.slice(0, 6),
     ...(trend ? { trend } : {}),
+    hook: optText("hook"),
+    stakes: optText("stakes"),
   }
 }
 
@@ -136,6 +144,8 @@ export const topicsModule: FactoryModule = {
           "Hard rules:",
           "- The video must be about something people are searching for RIGHT NOW (choose from the trending list when one is given), but explained with real substance and history, not hype.",
           "- Skip candidates that are celebrity gossip, deaths or tragedies of named people, crime reports, partisan politics, sports scores, lotteries, medical or financial advice, or anything you cannot explain from reliable public sources.",
+          "- MASS-APPEAL TEST: a curious friend with no technical background must care within 5 seconds. Prefer stories about people, money, safety, food, health, power, secrets, mistakes and surprising everyday things. Reject subjects that need jargon to even state (protocols, standards, acronyms) unless you can tell them as a human story with stakes.",
+          "- The video needs ONE hook: the most surprising TRUE claim, which makes someone ask 'wait, what?'. Write it in `hook`. Also write `stakes`: why this matters to the viewer's own life.",
           "- Prefer subjects with a concrete mechanism, number, place or timeline that a viewer can SEE (a map, a chart, a comparison, a real photo).",
           "- The title states the real question or claim in plain words. No clickbait, no ALL CAPS, no \"you won't believe\".",
           `- Target ${minDur} to ${maxDur} seconds (around ${desiredDurationSec}s). Never longer than ${MAX_EPISODE_SEC}s.`,
@@ -163,6 +173,8 @@ export const topicsModule: FactoryModule = {
           '  "musicMood": "e.g. restrained low pulse / warm piano / tense minimal synth",',
           `  "targetDurationSec": integer between ${minDur} and ${maxDur},`,
           '  "shortAngle": "one standalone high-curiosity point for a 30-50s Short on this subject",',
+          '  "hook": "the most surprising true claim, one plain sentence a stranger would repeat to a friend",',
+          '  "stakes": "one sentence: why an ordinary viewer should care",',
           '  "whyUnique": "1-2 sentences on what makes this take different from the usual coverage",',
           '  "searchQueries": ["3 to 5 concise 2-4 word Wikipedia search queries (exact event, organisation, place, technology)"],',
           '  "trend": { "title": "the chosen trending item, verbatim", "source": "google | hackernews | wikipedia" } (omit if none chosen)',
@@ -184,6 +196,11 @@ export const topicsModule: FactoryModule = {
         )
 
         const spec = parseTopicSpec(data, explicitOverride)
+        if (spec.trend) {
+          const key = spec.trend.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim()
+          const match = candidates.find((c) => c.title.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim() === key)
+          if (match) spec.trend = { ...spec.trend, url: match.url, context: match.context }
+        }
         ctx.log(
           `model=${response.model} structure=${spec.structure} target=${spec.targetDurationSec}s trend=${spec.trend ? `"${spec.trend.title}" (${spec.trend.source})` : "none"} title="${spec.title}"`,
         )

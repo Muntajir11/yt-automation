@@ -81,7 +81,8 @@ describe("director", () => {
     const { beats, usedFallback } = buildDirectedBeats({ script, voice, raw })
     assert.equal(usedFallback, false)
     assert.equal(beats.length, 5)
-    assert.equal(beats[0]!.sceneKind, "illustration")
+    // The opener is always forced into a hook card.
+    assert.equal(beats[0]!.sceneKind, "hook")
     // 'flow' only has about 1.8 s on screen, so it must degrade to a readable statement.
     assert.equal(beats[1]!.sceneKind, "statement")
     assert.equal(beats[3]!.sceneKind, "stat")

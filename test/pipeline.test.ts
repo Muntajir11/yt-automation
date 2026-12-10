@@ -8,6 +8,7 @@ import type { FactoryModule } from "../src/kernel/types.js"
 import { animateModule, validateSceneCode, type AnimatedScenesDoc, type SceneBriefDoc } from "../src/modules/animate/index.js"
 import { fetchIconifyIcons, fetchReadyModel3D } from "../src/modules/assets/index.js"
 import { directorModule } from "../src/modules/director/index.js"
+import { illustrateModule } from "../src/modules/illustrate/index.js"
 import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
@@ -239,7 +240,8 @@ export default function Scene({ frame, fps, durationInFrames }: { frame: number;
             }),
           }
         }
-        if (llmTurn === 3) {
+        // Turn 3 writes the script; turn 4 is the editor pass over it.
+        if (llmTurn === 3 || llmTurn === 4) {
           return {
             model: "fake-groq",
             text: JSON.stringify({
@@ -320,6 +322,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       animateModule,
       voiceModule,
       directorModule,
+      illustrateModule,
       picturesModule,
       videoModule,
       shortsModule,
@@ -454,6 +457,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       animateModule,
       voiceModule,
       directorModule,
+      illustrateModule,
       videoModule,
       shortsModule,
       thumbnailModule,

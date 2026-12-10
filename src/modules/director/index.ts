@@ -180,7 +180,7 @@ export function buildDirectedBeats(args: {
 }): { beats: DirectedBeat[]; usedFallback: boolean } {
   const { script, voice } = args
   const timings = sectionTimings(script, voice)
-  const maxIll = args.maxIllustrations ?? 30
+  const maxIll = args.maxIllustrations ?? 14
   let usedFallback = false
   type Draft = { sectionId: number; text: string; heading: string; visual: Partial<DirectedBeat>; start: number }
   const drafts: Draft[] = []
@@ -226,13 +226,13 @@ export function buildDirectedBeats(args: {
     } as DirectedBeat
   })
 
-  // Merge beats shorter than 1.4 s into the following beat (keep the following visual).
+  // Merge beats shorter than 1.2 s into the following beat (keep the following visual).
   const merged: DirectedBeat[] = []
   for (let i = 0; i < beats.length; i++) {
     const b = beats[i]!
     const dur = b.endSec - b.startSec
     const next = beats[i + 1]
-    if (dur < 1.4 && next) {
+    if (dur < 1.2 && next) {
       beats[i + 1] = { ...next, startSec: b.startSec, narration: `${b.narration} ${next.narration}` }
       continue
     }
@@ -264,6 +264,13 @@ export function buildDirectedBeats(args: {
   }
   beats = planned
 
+  // The first beat is always a hook card: a high-contrast pattern interrupt with the opening claim.
+  if (beats.length > 0 && beats[0]!.sceneKind !== "hook") {
+    const b0 = beats[0]!
+    const text = b0.statement?.text ?? shortStatement(b0.narration, 8)
+    beats[0] = { ...b0, sceneKind: "hook", statement: { text, emphasis: b0.statement?.emphasis ?? pickEmphasis(text) }, illustration: undefined }
+  }
+
   return { beats, usedFallback }
 }
 
@@ -285,17 +292,41 @@ export function buildImagePrompts(beats: DirectedBeat[], style: string, cast: st
 }
 
 export function renderPromptSheet(title: string, dir: string, prompts: ImagePrompt[]): string {
+  const sheets: string[] = []
+  for (let i = 0; i < prompts.length; i += 4) {
+    const group = prompts.slice(i, i + 4)
+    const n = i / 4 + 1
+    sheets.push(
+      `### sheet-${String(n).padStart(2, "0")}.png  (beats ${group.map((p) => p.file.replace(/^beat-|\.png$/g, "")).join(", ")})`,
+      "",
+      `Create ONE widescreen 16:9 image that is a 2x2 grid of FOUR equal 16:9 panels with thin white gutters, reading order left-to-right then top-to-bottom. Same characters, same art style and palette in every panel. No text.`,
+      `${style0(prompts)}`,
+      ...group.map((p, k) => `Panel ${k + 1}: ${p.scene}`),
+      "",
+    )
+  }
   return [
     `# Image prompts: ${title}`,
     "",
-    `Generate each image in the Gemini app / Flow (16:9), then save it into this folder with the exact file name shown:`,
+    `Save pictures into this folder (the pipeline picks them up automatically):`,
     `\`${dir}\``,
     "",
-    "Tips: generate in ONE chat so the characters stay consistent; if a picture is off, reply \"redo with ...\" instead of starting over.",
-    "Any beat without an image falls back to a text card, so you can skip some.",
+    "## Fastest: 2x2 sheets (about 4 requests instead of 16)",
+    "Paste each sheet prompt below into ONE Gemini chat, then save the result with the sheet file name. The pipeline cuts each sheet into four pictures. If a panel looks bad, redo that sheet.",
     "",
-    ...prompts.flatMap((p) => [`## ${p.file}`, "", p.prompt, ""]),
+    ...sheets,
+    "## One picture at a time (best quality)",
+    "Generate each in one chat so the characters stay consistent, and save with the exact file name. Any beat without a picture becomes a text card.",
+    "",
+    ...prompts.flatMap((p) => [`### ${p.file}`, "", p.prompt, ""]),
   ].join("\n")
+}
+
+/** The style line shared by every prompt (the part before " Scene: "). */
+function style0(prompts: ImagePrompt[]): string {
+  const first = prompts[0]?.prompt ?? ""
+  const i = first.indexOf(" Scene: ")
+  return i > 0 ? first.slice(0, i) : ""
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -304,7 +335,8 @@ export function renderPromptSheet(title: string, dir: string, prompts: ImageProm
 
 const VISUAL_KINDS_HELP = [
   '- "illustration": a drawn picture of the scene. visual: { "kind": "illustration", "illustration": { "prompt": "what the picture shows, concrete and visual, no style words", "motion": "push|pull|pan-left|pan-right|rise" } }',
-  '- "statement": a short handwritten line (max 9 words) with 1-2 emphasis words. visual: { "kind": "statement", "statement": { "text": "…", "emphasis": ["word"] } }',
+  '- "hook": bold opener / twist card. { "kind": "hook", "statement": { "text": "3-8 words", "emphasis": ["word"] } }',
+  '- "statement": a short handwritten line (max 9 words) with 1-2 emphasis words and an icon. visual: { "kind": "statement", "statement": { "text": "…", "emphasis": ["word"], "icon": "lucide:clock" } }',
   '- "stat": one big number. { "kind": "stat", "stat": { "value": "2.6%", "label": "short label" } }',
   '- "flow": 2-5 step chain. { "kind": "flow", "flow": { "title": "…", "steps": [{ "label": "Grain" }, { "label": "Mice" }] } }',
   '- "compare": 2-4 bars. { "kind": "compare", "bars": [{ "label": "A", "value": 40, "displayValue": "40%", "highlight": true }] }',
@@ -331,16 +363,19 @@ export const directorModule: FactoryModule = {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
         const style = (process.env.ILLUSTRATION_STYLE ?? "").trim() || DEFAULT_ILLUSTRATION_STYLE
-        const maxIll = Number(process.env.MAX_ILLUSTRATIONS) > 0 ? Number(process.env.MAX_ILLUSTRATIONS) : 30
+        const maxIll = Number(process.env.MAX_ILLUSTRATIONS) > 0 ? Number(process.env.MAX_ILLUSTRATIONS) : 14
 
         const sectionsBlock = script.beats.map((b) => `[Section ${b.id}] ${b.narration}`).join("\n\n")
         const system = [
           "You are the director of a faceless explainer channel. You decide what the viewer SEES for every moment of the narration.",
           "Return ONLY a valid JSON object.",
           "",
-          "PACING (critical): cut each section into short beats of about 5-10 spoken words (2-3 seconds). A new picture or card for every idea, like a fast explainer reel.",
+          "PACING (critical): cut each section into short beats of about 4-8 spoken words (about 2 seconds). A new picture or card for every idea, like a fast explainer: the viewer should never look at the same frame for more than 3 seconds.",
+          "OPENING: beat 1 MUST be kind \"hook\": the most striking 3-8 words of the opening line on a bold ink card, with 1-2 emphasis words. Use \"hook\" once more at the twist, nowhere else.",
           "Beat `text` fields must be consecutive pieces of the section's narration, copied exactly and in order, so that all beats of a section together equal the whole section.",
           "",
+          "STATEMENTS: give most statement cards an `icon` (an Iconify name such as lucide:clock, lucide:globe, lucide:shield-alert, lucide:coins, lucide:users) that pictures the idea.",
+          `ILLUSTRATION BUDGET: at most ${maxIll} illustrations in the whole video; spend them on the most visual moments (people, places, objects, events). Everything else is a card.`,
           "MIX: roughly half illustrations (drawn scenes that SHOW what is said) and half handwritten cards (statement, stat, flow, compare, pie, split, list, timeline, map, quote). Use cards for facts, numbers, comparisons, processes and places; use illustrations for scenes, people, objects and feelings.",
           "Never use the same kind three beats in a row. Open on an illustration or a statement. Use a card ONLY when the facts in the narration contain its data: never invent numbers, dates or places.",
           "Heavy cards (flow, list, pie, split, timeline, compare, map, quote) need at least 14 words of narration; otherwise use a statement.",
