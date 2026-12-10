@@ -21,6 +21,7 @@ export interface SlideInput {
 }
 
 export interface RenderVideoRequest {
+  episodeId?: number
   title?: string
   kicker?: string
   statValue?: string
@@ -28,6 +29,8 @@ export interface RenderVideoRequest {
   vfxScenes?: VfxScene[]
   generatedScenes?: GeneratedScene[]
   extraSceneFiles?: Record<string, string>
+  modelPaths?: Record<string, string>
+  beatTimings?: { id: number; startSec: number; speechEndSec: number; endSec: number }[]
   sfxPaths?: ProceduralSfxPaths
   audioPath: string
   musicPath?: string

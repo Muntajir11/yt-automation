@@ -92,10 +92,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
 /** Env names that later modules will need. Reported by /ready, values never exposed. */
 export const PROVIDER_ENV = [
+  "GEMINI_API_KEY",
   "GROQ_API_KEY",
-  "RUNPOD_API_KEY",
-  "RUNPOD_IMAGE_ENDPOINT_ID",
-  "PEXELS_API_KEY",
+  "SKETCHFAB_API_TOKEN",
+  "POLY_PIZZA_API_KEY",
   "GOOGLE_CLIENT_ID",
   "GOOGLE_CLIENT_SECRET",
   "YOUTUBE_REFRESH_TOKEN",

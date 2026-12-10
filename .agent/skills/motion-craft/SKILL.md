@@ -1,34 +1,26 @@
 ---
 name: motion-craft
-description: Remotion motion-design, shotcraft, and visual engineering rules (inspired by remotion-dev/skills, iart-ai/motion-skills, video-shotcraft, and jakubkrehel/better-motion) for creating crisp, non-AI-slop code-animated YouTube scenes.
+description: Broadcast 3D documentary motion-design, shotcraft, and visual engineering rules (LEMMiNO / Fern / Vox caliber) for Remotion + @remotion/three + OpenFreeMap + D3 + Iconify scenes.
 ---
 
-# Motion Craft & Shotcraft Rules
+# Broadcast 3D Documentary Shotcraft Rules
 
-Use these rules whenever authoring or generating Remotion animation scenes in this repository:
+Use these rules whenever authoring or critiquing Remotion scenes in this repository:
 
-## 1. Visual Storytelling First (Zero Generic Slop)
-- Every scene MUST visually depict the **specific physical object, mechanism, force, structure, or event** being spoken in that beat.
-- Never fall back to generic boxes, empty radar circles, or bullet lists unless the narration is literally about radar or a list.
-- Vary shot recipes across consecutive scenes:
-  1. `cutaway-diagram` — cross-section showing internal stress, fluid flow, wiring, or hidden failure points.
-  2. `force-vector-simulation` — physical object reacting to animated `ForceArrow` loads (wind, gravity, pressure, torque, buoyancy).
-  3. `split-before-after` — left vs. right comparison (expected design vs. actual failure).
-  4. `zoom-reveal` — `CameraMove` pushing into a microscopic crack, joint, valve, or bolt with `CalloutPin` labels.
-  5. `map-trajectory` — clean vector route/orbit/path drawing itself with moving marker and distance/time readouts.
-  6. `wave-oscillation` — live sinusoidal resonance, vibration, frequency, or signal wave deforming a structure.
-  7. `system-architecture` — multi-node technical flow with glowing dashed current pulses (`strokeDashoffset`).
-  8. `chronological-cascade` — Domino/chain-reaction sequence where Event A triggers Event B triggers Event C.
+## 1. Ready-Made 3D, Map, & Vector Libraries Only (Zero Amateur SVG Clip-Art)
+- **NEVER** draw real-world objects (ships, bridges, aircraft, buildings, people, servers) out of raw 2D `<rect>` / `<circle>` / `<polygon>` SVG shapes.
+- Always select the right broadcast engine for what the narrator is describing:
+  1. **Physical Hardware / Structure / Vessel (`<Studio3DStage>` + `<StudioModel3D>` / `<Procedural3DAssembly>`):** Render illuminated 3D models shaded in unified documentary `clay`, `wireframe`, `metallic`, or `xray` shaders, with smooth 3D camera orbit/dolly and 1–2 crisp `<GlassCard>` HUD callouts positioned in a corner so the 3D subject breathes in the center.
+  2. **Real-World Geography / City / Route (`<MapFlyover3D>`):** Fly a 56°-pitched 3D camera over OpenFreeMap extruded 3D buildings and Turf.js geodesic routes using real `[longitude, latitude]` coordinates, paired with a compact corner location/coordinate card.
+  3. **Quantitative Anomaly / Timeline / Telemetry (`<D3TelemetryChart>` + `<DataCounter>`):** Plot real verified numbers with smooth Catmull-Rom D3 curves, critical threshold lines, and tabular `JetBrains Mono` counters.
+  4. **Act Transitions (`<ActChapterCard>`):** Clean full-frame LEMMiNO-style chapter divider (`ACT I`, bold `Space Grotesk` headline, thin glowing horizontal rule).
 
-## 2. Motion & Easing Discipline (`better-motion`)
-- Never use raw linear motion for UI entrances — use `spring({ frame, fps, config: { damping: 16, stiffness: 130 } })` or `easeOutCubic` / `easeInOutCubic` from `./primitives`.
-- Wrap every scene in `<CameraMove frame={frame} durationInFrames={durationInFrames} ...>` so there is always subtle, filmic camera life (1.0 → 1.05 push-in, gentle pan, or `shakeAt` on impact beats).
-- Stagger secondary elements by 6–12 frames so the viewer's eye reads: **focal structure → action/force → callout pin/metric**.
+## 2. Motion & Camera Discipline
+- Never render a static frame: every 3D stage orbits/dollies smoothly across `[0, durationInFrames]`, every map flies smoothly, and every HUD card enters with `spring({ frame, fps, config: { damping: 18, stiffness: 130 } })`.
+- Stagger HUD overlays by 8–16 frames so the viewer sees the **3D model or 3D map first**, followed by the supporting metric/label.
 
-## 3. Optical Hierarchy & Safe Zones
-- Canvas is `1920x1080` on dark `#07090e` grid.
-- Top `0..75px` is reserved for the progress/header bar.
-- Bottom `910..1080px` is reserved for word-synced captions.
-- Keep all primary artwork and callouts cleanly inside `x: 100..1820, y: 110..890`.
-- Use 3 layers of depth: dim background guide lines (`opacity: 0.15`), crisp mid-ground schematic (`#e4e4e7` / `#334155`), and glowing foreground action (`#38bdf8` cyan, `#f59e0b` amber, `#ef4444` danger, `#10b981` recovery).
-- Use `lucide-react` icons for recognizable objects (ships, satellites, bridges, alerts, gauges, waves, wind, zap, shield, cpu) paired with custom animated SVG geometry — never clunky stick-figure SVGs.
+## 3. Widescreen 16:9 Composition & Safe Zones (No Burned-In Karaoke Captions)
+- Canvas is `1920x1080` widescreen with **no** bottom karaoke caption bar — you have the full `y: 80..1010` height!
+- Top `0..68px` is reserved for the subtle chapter/timecode header.
+- Never stack more than **2** `<GlassCard>` overlays on a 3D or Map scene, and keep HUD cards anchored cleanly to corners/edges (`left: 80` or `right: 80`, max width `460px`) so the central 3D model or 3D building flyover is never covered by text boxes!
+- Maintain high contrast (`#f4f6fb` text on `rgba(9,13,22,0.84)` glass cards) and concise labels (3–8 words max per card; never paste full narration paragraphs onto the screen).

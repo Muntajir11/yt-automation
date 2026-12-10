@@ -65,7 +65,6 @@ export const VfxEpisodeVideo: React.FC<VfxEpisodeProps> = ({ title, audioUrl, mu
         </Sequence>
       ))}
 
-      <Captions words={words} wordsPerLine={7} fontSize={36} bottomOffset={34} />
       <CinemaVfxOverlay />
 
       {audioUrl ? <Audio src={audioUrl} /> : null}

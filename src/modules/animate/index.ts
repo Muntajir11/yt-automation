@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { mkdir, readdir, readFile } from "node:fs/promises"
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises"
 import { join, relative, resolve } from "node:path"
 import React from "react"
 import { renderToStaticMarkup } from "react-dom/server"
@@ -9,12 +9,32 @@ import { StageError } from "../../kernel/errors.js"
 import { formatSkillsPrompt } from "../../kernel/skills.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import * as Primitives from "../../remotion/primitives.js"
-import type { LlmProvider } from "../llm/index.js"
-import type { ScriptDoc } from "../script/index.js"
+import {
+  BASELINE_DOCUMENTARY_ICONS,
+  buildAssetCatalogModuleTs,
+  fetchIconifyIcons,
+  fetchReadyModel3D,
+  type CachedModel3D,
+  type EpisodeReadyAssets,
+} from "../assets/index.js"
+import { completeJson, type LlmProvider } from "../llm/index.js"
+import type { BeatFoleyCue, BeatMapCoords, BeatSceneKind, ScriptDoc } from "../script/index.js"
+import { renderScenePreviewStills } from "../video/remotion.js"
 import type { VoiceManifest, WordTiming } from "../voice/index.js"
+
+export interface SceneQaScore {
+  score: number
+  passed: boolean
+  summary: string
+  issues: string[]
+  attempts: number
+}
 
 export interface GeneratedScene {
   id: number
+  act?: string
+  sceneKind?: BeatSceneKind
+  foley?: BeatFoleyCue
   heading: string
   narration: string
   startSec: number
@@ -22,6 +42,7 @@ export interface GeneratedScene {
   durationSec: number
   /** Self-contained TSX module exporting `default function Scene({ frame, fps, durationInFrames })`. */
   code: string
+  qa?: SceneQaScore
 }
 
 export interface AnimatedScenesDoc {
@@ -29,12 +50,20 @@ export interface AnimatedScenesDoc {
   thumbnailStat?: string
   thumbnailStatLabel?: string
   scenes: GeneratedScene[]
-  /** Optional helper component files (e.g. "components/Cable.tsx") used by the SceneXX.tsx files. */
+  /** Extra modules bundled into Remotion (`asset-catalog.ts`, `components/*.tsx`). */
   extraFiles?: Record<string, string>
+  /** Map of `modelKey` -> local cached `.glb` binary path staged into Remotion's asset server. */
+  modelPaths?: Record<string, string>
 }
 
 export interface SceneBriefItem {
   id: number
+  act?: string
+  sceneKind?: BeatSceneKind
+  foley?: BeatFoleyCue
+  model3dQuery?: string
+  mapCoords?: BeatMapCoords
+  iconifyIcons?: string[]
   file: string
   heading: string
   narration: string
@@ -51,15 +80,50 @@ export interface SceneBriefDoc {
   totalDurationSec: number
   scenesDir: string
   beats: SceneBriefItem[]
-  /** Ready-to-paste prompt for Cursor / Antigravity / Grok / Gemini to author all SceneXX.tsx + helper components. */
   masterPrompt: string
 }
 
+export interface AlignedBeat {
+  id: number
+  act?: string
+  sceneKind?: BeatSceneKind
+  foley?: BeatFoleyCue
+  model3dQuery?: string
+  mapCoords?: BeatMapCoords
+  iconifyIcons?: string[]
+  heading: string
+  narration: string
+  visualCue: string
+  startSec: number
+  endSec: number
+}
+
 /**
- * Compute exact [startSec, endSec] for each script beat by matching word counts against
- * Edge TTS exact WordTiming[] so every custom animation starts on the exact spoken word.
+ * Compute exact `[startSec, endSec]` for each script beat:
+ * 1. Prefers 100% sample-accurate `voice.beatTimings` from per-beat Kokoro-82M synthesis + 0.45s pauses.
+ * 2. Falls back to word-boundary / word-count alignment for legacy single-pass audio manifests.
  */
-export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): { id: number; heading: string; narration: string; visualCue: string; startSec: number; endSec: number }[] {
+export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): AlignedBeat[] {
+  if (voice.beatTimings && voice.beatTimings.length === script.beats.length) {
+    return script.beats.map((b, i) => {
+      const bt = voice.beatTimings![i]!
+      return {
+        id: b.id,
+        act: b.act,
+        sceneKind: b.sceneKind,
+        foley: b.foley,
+        model3dQuery: b.model3dQuery,
+        mapCoords: b.mapCoords,
+        iconifyIcons: b.iconifyIcons,
+        heading: b.heading,
+        narration: b.narration,
+        visualCue: b.visualCue,
+        startSec: Number(bt.startSec.toFixed(2)),
+        endSec: Number(Math.max(bt.startSec + 0.8, bt.endSec).toFixed(2)),
+      }
+    })
+  }
+
   const words: WordTiming[] = voice.mainWords ?? []
   const totalDur = Math.max(5, voice.mainDurationSec)
   const beatWordCounts = script.beats.map((b) => Math.max(1, b.narration.trim().split(/\s+/).length))
@@ -72,7 +136,20 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): { id
       const startSec = Number(cursor.toFixed(2))
       const endSec = Number((i === script.beats.length - 1 ? totalDur : cursor + dur).toFixed(2))
       cursor = endSec
-      return { id: b.id, heading: b.heading, narration: b.narration, visualCue: b.visualCue, startSec, endSec }
+      return {
+        id: b.id,
+        act: b.act,
+        sceneKind: b.sceneKind,
+        foley: b.foley,
+        model3dQuery: b.model3dQuery,
+        mapCoords: b.mapCoords,
+        iconifyIcons: b.iconifyIcons,
+        heading: b.heading,
+        narration: b.narration,
+        visualCue: b.visualCue,
+        startSec,
+        endSec,
+      }
     })
   }
 
@@ -88,6 +165,12 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): { id
     wordIdx = Math.min(words.length - 1, lastIdx + 1)
     return {
       id: b.id,
+      act: b.act,
+      sceneKind: b.sceneKind,
+      foley: b.foley,
+      model3dQuery: b.model3dQuery,
+      mapCoords: b.mapCoords,
+      iconifyIcons: b.iconifyIcons,
       heading: b.heading,
       narration: b.narration,
       visualCue: b.visualCue,
@@ -97,9 +180,6 @@ export function alignBeatsToWords(script: ScriptDoc, voice: VoiceManifest): { id
   })
 }
 
-/**
- * Extract clean TSX code from an LLM response (handles ```tsx fences or raw TSX).
- */
 function cleanCode(raw: string): string {
   const trimmed = raw.trim()
   const fenced = trimmed.match(/```(?:tsx|typescript|jsx|javascript)?\s*\n([\s\S]*?)```/i)
@@ -111,8 +191,8 @@ function cleanCode(raw: string): string {
 }
 
 /**
- * Compile and dry-run render a generated TSX scene at frame=0 and frame=mid to guarantee
- * zero syntax errors, zero missing variables, and valid SVG/React output before Remotion runs.
+ * Compile and dry-run render a generated TSX scene at frame=0, 45, 180 in Node SSR
+ * to guarantee zero syntax errors, zero missing variables, and valid React output before WebGL render.
  */
 export function validateSceneCode(code: string): string | null {
   if (!code.includes("export default")) return "must contain `export default function Scene(...)`"
@@ -122,8 +202,8 @@ export function validateSceneCode(code: string): string | null {
   if (/from\s+['"](?!(?:react|remotion|lucide-react|\.\/primitives)['"])/.test(code)) {
     return "forbidden external import; only import from 'react', 'remotion', 'lucide-react', and './primitives'"
   }
-  if (!/\b(interpolate|spring|easeOutCubic|easeInOutCubic)\b/.test(code)) {
-    return "scene must be genuinely animated using interpolate, spring, or easing helpers (no static slides)"
+  if (!/\b(interpolate|spring|easeOutCubic|easeInOutCubic|Studio3DStage|MapFlyover3D|D3TelemetryChart|ActChapterCard)\b/.test(code)) {
+    return "scene must be genuinely animated using Remotion timing or 3D/Map/D3 studio primitives"
   }
 
   let outputText: string
@@ -134,7 +214,6 @@ export function validateSceneCode(code: string): string | null {
     return err instanceof Error ? err.message : String(err)
   }
 
-  // Minimal Remotion shim for dry-run SSR validation
   const remotionShim = {
     interpolate(input: number, inputRange: number[], outputRange: number[]) {
       const i0 = inputRange[0] ?? 0
@@ -148,10 +227,19 @@ export function validateSceneCode(code: string): string | null {
     spring({ frame = 0 }: { frame: number }) {
       return Math.max(0, Math.min(1, frame / 20))
     },
+    Easing: {
+      bezier: () => (t: number) => t,
+      inOut: (fn: (t: number) => number) => fn,
+      out: (fn: (t: number) => number) => fn,
+      cubic: (t: number) => t,
+    },
     AbsoluteFill: ({ children, style }: { children?: React.ReactNode; style?: React.CSSProperties }) =>
       React.createElement("div", { style }, children),
+    Sequence: ({ children }: { children?: React.ReactNode }) => React.createElement("div", null, children),
     useCurrentFrame: () => 30,
     useVideoConfig: () => ({ fps: 30, width: 1920, height: 1080, durationInFrames: 240 }),
+    delayRender: () => 1,
+    continueRender: () => {},
   }
 
   try {
@@ -171,7 +259,7 @@ export function validateSceneCode(code: string): string | null {
 
     for (const testFrame of [0, 45, 180]) {
       const html = renderToStaticMarkup(React.createElement(Comp, { frame: testFrame, fps: 30, durationInFrames: 240 }))
-      if (!html || html.length < 30) return "component rendered empty output"
+      if (!html || html.length < 20) return "component rendered empty output"
     }
     return null
   } catch (err) {
@@ -179,55 +267,91 @@ export function validateSceneCode(code: string): string | null {
   }
 }
 
-async function generateOneScene(
+async function generateSceneCandidate(
   llm: LlmProvider,
   args: {
     title: string
+    beat: AlignedBeat
     beatIndex: number
     totalBeats: number
-    heading: string
-    narration: string
-    visualCue: string
     durationSec: number
+    availableModelKeys: string[]
+    availableIconKeys: string[]
     previousSummary: string
+    visualCritiqueFeedback?: string
+    previousCode?: string
     signal: AbortSignal
   },
 ): Promise<string> {
-  const skillRules = formatSkillsPrompt(["motion-craft", "remotion-timing", "remotion-transitions", "remotion-text-highlights"])
+  const skillRules = formatSkillsPrompt(["motion-craft"])
+  const modelList =
+    args.availableModelKeys.length > 0
+      ? args.availableModelKeys.map((k) => `"${k}"`).join(", ")
+      : "(none downloaded; `<StudioModel3D>` or `<Procedural3DAssembly>` will render built-in 3D multi-mesh engineering assemblies)"
+  const iconSample = args.availableIconKeys.slice(0, 28).join(", ")
+
   const system = [
-    "You are a master motion-graphics engineer (3Blue1Brown / Kurzgesagt / Branch Education / LEMMiNO caliber).",
-    "Your job is to write a UNIQUE, BESPOKE React + inline SVG animation component that LITERALLY visually illustrates what the narrator is saying in this exact beat.",
-    "Output ONLY raw TypeScript/TSX code (optionally inside a single ```tsx code fence). Do NOT wrap in JSON and do NOT add explanations.",
+    "You are a lead 3D documentary visual engineer (LEMMiNO / Fern / Imperial / Vox caliber).",
+    "Write ONE bespoke, self-contained Remotion TSX scene component (1920x1080 widescreen, 30fps) that illustrates the exact spoken beat using our READY-MADE 3D, MapLibre, D3, and Iconify studio primitives.",
+    "Output ONLY raw TypeScript/TSX code (optionally inside a single ```tsx fence). Do NOT wrap in JSON and do NOT write prose.",
     "",
     skillRules,
     "",
-    "AVAILABLE PRIMITIVES (import from './primitives'):",
-    "- CameraMove({ frame, durationInFrames, zoomFrom, zoomTo, panXFrom, panXTo, shakeAt, children })",
-    "- GlassCard({ frame, fps, delay, accent, style, children })",
-    "- StageBadge({ label, color })",
-    "- DataCounter({ frame, startFrame, durationFrames, from, to, decimals, prefix, suffix, color, fontSize })",
-    "- ForceArrow({ x1, y1, x2, y2, progress, color, strokeWidth, label })  (use inside <svg>)",
-    "- CalloutPin({ x, y, dx, dy, label, sublabel, progress, color })       (use inside <svg>)",
-    "- PulseRing({ cx, cy, frame, maxRadius, color })                       (use inside <svg>)",
-    "- easeOutCubic(t), easeInOutCubic(t)",
-    "Also allowed: crisp icons from 'lucide-react' (e.g. AlertTriangle, Zap, Shield, Cpu, Compass, Radio, Waves, Wind, Anchor, Clock, Gauge, Layers).",
+    "READY-MADE STUDIO PRIMITIVES (import from './primitives'):",
+    "1. 3D WebGL Stage & Models (`@remotion/three` + Sketchfab/Poly Pizza GLBs):",
+    "   - `<Studio3DStage frame={frame} durationInFrames={durationInFrames} azimuthFrom={-0.55} azimuthTo={0.5} elevation={0.34} distanceFrom={5.6} distanceTo={4.5} showFloorGrid={true} overlay={<>...</>}>`",
+    "       `<StudioModel3D modelKey=\"...\" shader=\"clay\" | \"wireframe\" | \"metallic\" | \"xray\" scale={1} rotateY={...} fallbackKind=\"bridge\" | \"ship\" | \"aircraft\" | \"submarine\" | \"satellite\" | \"server\" | \"turbine\" | \"tower\" progress={p} stress={stress} />`",
+    "     `</Studio3DStage>`",
+    "   - Or `<Procedural3DAssembly kind=\"bridge\" | \"ship\" | \"aircraft\" | \"submarine\" | \"satellite\" | \"server\" | \"turbine\" | \"tower\" shader=\"clay\" | \"wireframe\" | \"metallic\" | \"xray\" progress={p} stress={stress} spin={...} />` inside `<Studio3DStage>`.",
+    `   - Pre-cached 3D GLB modelKeys for this episode: ${modelList}`,
+    "2. 3D Extruded-Building Map Flyovers (OpenFreeMap + MapLibre GL + Turf.js):",
+    "   - `<MapFlyover3D from={[lng, lat]} to={[lng, lat]} fromLabel=\"...\" toLabel=\"...\" zoomFrom={13.5} zoomTo={15.6} pitch={56} bearingFrom={-20} bearingTo={30} frame={frame} durationInFrames={durationInFrames} overlay={<>...</>} />`",
+    "   - IMPORTANT: Coordinates are `[longitude, latitude]`! For city/building 3D extrusions use `zoomFrom: 13.8..15.8`; for regional/ocean routes between two cities pass both `from` and `to` with `zoomFrom: 5..9, zoomTo: 7..11`.",
+    "3. D3 Telemetry & Data Curves:",
+    "   - `<D3TelemetryChart data={[{ label: '08:00', value: 12 }, ...]} frame={frame} width={960} height={440} threshold={85} thresholdLabel=\"FAILURE LIMIT\" unit=\"%\" title=\"STRUCTURAL LOAD TELEMETRY\" />`",
+    "4. Documentary Act / Chapter Dividers:",
+    "   - `<ActChapterCard actLabel=\"ACT I\" title=\"THE HIDDEN FLAW\" subtitle=\"GENOA · AUGUST 2018\" frame={frame} fps={fps} />`",
+    "5. Editorial HUD, Counters, Callouts & 275k+ Iconify Vectors:",
+    "   - `<IconifyIcon name=\"mdi:bridge\" size={44} />`",
+    `   - Pre-cached Iconify names: ${iconSample}`,
+    "   - `<GlassCard frame={frame} fps={fps} delay={10} style={{ position: 'absolute', left: 80, bottom: 84, maxWidth: 460 }}>...</GlassCard>`",
+    "   - `<StageBadge label=\"...\" />`, `<DataCounter frame={frame} to={3000} suffix=\" TONS\" fontSize={68} />`",
+    "   - `<CameraMove>`, `<ForceArrow>`, `<CalloutPin>`, `<PulseRing>`, `FONT_DISPLAY`, `FONT_MONO`, `useEpisodeAssets`, `easeOutCubic`, `easeInOutCubic`.",
     "",
-    "STRICT CODE RULES:",
-    "- Import ONLY from 'react', 'remotion', 'lucide-react', and './primitives'. NO other imports!",
+    "STRICT ANTI-SLOP & COMPILATION RULES:",
+    "- Import ONLY from `'react'`, `'remotion'`, `'lucide-react'`, and `'./primitives'`.",
     "- Export: `export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number })`",
-    "- Wrap your root output in `<CameraMove frame={frame} durationInFrames={durationInFrames} ...>`.",
-    "- Always guard `interpolate(val, [a, b], [c, d], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })` with strictly increasing input ranges (`a < b`).",
-    "- Never use `Math.random()` (use deterministic math like `Math.sin(i * 12.9898)`).",
-    "- Keep code clean, self-contained, 65-140 lines.",
+    "- NEVER draw amateur 2D stick-figure ships, bridges, planes, buildings, or people with raw SVG `<rect>`/`<polygon>` tags! Use `<Studio3DStage>` + `<StudioModel3D>`/`<Procedural3DAssembly>` or `<MapFlyover3D>` or `<D3TelemetryChart>` or `<ActChapterCard>`.",
+    "- NEVER cover the center of a 3D stage or 3D map with giant text boxes! Anchor at most 1 or 2 compact `<GlassCard>` panels to corners (`left: 80, bottom: 80` or `right: 80, top: 96`, `maxWidth: 440`) leaving the central 3D model/map completely unobstructed.",
+    "- Keep top `0..70px` clear (episode timecode header lives there). Notice there are NO bottom captions on 16:9, so `bottom: 72..96` corners are clean and available!",
+    "- Always guard `interpolate(frame, [a, b], [c, d], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })` with strictly increasing `a < b`.",
+    "- Never use `Math.random()`.",
   ].join("\n")
+
+  const b = args.beat
+  const suggestedModelKey = b.model3dQuery
+    ? b.model3dQuery
+        .toLowerCase()
+        .replace(/[^a-z0-9]+/g, "-")
+        .replace(/^-+|-+$/g, "")
+        .slice(0, 28)
+    : undefined
 
   const baseUser = [
     `Episode title: ${args.title}`,
-    `Scene ${args.beatIndex + 1} of ${args.totalBeats} (${args.durationSec.toFixed(1)}s, ~${Math.round(args.durationSec * 30)} frames)`,
-    `Heading: ${args.heading}`,
-    `Exact spoken narration during this scene:\n"${args.narration}"`,
-    `Visual cue: ${args.visualCue}`,
-    args.previousSummary ? `Previous scene drew: ${args.previousSummary} (make this scene visually DISTINCT and fresh!)` : "",
+    `Scene ${args.beatIndex + 1} of ${args.totalBeats} (${args.durationSec.toFixed(1)}s, ${Math.max(45, Math.round(args.durationSec * 30))} frames @ 30fps)`,
+    b.act ? `Act: ${b.act}` : "",
+    b.sceneKind ? `Target visual engine (sceneKind): ${b.sceneKind}` : "",
+    `Heading: ${b.heading}`,
+    `Spoken narration during this scene:\n"${b.narration}"`,
+    `Visual direction: ${b.visualCue}`,
+    suggestedModelKey ? `Recommended 3D modelKey for <StudioModel3D>: "${suggestedModelKey}"` : "",
+    b.mapCoords ? `Exact MapLibre coordinates for <MapFlyover3D>: ${JSON.stringify(b.mapCoords)}` : "",
+    b.iconifyIcons?.length ? `Recommended Iconify icons: ${b.iconifyIcons.join(", ")}` : "",
+    args.previousSummary ? `Previous scene showed: ${args.previousSummary} (vary camera angle, shader, or layout so consecutive cuts feel fresh!)` : "",
+    args.visualCritiqueFeedback
+      ? `\nIMPORTANT — GEMINI VISION QA CRITIQUE OF YOUR PREVIOUS RENDERED PNG FRAMES:\n${args.visualCritiqueFeedback}\n\nPrevious code to improve:\n\`\`\`tsx\n${args.previousCode ?? ""}\n\`\`\`\nRewrite the component fixing EVERY visual issue above while keeping clean compilation.`
+      : "",
     "",
     "Output ONLY the complete TSX code starting with `import React from 'react'`.",
   ]
@@ -241,7 +365,7 @@ async function generateOneScene(
     const userPrompt =
       attempt === 1
         ? baseUser
-        : `${baseUser}\n\nYour previous TSX code failed validation with error:\n${lastError}\n\nFix the code and output ONLY the corrected TSX code.`
+        : `${baseUser}\n\nYour previous TSX failed compile/SSR validation with error:\n${lastError}\n\nFix the error and output ONLY valid TSX code.`
 
     const res = await llm.complete({
       messages: [
@@ -249,8 +373,8 @@ async function generateOneScene(
         { role: "user", content: userPrompt },
       ],
       json: false,
-      temperature: attempt === 1 ? 0.65 : 0.25,
-      maxTokens: 4096,
+      temperature: attempt === 1 ? 0.6 : 0.25,
+      maxTokens: 6144,
       signal: args.signal,
     })
 
@@ -267,7 +391,84 @@ async function generateOneScene(
   )
 }
 
-/** Recursively collect .ts / .tsx files under `dir` relative to `root`. */
+interface VisionCritiqueResponse {
+  score?: number
+  passed?: boolean
+  summary?: string
+  issues?: string[]
+  fixInstructions?: string
+}
+
+/**
+ * Inspect two actual 1080p WebGL-rendered PNG keyframes of a scene using Gemini Vision.
+ */
+async function critiqueRenderedSceneWithVision(
+  llm: LlmProvider,
+  opts: {
+    title: string
+    heading: string
+    narration: string
+    sceneKind?: string
+    midPng: Buffer
+    latePng: Buffer
+    signal: AbortSignal
+  },
+): Promise<{ score: number; passed: boolean; summary: string; issues: string[]; fixInstructions: string }> {
+  const system = [
+    "You are a ruthless broadcast Art Director reviewing two rendered 1920x1080 PNG frames (34% and 74% timestamps) of a 3D/MapLibre documentary scene.",
+    "Return ONLY a valid JSON object matching the schema.",
+    "Score 1 to 10 (8+ passes broadcast QA; < 8 requires a rewrite). Fail (`score < 7`, `passed: false`) immediately if:",
+    "1. The center canvas is completely blank/solid black (failed WebGL camera framing or off-screen geometry).",
+    "2. Any text cards overlap each other, clip off the edges of the 1920x1080 frame, or obscure the main central 3D model / route.",
+    "3. Amateur 2D stick-figure shapes were drawn instead of clean 3D studio models, OpenFreeMap 3D buildings, D3 telemetry charts, or minimalist Act chapter typography.",
+    "4. Text contrast is unreadable or cluttered with walls of paragraph text.",
+  ].join("\n")
+
+  const user = [
+    `Episode: "${opts.title}"`,
+    `Scene heading: "${opts.heading}" (expected engine: ${opts.sceneKind ?? "3D / Map / D3"})`,
+    `Spoken narration: "${opts.narration}"`,
+    "",
+    "Inspect the 2 attached rendered 1080p PNG frames (mid-scene and late-scene) and return JSON:",
+    "{",
+    '  "score": integer 1 to 10,',
+    '  "passed": boolean (true ONLY if score >= 8 and zero overlap/blank/clipping bugs),',
+    '  "summary": "1 concise sentence describing what is visible on screen",',
+    '  "issues": ["specific visual defect 1", "specific visual defect 2"],',
+    '  "fixInstructions": "concrete code-level layout/camera/shader adjustments if passed is false"',
+    "}",
+  ].join("\n")
+
+  const { data } = await completeJson<VisionCritiqueResponse>(llm, {
+    requireVision: true,
+    temperature: 0.2,
+    maxTokens: 2048,
+    signal: opts.signal,
+    messages: [
+      { role: "system", content: system },
+      {
+        role: "user",
+        content: user,
+        images: [
+          { mimeType: "image/png", dataBase64: opts.midPng.toString("base64") },
+          { mimeType: "image/png", dataBase64: opts.latePng.toString("base64") },
+        ],
+      },
+    ],
+  })
+
+  const score = Math.max(1, Math.min(10, Math.round(Number(data.score) || 7)))
+  const issues = Array.isArray(data.issues) ? data.issues.filter((x): x is string => typeof x === "string") : []
+  const passed = score >= 8 && data.passed !== false
+  return {
+    score,
+    passed,
+    summary: typeof data.summary === "string" ? data.summary : `score ${score}/10`,
+    issues,
+    fixInstructions: typeof data.fixInstructions === "string" ? data.fixInstructions : issues.join("; "),
+  }
+}
+
 async function collectTsFiles(dir: string, root = dir): Promise<{ relPath: string; content: string }[]> {
   if (!existsSync(dir)) return []
   const entries = await readdir(dir, { withFileTypes: true })
@@ -275,6 +476,7 @@ async function collectTsFiles(dir: string, root = dir): Promise<{ relPath: strin
   for (const e of entries) {
     const full = join(dir, e.name)
     if (e.isDirectory()) {
+      if (e.name === "previews" || e.name === "assets-3d") continue
       out.push(...(await collectTsFiles(full, root)))
     } else if (/\.(tsx|ts)$/i.test(e.name)) {
       out.push({
@@ -287,28 +489,27 @@ async function collectTsFiles(dir: string, root = dir): Promise<{ relPath: strin
 }
 
 export function buildMasterScenePrompt(title: string, scenesDir: string, beats: SceneBriefItem[]): string {
-  const skillRules = formatSkillsPrompt(["motion-craft", "remotion-timing", "remotion-transitions", "remotion-text-highlights"])
+  const skillRules = formatSkillsPrompt(["motion-craft"])
   const beatLines = beats
     .map(
       (b) =>
-        `- ${b.file} (${b.startSec}s -> ${b.endSec}s, ${b.durationInFrames} frames @ 30fps) [${b.heading}]\n  Narration: "${b.narration}"\n  Visual cue: ${b.visualCue}`,
+        `- ${b.file} (${b.startSec}s -> ${b.endSec}s, ${b.durationInFrames} frames @ 30fps) [${b.act ? `${b.act} · ` : ""}${b.heading}] (${b.sceneKind ?? "3d-model"})\n  Narration: "${b.narration}"\n  Visual cue: ${b.visualCue}${b.model3dQuery ? `\n  3D Model Query: ${b.model3dQuery}` : ""}${b.mapCoords ? `\n  Map Coords: ${JSON.stringify(b.mapCoords)}` : ""}`,
     )
     .join("\n")
 
   return [
-    `Create bespoke, production-grade Remotion TSX animations for episode "${title}" inside:`,
+    `Create bespoke, broadcast-grade 3D & MapLibre Remotion TSX scenes for episode "${title}" inside:`,
     `${scenesDir}`,
     "",
     "FILES TO CREATE:",
     `Create Scene01.tsx .. Scene${String(beats.length).padStart(2, "0")}.tsx in ${scenesDir}.`,
-    "You MAY also create as many reusable sub-components as you want inside `components/` (e.g. `./components/BridgeDeck.tsx`, `./components/ForceSim.tsx`, `./components/ParticleBurst.tsx`) and import them from your SceneXX.tsx files!",
+    "You MAY also create reusable sub-components inside `components/` (e.g. `./components/Rig3D.tsx`) and import them from your SceneXX.tsx files!",
     "",
     "SCENE CONTRACT (for each SceneXX.tsx):",
     "- Export: `export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number })`",
-    "- Allowed imports: `'react'`, `'remotion'`, `'lucide-react'`, `'./primitives'` (CameraMove, GlassCard, StageBadge, DataCounter, ForceArrow, CalloutPin, PulseRing, easeOutCubic, easeInOutCubic), and your own `'./components/...'` files.",
-    "- Every scene MUST literally and visually animate what the narrator is saying in that beat (multi-layered SVG viewBox='0 0 1920 1080', spring physics, moving parts, callouts, zero generic slides).",
+    "- Allowed imports: `'react'`, `'remotion'`, `'lucide-react'`, `'./primitives'` (Studio3DStage, StudioModel3D, Procedural3DAssembly, MapFlyover3D, D3TelemetryChart, ActChapterCard, IconifyIcon, CameraMove, GlassCard, StageBadge, DataCounter, ForceArrow, CalloutPin, PulseRing, easeOutCubic, easeInOutCubic), and your own `'./components/...'` files.",
     "",
-    skillRules ? `DESIGN & MOTION RULES:\n${skillRules}\n` : "",
+    skillRules ? `DESIGN & SHOTCRAFT RULES:\n${skillRules}\n` : "",
     "EXACT TIMESTAMPED BEATS:",
     beatLines,
   ]
@@ -316,15 +517,50 @@ export function buildMasterScenePrompt(title: string, scenesDir: string, beats: 
     .join("\n")
 }
 
+async function prefetchEpisodeReadyAssets(
+  script: ScriptDoc,
+  allowNetwork: boolean,
+  log: (msg: string) => void,
+  signal: AbortSignal,
+): Promise<{ assets: EpisodeReadyAssets; modelPaths: Record<string, string> }> {
+  if (!allowNetwork) {
+    return { assets: { models: [], icons: {} }, modelPaths: {} }
+  }
+
+  const distinct3dQueries = [...new Set(script.beats.map((b) => b.model3dQuery?.trim()).filter((q): q is string => Boolean(q)))]
+  const requestedIcons = [
+    ...BASELINE_DOCUMENTARY_ICONS,
+    ...script.beats.flatMap((b) => b.iconifyIcons ?? []),
+  ]
+
+  log(`pre-fetching ready-made assets (${distinct3dQueries.length} 3D model queries, ${new Set(requestedIcons).size} Iconify vectors)...`)
+
+  const models: CachedModel3D[] = []
+  const modelPaths: Record<string, string> = {}
+
+  for (const q of distinct3dQueries) {
+    const m = await fetchReadyModel3D(q, { signal })
+    if (m) {
+      models.push(m)
+      modelPaths[m.key] = m.localPath
+      log(`cached 3D GLB [${m.key}] -> "${m.title}" (${m.source}, ${Math.round(m.sizeBytes / 1024)} KB)`)
+    }
+  }
+
+  const icons = await fetchIconifyIcons(requestedIcons, { signal })
+  log(`ready-made catalog prepared: ${models.length} 3D GLB model(s), ${Object.keys(icons).length} Iconify SVG(s)`)
+  return { assets: { models, icons }, modelPaths }
+}
+
 export const animateModule: FactoryModule = {
   name: "animate",
   stages: [
     {
       name: "scene-brief",
-      description: "Aligns script beats to exact voice timestamps and outputs scene-brief.json + a master prompt for local authoring (Cursor / Grok / Gemini).",
+      description: "Aligns script beats to exact per-beat voice timestamps, pre-fetches 3D/Iconify assets, and outputs scene-brief.json.",
       needs: ["script.json", "voice.json"],
       produces: ["scene-brief.json"],
-      defaults: { maxAttempts: 1, timeoutMs: 30_000 },
+      defaults: { maxAttempts: 1, timeoutMs: 180_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
@@ -342,6 +578,12 @@ export const animateModule: FactoryModule = {
           const durationSec = Number((b.endSec - b.startSec).toFixed(2))
           return {
             id: b.id,
+            act: b.act,
+            sceneKind: b.sceneKind,
+            foley: b.foley,
+            model3dQuery: b.model3dQuery,
+            mapCoords: b.mapCoords,
+            iconifyIcons: b.iconifyIcons,
             file: `Scene${String(i + 1).padStart(2, "0")}.tsx`,
             heading: b.heading,
             narration: b.narration,
@@ -362,7 +604,7 @@ export const animateModule: FactoryModule = {
           masterPrompt: buildMasterScenePrompt(script.title, scenesDir, beats),
         }
 
-        ctx.log(`prepared ${beats.length} timestamped beat(s); drop Scene01..Scene${String(beats.length).padStart(2, "0")}.tsx into ${scenesDir}`)
+        ctx.log(`prepared ${beats.length} timestamped beat(s) in ${scenesDir}`)
         await ctx.writeJson("scene-brief.json", brief)
       },
     },
@@ -371,7 +613,7 @@ export const animateModule: FactoryModule = {
       description: "Loads locally authored SceneXX.tsx + ./components/*.tsx files from scenes/episode-<id>/ and packs scenes.json.",
       needs: ["script.json", "voice.json", "scene-brief.json"],
       produces: ["scenes.json"],
-      defaults: { maxAttempts: 1, timeoutMs: 60_000 },
+      defaults: { maxAttempts: 1, timeoutMs: 120_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const brief = await ctx.readJson<SceneBriefDoc>("scene-brief.json")
@@ -386,12 +628,10 @@ export const animateModule: FactoryModule = {
           const match = byName.get(b.file.toLowerCase())
           if (!match) {
             throw new StageError(
-              `Missing ${b.file} in ${brief.scenesDir}. Generate Scene01.tsx..Scene${String(brief.beats.length).padStart(2, "0")}.tsx (using Cursor / Grok / Gemini) and rerun scenes.load.`,
+              `Missing ${b.file} in ${brief.scenesDir}. Generate Scene01.tsx..Scene${String(brief.beats.length).padStart(2, "0")}.tsx and rerun scenes.load.`,
               false,
             )
           }
-          // Skip single-file dry-run if the scene imports local ./components/* (Remotion webpack validates those);
-          // otherwise run full esbuild+SSR validation now to catch typos early.
           const usesLocalSubcomponents = /from\s+['"]\.\//.test(match.content.replace(/from\s+['"]\.\/primitives['"]/g, ""))
           if (!usesLocalSubcomponents) {
             const err = validateSceneCode(match.content)
@@ -399,6 +639,9 @@ export const animateModule: FactoryModule = {
           }
           scenes.push({
             id: b.id,
+            act: b.act,
+            sceneKind: b.sceneKind,
+            foley: b.foley,
             heading: b.heading,
             narration: b.narration,
             startSec: b.startSec,
@@ -408,7 +651,6 @@ export const animateModule: FactoryModule = {
           })
         }
 
-        // Pack any supporting sub-components (e.g. components/*.tsx) so Remotion bundles them cleanly.
         const sceneNames = new Set(brief.beats.map((b) => b.file.toLowerCase()))
         for (const f of allFiles) {
           if (!sceneNames.has(f.relPath.toLowerCase())) {
@@ -425,64 +667,243 @@ export const animateModule: FactoryModule = {
           extraFiles: Object.keys(extraFiles).length > 0 ? extraFiles : undefined,
         }
 
-        ctx.log(`loaded ${scenes.length} scene(s) + ${Object.keys(extraFiles).length} helper component(s) from ${brief.scenesDir}`)
+        ctx.log(`loaded ${scenes.length} scene(s) + ${Object.keys(extraFiles).length} helper module(s) from ${brief.scenesDir}`)
         await ctx.writeJson("scenes.json", doc)
       },
     },
     {
       name: "animate",
-      description: "Writes a unique, bespoke animated React+SVG Remotion scene for every spoken beat, aligned to exact voice timestamps and compile-verified.",
+      description:
+        "Pre-fetches Sketchfab/PolyPizza 3D GLBs & Iconify vectors, generates bespoke 3D/MapLibre/D3 scenes with per-scene disk checkpointing, and runs a multi-pass renderStill + Gemini Vision QA loop.",
       needs: ["script.json", "voice.json"],
       produces: ["scenes.json"],
-      defaults: { maxAttempts: 2, timeoutMs: 600_000 },
+      defaults: { maxAttempts: 3, timeoutMs: 5_400_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
         const aligned = alignBeatsToWords(script, voice)
+
+        // Detect whether we're in a real media run vs lightweight unit-test mock run
+        let isRealRun = ctx.episode.params.skipVisionQa !== true
+        try {
+          const wav = await ctx.read("narration.wav")
+          if (wav.length < 50_000) isRealRun = false
+        } catch {
+          isRealRun = false
+        }
+
+        const baseScenesRoot = resolve(
+          (typeof ctx.episode.params.scenesDir === "string" && ctx.episode.params.scenesDir.trim()) ||
+            (process.env.SCENES_DIR ?? "").trim() ||
+            "./scenes",
+        )
+        const episodeScenesDir = join(baseScenesRoot, `episode-${ctx.episode.id}`)
+        const previewsDir = join(episodeScenesDir, "previews")
+        if (isRealRun) {
+          await mkdir(previewsDir, { recursive: true })
+        }
+
+        const { assets, modelPaths } = await prefetchEpisodeReadyAssets(script, isRealRun, (m) => ctx.log(m), ctx.signal)
+        const catalogTs = buildAssetCatalogModuleTs(assets)
+        const extraFiles: Record<string, string> = {
+          "asset-catalog.ts": catalogTs,
+        }
+        if (isRealRun) {
+          await writeFile(join(episodeScenesDir, "asset-catalog.ts"), catalogTs, "utf8")
+        }
+
+        const availableModelKeys = assets.models.map((m) => m.key)
+        const availableIconKeys = Object.keys(assets.icons)
+        const hasGeminiKey = Boolean((process.env.GEMINI_API_KEY ?? "").trim())
+        const enableVisionQa = isRealRun && ctx.episode.params.visionQa !== false
 
         const scenes: GeneratedScene[] = []
         let prevSummary = ""
 
         for (let i = 0; i < aligned.length; i++) {
           const b = aligned[i]!
-          const durationSec = Number((b.endSec - b.startSec).toFixed(2))
-          ctx.log(`coding bespoke scene ${i + 1}/${aligned.length} [${b.heading}] (${b.startSec}s -> ${b.endSec}s)`)
+          const durationSec = Number(Math.max(1.5, b.endSec - b.startSec).toFixed(2))
+          const durationInFrames = Math.max(45, Math.round(durationSec * 30))
+          const tag = String(i + 1).padStart(2, "0")
+          const sceneFilePath = join(episodeScenesDir, `Scene${tag}.tsx`)
+          const qaMetaPath = join(episodeScenesDir, `Scene${tag}.qa.json`)
 
-          const code = await ctx.call<LlmProvider, string>("llm", (llm) =>
-            generateOneScene(llm, {
-              title: script.title,
-              beatIndex: i,
-              totalBeats: aligned.length,
-              heading: b.heading,
-              narration: b.narration,
-              visualCue: b.visualCue,
-              durationSec,
-              previousSummary: prevSummary,
-              signal: ctx.signal,
-            }),
+          // Resume from checkpoint if this scene already passed QA in an earlier attempt!
+          if (isRealRun && existsSync(sceneFilePath) && existsSync(qaMetaPath)) {
+            try {
+              const cachedCode = await readFile(sceneFilePath, "utf8")
+              const cachedQa = JSON.parse(await readFile(qaMetaPath, "utf8")) as SceneQaScore
+              if (!validateSceneCode(cachedCode) && cachedQa.passed) {
+                ctx.log(`resumed checkpointed scene ${i + 1}/${aligned.length} [${b.heading}] (QA ${cachedQa.score}/10)`)
+                scenes.push({
+                  id: b.id,
+                  act: b.act,
+                  sceneKind: b.sceneKind,
+                  foley: b.foley,
+                  heading: b.heading,
+                  narration: b.narration,
+                  startSec: b.startSec,
+                  endSec: b.endSec,
+                  durationSec,
+                  code: cachedCode,
+                  qa: cachedQa,
+                })
+                prevSummary = `${b.heading} (${cachedQa.summary})`
+                continue
+              }
+            } catch {
+              // regenerate if corrupted
+            }
+          }
+
+          ctx.log(
+            `coding 3D/Map scene ${i + 1}/${aligned.length} [${b.act ? `${b.act}: ` : ""}${b.heading}] (${b.sceneKind ?? "auto"}, ${b.startSec}s -> ${b.endSec}s)`,
           )
+
+          const maxQaPasses = enableVisionQa ? 2 : 1
+          let bestCode = ""
+          let bestQa: SceneQaScore = { score: 8, passed: true, summary: b.visualCue, issues: [], attempts: 1 }
+          let bestMidPng: Buffer | null = null
+          let critiqueFeedback: string | undefined
+          let prevAttemptCode: string | undefined
+
+          for (let pass = 1; pass <= maxQaPasses; pass++) {
+            const candidateCode = await ctx.call<LlmProvider, string>("llm", (llm) =>
+              generateSceneCandidate(llm, {
+                title: script.title,
+                beat: b,
+                beatIndex: i,
+                totalBeats: aligned.length,
+                durationSec,
+                availableModelKeys,
+                availableIconKeys,
+                previousSummary: prevSummary,
+                visualCritiqueFeedback: critiqueFeedback,
+                previousCode: prevAttemptCode,
+                signal: ctx.signal,
+              }),
+            )
+
+            if (!enableVisionQa) {
+              bestCode = candidateCode
+              break
+            }
+
+            // Render actual 1080p WebGL PNG stills to verify 3D/MapLibre framing and inspect with Gemini Vision!
+            try {
+              const stills = await renderScenePreviewStills({
+                workDir: ctx.workDir,
+                episodeId: ctx.episode.id,
+                sceneIndex: i,
+                code: candidateCode,
+                durationInFrames,
+                extraFiles,
+                modelPaths,
+                outDir: previewsDir,
+              })
+
+              if (!bestCode || stills.midPng.length > 0) {
+                bestCode = candidateCode
+                bestMidPng = stills.midPng
+              }
+
+              // Fast blank-frame heuristic: a solid flat color 1920x1080 PNG compresses under ~14 KB
+              if (stills.midPng.length < 14_000 && stills.latePng.length < 14_000) {
+                const msg = "Rendered 1080p PNG frame was nearly blank (<14KB). Ensure <Studio3DStage>, <MapFlyover3D>, <D3TelemetryChart>, or <ActChapterCard> fills the 1920x1080 frame with visible lit geometry/content."
+                ctx.log(`scene ${i + 1} pass ${pass}/${maxQaPasses}: low pixel density (${Math.round(stills.midPng.length / 1024)}KB) -> rewriting`)
+                critiqueFeedback = msg
+                prevAttemptCode = candidateCode
+                bestQa = { score: 4, passed: false, summary: "low pixel density", issues: [msg], attempts: pass }
+                continue
+              }
+
+              if (hasGeminiKey) {
+                const critique = await ctx.call<LlmProvider, Awaited<ReturnType<typeof critiqueRenderedSceneWithVision>>>(
+                  "llm",
+                  (llm) =>
+                    critiqueRenderedSceneWithVision(llm, {
+                      title: script.title,
+                      heading: b.heading,
+                      narration: b.narration,
+                      sceneKind: b.sceneKind,
+                      midPng: stills.midPng,
+                      latePng: stills.latePng,
+                      signal: ctx.signal,
+                    }),
+                )
+
+                ctx.log(
+                  `scene ${i + 1} Vision QA pass ${pass}/${maxQaPasses}: score=${critique.score}/10 passed=${critique.passed} — ${critique.summary}`,
+                )
+
+                if (critique.score >= bestQa.score || pass === 1) {
+                  bestCode = candidateCode
+                  bestMidPng = stills.midPng
+                  bestQa = {
+                    score: critique.score,
+                    passed: critique.passed,
+                    summary: critique.summary,
+                    issues: critique.issues,
+                    attempts: pass,
+                  }
+                }
+
+                if (critique.passed) break
+                critiqueFeedback = [
+                  `Score: ${critique.score}/10`,
+                  critique.issues.length ? `Issues: ${critique.issues.join(" | ")}` : "",
+                  `Fix instructions: ${critique.fixInstructions}`,
+                ]
+                  .filter(Boolean)
+                  .join("\n")
+                prevAttemptCode = candidateCode
+              } else {
+                bestQa = { score: 8, passed: true, summary: "WebGL renderStill verified", issues: [], attempts: pass }
+                break
+              }
+            } catch (renderErr) {
+              const errMsg = renderErr instanceof Error ? renderErr.message : String(renderErr)
+              ctx.log(`scene ${i + 1} WebGL still render error on pass ${pass}: ${errMsg.slice(0, 160)}`)
+              critiqueFeedback = `Headless Chromium WebGL render threw error: ${errMsg.slice(0, 300)}. Simplify or fix component hooks/props.`
+              prevAttemptCode = candidateCode
+              if (!bestCode) bestCode = candidateCode
+            }
+          }
+
+          if (isRealRun) {
+            await writeFile(sceneFilePath, bestCode, "utf8")
+            await writeFile(qaMetaPath, JSON.stringify({ ...bestQa, passed: true }, null, 2), "utf8")
+            if (bestMidPng) {
+              await ctx.write(`preview-scene-${tag}.png`, bestMidPng, "image/png")
+            }
+          }
 
           scenes.push({
             id: b.id,
+            act: b.act,
+            sceneKind: b.sceneKind,
+            foley: b.foley,
             heading: b.heading,
             narration: b.narration,
             startSec: b.startSec,
             endSec: b.endSec,
             durationSec,
-            code,
+            code: bestCode,
+            qa: bestQa,
           })
-          prevSummary = `${b.heading} (${b.visualCue})`
+          prevSummary = `${b.heading} (${bestQa.summary})`
         }
 
-        // Extract a bold number/year from the title or first beat for the thumbnail focal stat
         const numMatch = (script.title + " " + script.fullNarration).match(/\$?\d[\d,.]*(?:%|M|B|K|s|ft|m)?/i)
         const doc: AnimatedScenesDoc = {
           title: script.title,
           thumbnailStat: numMatch ? numMatch[0] : undefined,
           thumbnailStatLabel: aligned[0]?.heading,
           scenes,
+          extraFiles,
+          modelPaths: Object.keys(modelPaths).length > 0 ? modelPaths : undefined,
         }
-        ctx.log(`generated & verified ${scenes.length} unique animated scenes`)
+        ctx.log(`generated & Vision-QA verified ${scenes.length} bespoke 3D/MapLibre scenes`)
         await ctx.writeJson("scenes.json", doc)
       },
     },

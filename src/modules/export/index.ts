@@ -67,8 +67,24 @@ export const exportModule: FactoryModule = {
   ],
   pipelines: [
     {
+      name: "episode",
+      description: "1-click unattended 3D + OpenFreeMap + Kokoro-82M + Gemini Vision-QA documentary -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
+      steps: [
+        { stage: "topics" },
+        { stage: "research" },
+        { stage: "script" },
+        { stage: "voice" },
+        { stage: "animate" },
+        { stage: "video" },
+        { stage: "shorts" },
+        { stage: "thumbnail" },
+        { stage: "qc" },
+        { stage: "export" },
+      ],
+    },
+    {
       name: "local-studio",
-      description: "Local Studio pipeline: auto-generates script + mastered voice + timestamped scene-brief, pauses so you author 100+ Remotion components in Cursor/Grok/Gemini, then renders & exports.",
+      description: "Local Studio pipeline: auto-generates script + mastered voice + timestamped scene-brief, pauses so you author Remotion components in Cursor/Grok/Gemini, then renders & exports.",
       steps: [
         { stage: "topics" },
         { stage: "research" },
@@ -85,24 +101,8 @@ export const exportModule: FactoryModule = {
       ],
     },
     {
-      name: "episode",
-      description: "1-click end-to-end bespoke Remotion animation episode -> video.mp4, short.mp4, thumbnail.jpg in ./output/.",
-      steps: [
-        { stage: "topics" },
-        { stage: "research" },
-        { stage: "script" },
-        { stage: "voice" },
-        { stage: "animate" },
-        { stage: "video" },
-        { stage: "shorts" },
-        { stage: "thumbnail" },
-        { stage: "qc" },
-        { stage: "export" },
-      ],
-    },
-    {
       name: "episode-reviewed",
-      description: "Same bespoke Remotion pipeline, pausing for human review after topics and script.",
+      description: "Same 3D + Vision-QA Remotion pipeline, pausing for human review after topics and script.",
       steps: [
         { stage: "topics" },
         { gate: "topic.review" },

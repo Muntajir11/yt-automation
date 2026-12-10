@@ -1,15 +1,13 @@
-import { copyFile, mkdir, readdir } from "node:fs/promises"
-import { existsSync } from "node:fs"
-import { join, resolve } from "node:path"
+import { join } from "node:path"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { AnimatedScenesDoc } from "../animate/index.js"
-import { ensureAmbientDrone, ensureProceduralSfx, type VoiceManifest } from "../voice/index.js"
+import { ensureProceduralSfx, resolveDocumentaryMusicTrack, type VoiceManifest } from "../voice/index.js"
 import { createFfmpegProvider, type MediaProvider } from "./ffmpeg.js"
 import { createRemotionProvider } from "./remotion.js"
 
 export type { MediaProvider, RenderThumbnailRequest, RenderVideoRequest, SlideInput } from "./ffmpeg.js"
 export { createFfmpegProvider } from "./ffmpeg.js"
-export { createRemotionProvider } from "./remotion.js"
+export { createRemotionProvider, renderScenePreviewStills } from "./remotion.js"
 
 export interface VideoManifest {
   width: number
@@ -18,22 +16,19 @@ export interface VideoManifest {
   sceneCount: number
 }
 
-/** Pick a background music track from ./music/ (rotates by episodeId), or synthesize a subtle ambient drone. */
-export async function pickMusicTrack(episodeId: number, destDir: string, signal?: AbortSignal): Promise<string | undefined> {
-  const musicRoot = resolve((process.env.MUSIC_DIR ?? "").trim() || "./music")
-  if (existsSync(musicRoot)) {
-    const files = (await readdir(musicRoot).catch(() => []))
-      .filter((f) => /\.(mp3|wav|m4a)$/i.test(f))
-      .sort()
-    if (files.length > 0) {
-      const chosen = files[(episodeId - 1) % files.length]!
-      await mkdir(destDir, { recursive: true })
-      const dest = join(destDir, chosen)
-      await copyFile(join(musicRoot, chosen), dest)
-      return dest
-    }
-  }
-  return ensureAmbientDrone(destDir, 24, signal)
+/**
+ * Pick a background documentary score:
+ * 1. User tracks in `./music/`
+ * 2. Online CC0 / Public Domain dark ambient tracks cached in `./music/cc0-cache/`
+ * 3. Evolving multi-stem dark documentary synth fallback
+ */
+export async function pickMusicTrack(
+  episodeId: number,
+  destDir: string,
+  signal?: AbortSignal,
+  allowNetwork = true,
+): Promise<string | undefined> {
+  return resolveDocumentaryMusicTrack(episodeId, destDir, { allowNetwork, signal })
 }
 
 export const videoModule: FactoryModule = {
@@ -46,10 +41,10 @@ export const videoModule: FactoryModule = {
   stages: [
     {
       name: "video",
-      description: "Renders the 1920x1080 video from bespoke per-beat animated TSX scenes (scenes.json) with mastered voice, synced captions, SFX, and score.",
+      description: "Renders the 1920x1080 3D + MapLibre Remotion documentary (zero 16:9 karaoke captions) with mastered voice, spatial foley, and ducked CC0 score.",
       needs: ["scenes.json", "voice.json", "narration.wav", "narration.srt"],
       produces: ["video.mp4", "video.json"],
-      defaults: { maxAttempts: 2, timeoutMs: 600_000 },
+      defaults: { maxAttempts: 2, timeoutMs: 3_600_000 },
       async run(ctx) {
         const scenesDoc = await ctx.readJson<AnimatedScenesDoc>("scenes.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
@@ -58,18 +53,24 @@ export const videoModule: FactoryModule = {
         const srtPath = await ctx.download("narration.srt")
         const outputPath = join(ctx.workDir, "video.mp4")
 
+        // Skip external music HTTP downloads when running under fast mock unit tests (where narration is tiny)
+        const allowNetwork = audioPath ? (await ctx.read("narration.wav")).length > 50_000 : true
+
         const [sfxPaths, musicPath] = await Promise.all([
           ensureProceduralSfx(join(ctx.workDir, "sfx"), ctx.signal),
-          pickMusicTrack(ctx.episode.id, join(ctx.workDir, "music"), ctx.signal),
+          pickMusicTrack(ctx.episode.id, join(ctx.workDir, "music"), ctx.signal, allowNetwork),
         ])
-        if (musicPath) ctx.log(`mixing background score: ${musicPath}`)
+        if (musicPath) ctx.log(`mixing documentary score: ${musicPath}`)
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
           m.renderSlideshow({
+            episodeId: ctx.episode.id,
             title: scenesDoc.title,
             slides: [],
             generatedScenes: scenesDoc.scenes,
             extraSceneFiles: scenesDoc.extraFiles,
+            modelPaths: scenesDoc.modelPaths,
+            beatTimings: voice.beatTimings,
             sfxPaths,
             audioPath,
             musicPath,
@@ -90,7 +91,7 @@ export const videoModule: FactoryModule = {
           durationSec: durationSec || voice.mainDurationSec,
           sceneCount: scenesDoc.scenes.length,
         }
-        ctx.log(`rendered 1920x1080 bespoke Remotion video (${manifest.durationSec}s, ${scenesDoc.scenes.length} unique scenes)`)
+        ctx.log(`rendered 1920x1080 3D Remotion documentary (${manifest.durationSec}s, ${scenesDoc.scenes.length} scenes)`)
         await ctx.upload("video.mp4", outputPath, "video/mp4")
         await ctx.writeJson("video.json", manifest)
       },

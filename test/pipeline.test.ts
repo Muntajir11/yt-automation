@@ -6,6 +6,7 @@ import { join } from "node:path"
 import { packBundle, unpackBundle } from "../src/kernel/bundle.js"
 import type { FactoryModule } from "../src/kernel/types.js"
 import { animateModule, validateSceneCode, type AnimatedScenesDoc, type SceneBriefDoc } from "../src/modules/animate/index.js"
+import { fetchIconifyIcons, fetchReadyModel3D } from "../src/modules/assets/index.js"
 import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
@@ -133,6 +134,70 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
 }`
     assert.equal(validateSceneCode(good), null)
     assert.match(validateSceneCode(`import fs from 'node:fs'\nexport default function Scene(){ return <div/> }`) ?? "", /forbidden/)
+
+    const studio3dScene = `import React from 'react'
+import { Studio3DStage, StudioModel3D, MapFlyover3D, D3TelemetryChart, IconifyIcon, GlassCard, StageBadge } from './primitives'
+export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
+  return (
+    <Studio3DStage frame={frame} durationInFrames={durationInFrames} overlay={
+      <GlassCard frame={frame} fps={fps} style={{ position: 'absolute', left: 80, bottom: 80, maxWidth: 420 }}>
+        <StageBadge label="ACT I" />
+        <IconifyIcon name="mdi:bridge" size={36} />
+        <D3TelemetryChart frame={frame} width={360} height={180} data={[{ label: '01', value: 12 }, { label: '02', value: 64 }]} />
+      </GlassCard>
+    }>
+      <StudioModel3D modelKey="bridge" shader="clay" fallbackKind="bridge" />
+    </Studio3DStage>
+  )
+}`
+    assert.equal(validateSceneCode(studio3dScene), null)
+
+    const mapScene = `import React from 'react'
+import { MapFlyover3D, ActChapterCard } from './primitives'
+export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
+  return (
+    <MapFlyover3D from={[8.934, 44.4056]} to={[9.19, 45.4642]} frame={frame} durationInFrames={durationInFrames} overlay={
+      <ActChapterCard actLabel="ACT II" title="THE COLLAPSE" frame={frame} fps={fps} />
+    } />
+  )
+}`
+    assert.equal(validateSceneCode(mapScene), null)
+  })
+
+  test("ready-made 3D GLB and Iconify vector fetchers cache assets cleanly", async () => {
+    const cacheDir = await mkdtemp(join(tmpdir(), "yf-assets-"))
+    try {
+      const fakeGlb = Buffer.alloc(512, 0x42)
+      const model = await fetchReadyModel3D("cargo ship", {
+        polyPizzaKey: "pp_test",
+        cacheDir: join(cacheDir, "3d"),
+        fetchImpl: async (url) => {
+          if (String(url).includes("api.poly.pizza")) {
+            return new Response(
+              JSON.stringify({
+                results: [{ ID: "1", Title: "Cargo Ship", Download: "https://static.poly.pizza/ship.glb", Attribution: "CC0" }],
+              }),
+              { status: 200 },
+            )
+          }
+          return new Response(fakeGlb, { status: 200 })
+        },
+      })
+      assert.ok(model)
+      assert.equal(model.key, "cargo-ship")
+      assert.equal(model.sizeBytes, 512)
+
+      const icons = await fetchIconifyIcons(["lucide:cpu"], {
+        cacheDir: join(cacheDir, "icons"),
+        fetchImpl: async () =>
+          new Response(JSON.stringify({ width: 24, height: 24, icons: { cpu: { body: '<rect width="12" height="12"/>' } } }), {
+            status: 200,
+          }),
+      })
+      assert.ok(icons["lucide:cpu"]?.body.includes("<rect"))
+    } finally {
+      await rm(cacheDir, { recursive: true, force: true })
+    }
   })
 
   test("runs end-to-end and exports video.mp4, short.mp4, and thumbnail.jpg locally without uploading", async () => {

@@ -110,8 +110,14 @@ export const DASHBOARD_HTML = `<!doctype html>
       <form id="createForm">
         <label for="pipelineSel">Pipeline</label>
         <select id="pipelineSel"></select>
+        <label for="durationSel">Target Video Length</label>
+        <select id="durationSel">
+          <option value="165" selected>2–3 min Starter (~165s, ~18 scenes)</option>
+          <option value="330">5–6 min Standard (~330s, ~36 scenes)</option>
+          <option value="540">8–10 min Deep Dive (~540s, ~56 scenes)</option>
+        </select>
         <label for="paramsInput">Params (JSON)</label>
-        <textarea id="paramsInput" placeholder='{"niche": "forgotten engineering"}'>{}</textarea>
+        <textarea id="paramsInput" placeholder='{"topic": "optional custom topic"}'>{}</textarea>
         <div class="row" style="margin-top:8px">
           <button type="submit" class="primary">Start Episode</button>
           <span id="createMsg" class="muted"></span>
@@ -190,8 +196,8 @@ async function loadHeaderAndCatalog() {
   const prev = sel.value;
   sel.innerHTML = cat.pipelines.map((p) => '<option value="' + esc(p.name) + '">' + esc(p.name) + "</option>").join("");
   if (prev && cat.pipelines.some((p) => p.name === prev)) sel.value = prev;
-  else if (cat.pipelines.some((p) => p.name === "local-studio")) sel.value = "local-studio";
   else if (cat.pipelines.some((p) => p.name === "episode")) sel.value = "episode";
+  else if (cat.pipelines.some((p) => p.name === "local-studio")) sel.value = "local-studio";
 
   $("catalogInfo").textContent =
     "Providers: " + cat.providers.map((p) => p.capability + "=[" + p.providers.join(",") + "]").join("  |  ") +
@@ -269,6 +275,18 @@ async function loadDetail() {
       ).join("")
     : '<tr><td colspan="5" class="muted">No files yet.</td></tr>';
 
+  // Render Vision-QA 3D/MapLibre Scene Preview Gallery if preview stills exist
+  const previewArts = d.artifacts.filter((a) => /^preview-scene-\d+\.png$/.test(a.name));
+  const qaGalleryHtml = previewArts.length
+    ? '<div class="card"><h2>Vision-QA 3D & Map Scene Previews (' + previewArts.length + ')</h2>' +
+      '<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:10px">' +
+      previewArts.map((a) =>
+        '<div style="border:1px solid var(--border);border-radius:4px;padding:6px;background:#fafaf8">' +
+        '<a href="/api/artifacts/' + a.id + '" target="_blank"><img src="/api/artifacts/' + a.id + '" style="width:100%;display:block;border-radius:3px"></a>' +
+        '<div class="mono muted" style="margin-top:4px">' + esc(a.name) + '</div></div>'
+      ).join("") + '</div></div>'
+    : '';
+
   $("detail").innerHTML =
     '<div class="card">' +
       '<div class="row" style="justify-content:space-between">' +
@@ -285,6 +303,7 @@ async function loadDetail() {
       '<table><thead><tr><th>Step</th><th>Status</th><th>Provider</th><th>Duration</th><th>Logs & Errors</th><th>Action</th></tr></thead>' +
       '<tbody>' + stepRows + '</tbody></table>' +
     '</div>' +
+    qaGalleryHtml +
     '<div id="cinemaBoard"></div>' +
     '<div class="card">' +
       '<h2>Artifacts</h2>' +
@@ -447,6 +466,9 @@ $("createForm").onsubmit = async (ev) => {
   $("createMsg").textContent = "";
   try {
     const params = JSON.parse($("paramsInput").value || "{}");
+    if (params.targetDurationSec === undefined && $("durationSel")) {
+      params.targetDurationSec = Number($("durationSel").value) || 165;
+    }
     const { episode } = await api("/api/episodes", {
       method: "POST",
       body: JSON.stringify({ pipeline: $("pipelineSel").value, params }),

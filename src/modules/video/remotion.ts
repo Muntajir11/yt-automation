@@ -1,5 +1,5 @@
 import { createReadStream, existsSync, statSync } from "node:fs"
-import { copyFile, mkdir, writeFile } from "node:fs/promises"
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
 import { dirname, extname, join, relative, resolve, sep } from "node:path"
@@ -16,12 +16,23 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".png": "image/png",
   ".webp": "image/webp",
+  ".svg": "image/svg+xml",
+  ".json": "application/json",
+  ".glb": "model/gltf-binary",
+  ".gltf": "model/gltf+json",
   ".mp3": "audio/mpeg",
   ".wav": "audio/wav",
   ".mp4": "video/mp4",
 }
 
+const CHROMIUM_WEBGL_OPTS = { gl: "angle" as const }
+
 let cachedBundle: Promise<string> | null = null
+
+function getProjectRoot(): string {
+  const here = dirname(fileURLToPath(import.meta.url))
+  return resolve(here, "../../..")
+}
 
 function getBundleLocation(): Promise<string> {
   if (!cachedBundle) {
@@ -49,8 +60,12 @@ function getBundleLocation(): Promise<string> {
   return cachedBundle
 }
 
-/** Tiny ephemeral HTTP server exposing `rootDir` on 127.0.0.1 with Range/206 support for Chromium audio & video. */
-async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: string) => string; close: () => Promise<void> }> {
+/** Tiny ephemeral HTTP server exposing `rootDir` on 127.0.0.1 with Range/206 + CORS support for Chromium audio, video & 3D GLBs. */
+export async function startAssetServer(rootDir: string): Promise<{
+  baseUrl: string
+  urlFor: (filePath: string) => string
+  close: () => Promise<void>
+}> {
   const root = resolve(rootDir)
   const server: Server = createServer((req, res) => {
     const rawPath = decodeURIComponent((req.url ?? "/").split("?")[0] ?? "/")
@@ -95,6 +110,7 @@ async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: s
   const { port } = server.address() as AddressInfo
   const baseUrl = `http://127.0.0.1:${port}`
   return {
+    baseUrl,
     urlFor(filePath: string) {
       const rel = relative(root, resolve(filePath)).split(sep).map(encodeURIComponent).join("/")
       return `${baseUrl}/${rel}`
@@ -103,13 +119,169 @@ async function startAssetServer(rootDir: string): Promise<{ urlFor: (filePath: s
   }
 }
 
+async function stageModelGlbs(workDir: string, modelPaths?: Record<string, string>): Promise<void> {
+  if (!modelPaths || Object.keys(modelPaths).length === 0) return
+  const destDir = join(workDir, "assets-3d")
+  await mkdir(destDir, { recursive: true })
+  for (const [key, srcPath] of Object.entries(modelPaths)) {
+    if (!existsSync(srcPath)) continue
+    const safeKey = key.replace(/[^a-z0-9_-]/gi, "").toLowerCase()
+    if (!safeKey) continue
+    const target = join(destDir, `${safeKey}.glb`)
+    if (!existsSync(target)) {
+      await copyFile(srcPath, target).catch(() => {})
+    }
+  }
+}
+
 /**
- * Remotion production video & thumbnail renderer.
- * Supports 100% code-driven procedural VFX compositions (VfxEpisode, VfxShort, VfxThumbnail)
- * as well as legacy slide/video compositions.
+ * Render 2 actual 1920x1080 WebGL PNG stills (32% and 74% through the scene) for automated Gemini Vision QA.
  */
+export async function renderScenePreviewStills(opts: {
+  workDir: string
+  episodeId: number
+  sceneIndex: number
+  code: string
+  durationInFrames: number
+  extraFiles?: Record<string, string>
+  modelPaths?: Record<string, string>
+  outDir: string
+}): Promise<{ midPng: Buffer; latePng: Buffer; midPath: string; latePath: string }> {
+  const previewWork = join(opts.workDir, `qa-scene-${opts.sceneIndex + 1}`)
+  const appDir = join(previewWork, "app")
+  await mkdir(appDir, { recursive: true })
+  await mkdir(opts.outDir, { recursive: true })
+  await stageModelGlbs(previewWork, opts.modelPaths)
+
+  if (opts.extraFiles) {
+    for (const [relPath, content] of Object.entries(opts.extraFiles)) {
+      const dest = resolve(appDir, relPath)
+      if (!dest.startsWith(appDir + sep)) continue
+      await mkdir(dirname(dest), { recursive: true })
+      await writeFile(dest, content, "utf8")
+    }
+  }
+
+  const here = dirname(fileURLToPath(import.meta.url))
+  const projectRoot = getProjectRoot()
+  const primitivesSrc = resolve(here, "../../remotion/primitives.tsx")
+  if (existsSync(primitivesSrc)) {
+    await copyFile(primitivesSrc, join(appDir, "primitives.tsx"))
+  }
+
+  const hasCatalog = Boolean(opts.extraFiles?.["asset-catalog.ts"])
+  if (!hasCatalog) {
+    await writeFile(
+      join(appDir, "asset-catalog.ts"),
+      "export const READY_3D_MODELS = {};\nexport const READY_ICONIFY_SVGS = {};\n",
+      "utf8",
+    )
+  }
+
+  await writeFile(join(appDir, "Scene.tsx"), opts.code, "utf8")
+
+  const entryTsx = `import React from "react"
+import { AbsoluteFill, Composition, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
+import { EpisodeAssetContext, getEpisodePalette } from "./primitives"
+import { READY_3D_MODELS, READY_ICONIFY_SVGS } from "./asset-catalog"
+import Scene from "./Scene"
+
+const PreviewComp: React.FC<{ assetBaseUrl: string; episodeId: number }> = ({ assetBaseUrl, episodeId }) => {
+  const frame = useCurrentFrame()
+  const { fps, durationInFrames } = useVideoConfig()
+  const palette = getEpisodePalette(episodeId)
+  return (
+    <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, palette }}>
+      <AbsoluteFill style={{ backgroundColor: palette.bg }}>
+        <Scene frame={frame} fps={fps} durationInFrames={durationInFrames} />
+      </AbsoluteFill>
+    </EpisodeAssetContext.Provider>
+  )
+}
+
+const Root: React.FC = () => (
+  <Composition
+    id="ScenePreview"
+    component={PreviewComp as unknown as React.FC<Record<string, unknown>>}
+    durationInFrames={${Math.max(45, opts.durationInFrames)}}
+    fps={30}
+    width={1920}
+    height={1080}
+    defaultProps={{ assetBaseUrl: "", episodeId: ${opts.episodeId} }}
+  />
+)
+
+registerRoot(Root)
+`
+  const entryPath = join(appDir, "index.tsx")
+  await writeFile(entryPath, entryTsx, "utf8")
+
+  const cacheDir = join(projectRoot, "data", "webpack-cache")
+  await mkdir(cacheDir, { recursive: true })
+
+  const serveUrl = await bundle({
+    entryPoint: entryPath,
+    webpackOverride: (config) => ({
+      ...config,
+      cache: { type: "filesystem", cacheDirectory: cacheDir },
+      resolve: {
+        ...config.resolve,
+        modules: [join(projectRoot, "node_modules"), ...(config.resolve?.modules ?? ["node_modules"])],
+        extensionAlias: {
+          ".js": [".ts", ".tsx", ".js"],
+          ...(config.resolve?.extensionAlias ?? {}),
+        },
+      },
+    }),
+  })
+
+  const assets = await startAssetServer(previewWork)
+  try {
+    const inputProps = { assetBaseUrl: assets.baseUrl, episodeId: opts.episodeId }
+    const composition = await selectComposition({
+      serveUrl,
+      id: "ScenePreview",
+      inputProps,
+      chromiumOptions: CHROMIUM_WEBGL_OPTS,
+    })
+
+    const dur = Math.max(45, opts.durationInFrames)
+    const midFrame = Math.min(dur - 2, Math.max(10, Math.round(dur * 0.34)))
+    const lateFrame = Math.min(dur - 2, Math.max(midFrame + 6, Math.round(dur * 0.74)))
+
+    const tag = String(opts.sceneIndex + 1).padStart(2, "0")
+    const midPath = join(opts.outDir, `scene-${tag}-mid.png`)
+    const latePath = join(opts.outDir, `scene-${tag}-late.png`)
+
+    await renderStill({
+      composition,
+      serveUrl,
+      frame: midFrame,
+      output: midPath,
+      imageFormat: "png",
+      inputProps,
+      chromiumOptions: CHROMIUM_WEBGL_OPTS,
+    })
+    await renderStill({
+      composition,
+      serveUrl,
+      frame: lateFrame,
+      output: latePath,
+      imageFormat: "png",
+      inputProps,
+      chromiumOptions: CHROMIUM_WEBGL_OPTS,
+    })
+
+    const [midPng, latePng] = await Promise.all([readFile(midPath), readFile(latePath)])
+    return { midPng, latePng, midPath, latePath }
+  } finally {
+    await assets.close()
+  }
+}
+
 /**
- * Write and bundle a per-episode Remotion app containing bespoke TSX scenes + optional helper components.
+ * Write and bundle a per-episode Remotion 3D + MapLibre documentary composition.
+ * Notice: NO burned-in karaoke captions on 16:9 widescreen!
  */
 async function buildDynamicEpisodeBundle(
   workDir: string,
@@ -128,9 +300,16 @@ async function buildDynamicEpisodeBundle(
     }
   }
 
+  if (!extraFiles?.["asset-catalog.ts"]) {
+    await writeFile(
+      join(appDir, "asset-catalog.ts"),
+      "export const READY_3D_MODELS = {};\nexport const READY_ICONIFY_SVGS = {};\n",
+      "utf8",
+    )
+  }
+
   const here = dirname(fileURLToPath(import.meta.url))
-  const projectRoot = resolve(here, "../../..")
-  const captionsImport = resolve(here, "../../remotion/Captions.tsx").replace(/\\/g, "/")
+  const projectRoot = getProjectRoot()
   const vfxCompsImport = resolve(here, "../../remotion/vfx/components.tsx").replace(/\\/g, "/")
   const primitivesSrc = resolve(here, "../../remotion/primitives.tsx")
   if (existsSync(primitivesSrc)) {
@@ -145,107 +324,136 @@ async function buildDynamicEpisodeBundle(
     const file = `Scene${String(i + 1).padStart(2, "0")}.tsx`
     await writeFile(join(appDir, file), s.code, "utf8")
     imports.push(`import Scene${i + 1} from "./${file}"`)
-    sceneTable.push(`  { id: ${s.id}, startSec: ${s.startSec}, endSec: ${s.endSec}, Comp: Scene${i + 1} },`)
+    const foleyKey = s.foley ?? "whoosh"
+    const actText = JSON.stringify(s.act ?? "")
+    sceneTable.push(
+      `  { id: ${s.id}, startSec: ${s.startSec}, endSec: ${s.endSec}, foley: ${JSON.stringify(foleyKey)}, act: ${actText}, Comp: Scene${i + 1} },`,
+    )
   }
 
   const entryTsx = `import React from "react"
 import { AbsoluteFill, Audio, Composition, Sequence, interpolate, registerRoot, useCurrentFrame, useVideoConfig } from "remotion"
-import { Captions } from "${captionsImport}"
 import { CinemaVfxOverlay, ParticleField } from "${vfxCompsImport}"
+import { EpisodeAssetContext, FONT_MONO, getEpisodePalette } from "./primitives"
+import { READY_3D_MODELS, READY_ICONIFY_SVGS } from "./asset-catalog"
 ${imports.join("\n")}
 
 const SCENES = [
 ${sceneTable.join("\n")}
 ]
 
-const SceneRunner: React.FC<{ Comp: React.FC<{ frame: number; fps: number; durationInFrames: number }>; durationInFrames: number; whooshUrl?: string }> = ({ Comp, durationInFrames, whooshUrl }) => {
+const SceneRunner: React.FC<{
+  Comp: React.FC<{ frame: number; fps: number; durationInFrames: number }>
+  durationInFrames: number
+  foleyUrl?: string
+  foleyVolume?: number
+}> = ({ Comp, durationInFrames, foleyUrl, foleyVolume = 0.28 }) => {
   const frame = useCurrentFrame()
   const { fps } = useVideoConfig()
-  const fadeIn = interpolate(frame, [0, 8], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
-  const fadeOut = interpolate(frame, [Math.max(1, durationInFrames - 8), durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+  const fadeIn = interpolate(frame, [0, 9], [0, 1], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
+  const fadeOut = interpolate(frame, [Math.max(1, durationInFrames - 9), durationInFrames], [1, 0], { extrapolateLeft: "clamp", extrapolateRight: "clamp" })
   return (
     <AbsoluteFill style={{ opacity: fadeIn * fadeOut }}>
-      {whooshUrl ? <Sequence from={0} durationInFrames={30}><Audio src={whooshUrl} volume={0.3} /></Sequence> : null}
+      {foleyUrl ? <Sequence from={0} durationInFrames={Math.min(durationInFrames, 42)}><Audio src={foleyUrl} volume={foleyVolume} /></Sequence> : null}
       <Comp frame={frame} fps={fps} durationInFrames={durationInFrames} />
     </AbsoluteFill>
   )
 }
 
 const DynamicEpisode: React.FC<{
+  episodeId: number
+  assetBaseUrl: string
   title: string
   audioUrl: string
   musicUrl?: string
-  whooshUrl?: string
+  sfxMap?: Record<string, string | undefined>
+  beatTimings?: { id: number; startSec: number; speechEndSec: number; endSec: number }[]
   durationSec: number
-  words: { text: string; startSec: number; endSec: number }[]
-}> = ({ title, audioUrl, musicUrl, whooshUrl, durationSec, words }) => {
+}> = ({ episodeId, assetBaseUrl, title, audioUrl, musicUrl, sfxMap, beatTimings, durationSec }) => {
   const frame = useCurrentFrame()
   const { fps, durationInFrames } = useVideoConfig()
-  const gridShift = (frame * 0.4) % 48
+  const palette = getEpisodePalette(episodeId)
+  const gridShift = (frame * 0.35) % 56
   const progress = Math.min(100, (frame / Math.max(1, durationInFrames)) * 100)
+  const nowSec = frame / fps
+  const activeScene = SCENES.find((s, idx) => {
+    const nextStart = SCENES[idx + 1]?.startSec ?? durationSec + 1
+    return nowSec >= s.startSec && nowSec < nextStart
+  })
 
   return (
-    <AbsoluteFill
-      style={{
-        backgroundColor: "#07090e",
-        backgroundImage:
-          "linear-gradient(rgba(56,189,248,0.038) 1px, transparent 1px), linear-gradient(90deg, rgba(56,189,248,0.038) 1px, transparent 1px)",
-        backgroundSize: "48px 48px",
-        backgroundPosition: \`\${gridShift}px \${gridShift}px\`,
-      }}
-    >
-      <ParticleField count={32} color="#38bdf8" />
-      <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 5, background: "rgba(255,255,255,0.08)", zIndex: 40 }}>
-        <div style={{ width: \`\${progress}%\`, height: "100%", background: "linear-gradient(90deg, #38bdf8, #f59e0b)" }} />
-      </div>
-      <div
+    <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, palette }}>
+      <AbsoluteFill
         style={{
-          position: "absolute",
-          top: 20,
-          left: 80,
-          right: 80,
-          display: "flex",
-          justifyContent: "space-between",
-          fontFamily: "Consolas, ui-monospace, monospace",
-          fontSize: 15,
-          color: "rgba(244,244,245,0.65)",
-          zIndex: 25,
+          backgroundColor: palette.bg,
+          backgroundImage: \`linear-gradient(\${palette.grid} 1px, transparent 1px), linear-gradient(90deg, \${palette.grid} 1px, transparent 1px)\`,
+          backgroundSize: "56px 56px",
+          backgroundPosition: \`\${gridShift}px \${gridShift}px\`,
         }}
       >
-        <span>{title}</span>
-        <span>{Math.round(durationSec)}s</span>
-      </div>
+        <ParticleField count={24} color={palette.primary} />
 
-      {SCENES.map((s, i) => {
-        const from = Math.max(0, Math.round(s.startSec * fps))
-        const nextFrom = i < SCENES.length - 1 ? Math.round(SCENES[i + 1]!.startSec * fps) : durationInFrames
-        const len = Math.max(fps, nextFrom - from)
-        return (
-          <Sequence key={s.id} from={from} durationInFrames={len}>
-            <SceneRunner Comp={s.Comp} durationInFrames={len} whooshUrl={whooshUrl} />
-          </Sequence>
-        )
-      })}
+        {/* Hairline documentary progress indicator */}
+        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: "rgba(255,255,255,0.06)", zIndex: 40 }}>
+          <div style={{ width: \`\${progress}%\`, height: "100%", background: \`linear-gradient(90deg, \${palette.primary}, \${palette.secondary})\` }} />
+        </div>
 
-      <Captions words={words} wordsPerLine={7} fontSize={36} bottomOffset={34} />
-      <CinemaVfxOverlay />
-      {audioUrl ? <Audio src={audioUrl} /> : null}
-      {musicUrl ? (
-        <Audio
-          src={musicUrl}
-          loop
-          volume={(f) =>
-            Math.min(
-              interpolate(f, [0, fps], [0, 0.13], { extrapolateRight: "clamp" }),
-              interpolate(f, [Math.max(1, durationInFrames - fps * 1.5), durationInFrames], [0.13, 0], {
+        {/* Subtle editorial chapter header (never intrusive, zero bottom karaoke captions) */}
+        <div
+          style={{
+            position: "absolute",
+            top: 22,
+            left: 72,
+            right: 72,
+            display: "flex",
+            justifyContent: "space-between",
+            fontFamily: FONT_MONO,
+            fontSize: 13,
+            letterSpacing: "0.12em",
+            textTransform: "uppercase",
+            color: "rgba(226,232,240,0.48)",
+            zIndex: 35,
+            pointerEvents: "none",
+          }}
+        >
+          <span>{activeScene?.act ? \`\${activeScene.act} · \${title}\` : title}</span>
+          <span>{String(Math.floor(nowSec / 60)).padStart(2, "0")}:{String(Math.floor(nowSec % 60)).padStart(2, "0")}</span>
+        </div>
+
+        {SCENES.map((s, i) => {
+          const from = Math.max(0, Math.round(s.startSec * fps))
+          const nextFrom = i < SCENES.length - 1 ? Math.round(SCENES[i + 1]!.startSec * fps) : durationInFrames
+          const len = Math.max(fps, nextFrom - from)
+          const foleyUrl = sfxMap?.[s.foley] ?? sfxMap?.whoosh
+          const foleyVol = s.foley === "impact" ? 0.36 : s.foley === "riser" ? 0.32 : 0.22
+          return (
+            <Sequence key={s.id} from={from} durationInFrames={len}>
+              <SceneRunner Comp={s.Comp} durationInFrames={len} foleyUrl={foleyUrl} foleyVolume={foleyVol} />
+            </Sequence>
+          )
+        })}
+
+        <CinemaVfxOverlay />
+        {audioUrl ? <Audio src={audioUrl} /> : null}
+        {musicUrl ? (
+          <Audio
+            src={musicUrl}
+            loop
+            volume={(f) => {
+              const sec = f / fps
+              const inPause = (beatTimings ?? []).some((bt) => sec >= bt.speechEndSec && sec <= bt.endSec)
+              const targetVol = inPause ? 0.21 : 0.11
+              const fadeIn = interpolate(f, [0, fps * 1.2], [0, targetVol], { extrapolateRight: "clamp" })
+              const fadeOut = interpolate(f, [Math.max(1, durationInFrames - fps * 2), durationInFrames], [targetVol, 0], {
                 extrapolateLeft: "clamp",
                 extrapolateRight: "clamp",
-              }),
-            )
-          }
-        />
-      ) : null}
-    </AbsoluteFill>
+              })
+              return Math.min(fadeIn, fadeOut)
+            }}
+          />
+        ) : null}
+      </AbsoluteFill>
+    </EpisodeAssetContext.Provider>
   )
 }
 
@@ -257,7 +465,7 @@ const Root: React.FC = () => (
     fps={30}
     width={1920}
     height={1080}
-    defaultProps={{ title: "", audioUrl: "", durationSec: 10, words: [] }}
+    defaultProps={{ episodeId: 1, assetBaseUrl: "", title: "", audioUrl: "", durationSec: 10 }}
     calculateMetadata={({ props }) => {
       const p = props as { durationSec?: number }
       return { durationInFrames: Math.max(30, Math.ceil((p.durationSec || 10) * 30)) }
@@ -270,10 +478,14 @@ registerRoot(Root)
   const entryPath = join(appDir, "index.tsx")
   await writeFile(entryPath, entryTsx, "utf8")
 
+  const cacheDir = join(projectRoot, "data", "webpack-cache")
+  await mkdir(cacheDir, { recursive: true })
+
   return bundle({
     entryPoint: entryPath,
     webpackOverride: (config) => ({
       ...config,
+      cache: { type: "filesystem", cacheDirectory: cacheDir },
       resolve: {
         ...config.resolve,
         modules: [join(projectRoot, "node_modules"), ...(config.resolve?.modules ?? ["node_modules"])],
@@ -301,6 +513,10 @@ export function createRemotionProvider(): MediaProvider {
             10),
       )
 
+      if (hasCustom) {
+        await stageModelGlbs(req.workDir, req.modelPaths)
+      }
+
       const serveUrl = hasCustom
         ? await buildDynamicEpisodeBundle(req.workDir, req.generatedScenes!, req.extraSceneFiles)
         : await getBundleLocation()
@@ -313,23 +529,48 @@ export function createRemotionProvider(): MediaProvider {
             chime: req.sfxPaths.chime ? assets.urlFor(req.sfxPaths.chime) : undefined,
           }
         : undefined
+      const sfxMap: Record<string, string | undefined> | undefined = req.sfxPaths
+        ? {
+            whoosh: req.sfxPaths.whoosh ? assets.urlFor(req.sfxPaths.whoosh) : undefined,
+            click: req.sfxPaths.click ? assets.urlFor(req.sfxPaths.click) : undefined,
+            impact: req.sfxPaths.impact ? assets.urlFor(req.sfxPaths.impact) : undefined,
+            chime: req.sfxPaths.chime ? assets.urlFor(req.sfxPaths.chime) : undefined,
+            riser: req.sfxPaths.riser ? assets.urlFor(req.sfxPaths.riser) : undefined,
+            mapPing: req.sfxPaths.mapPing ? assets.urlFor(req.sfxPaths.mapPing) : undefined,
+          }
+        : undefined
 
       try {
         if (hasCustom) {
           const inputProps = {
-            title: req.title ?? "Engineering Story",
+            episodeId: req.episodeId ?? 1,
+            assetBaseUrl: assets.baseUrl,
+            title: req.title ?? "Engineering Investigation",
             audioUrl: assets.urlFor(req.audioPath),
             musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
-            whooshUrl: sfx?.whoosh,
+            sfxMap,
+            beatTimings: req.beatTimings ?? [],
             durationSec,
-            words: req.words ?? [],
           }
-          const composition = await selectComposition({ serveUrl, id: "DynamicEpisode", inputProps })
-          await renderMedia({ composition, serveUrl, codec: "h264", outputLocation: req.outputPath, inputProps })
+          const composition = await selectComposition({
+            serveUrl,
+            id: "DynamicEpisode",
+            inputProps,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
+          })
+          await renderMedia({
+            composition,
+            serveUrl,
+            codec: "h264",
+            outputLocation: req.outputPath,
+            inputProps,
+            concurrency: 1,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
+          })
         } else if (useVfx && isVertical) {
           const inputProps: VfxShortProps = {
             title: req.title ?? "Engineering Short",
-            kicker: req.kicker ?? "ENGINEERING BRIEF",
+            kicker: req.kicker ?? "INVESTIGATIVE BRIEF",
             statValue: req.statValue,
             audioUrl: assets.urlFor(req.audioPath),
             musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
@@ -341,6 +582,7 @@ export function createRemotionProvider(): MediaProvider {
             serveUrl,
             id: "VfxShort",
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
           await renderMedia({
             composition,
@@ -348,6 +590,7 @@ export function createRemotionProvider(): MediaProvider {
             codec: "h264",
             outputLocation: req.outputPath,
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
         } else if (useVfx) {
           const inputProps: VfxEpisodeProps = {
@@ -356,13 +599,14 @@ export function createRemotionProvider(): MediaProvider {
             musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
             sfx,
             durationSec,
-            words: req.words ?? [],
+            words: [],
             scenes: req.vfxScenes ?? [],
           }
           const composition = await selectComposition({
             serveUrl,
             id: "VfxEpisode",
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
           await renderMedia({
             composition,
@@ -370,6 +614,7 @@ export function createRemotionProvider(): MediaProvider {
             codec: "h264",
             outputLocation: req.outputPath,
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
         } else if (isVertical) {
           const inputProps: ShortVideoProps = {
@@ -384,6 +629,7 @@ export function createRemotionProvider(): MediaProvider {
             serveUrl,
             id: "ShortVideo",
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
           await renderMedia({
             composition,
@@ -391,6 +637,7 @@ export function createRemotionProvider(): MediaProvider {
             codec: "h264",
             outputLocation: req.outputPath,
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
         } else {
           const inputProps: EpisodeVideoProps = {
@@ -398,7 +645,7 @@ export function createRemotionProvider(): MediaProvider {
             audioUrl: assets.urlFor(req.audioPath),
             musicUrl: req.musicPath ? assets.urlFor(req.musicPath) : undefined,
             durationSec,
-            words: req.words ?? [],
+            words: [],
             scenes: req.slides.map((s, i) => ({
               id: i + 1,
               imageUrl: assets.urlFor(s.imagePath),
@@ -416,6 +663,7 @@ export function createRemotionProvider(): MediaProvider {
             serveUrl,
             id: "EpisodeVideo",
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
           await renderMedia({
             composition,
@@ -423,6 +671,7 @@ export function createRemotionProvider(): MediaProvider {
             codec: "h264",
             outputLocation: req.outputPath,
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
         }
         return { durationSec: Number(durationSec.toFixed(2)) }
@@ -439,8 +688,8 @@ export function createRemotionProvider(): MediaProvider {
       if (!req.imagePath) {
         try {
           const inputProps: VfxThumbnailProps = {
-            title: req.title ?? "Engineering Story",
-            kicker: req.kicker ?? "ENGINEERING CASE STUDY",
+            title: req.title ?? "Engineering Investigation",
+            kicker: req.kicker ?? "3D DOCUMENTARY",
             statValue: req.statValue,
             statLabel: req.statLabel,
           }
@@ -448,6 +697,7 @@ export function createRemotionProvider(): MediaProvider {
             serveUrl,
             id: "VfxThumbnail",
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
           await renderStill({
             composition,
@@ -456,6 +706,7 @@ export function createRemotionProvider(): MediaProvider {
             imageFormat: "jpeg",
             jpegQuality: 92,
             inputProps: inputProps as unknown as Record<string, unknown>,
+            chromiumOptions: CHROMIUM_WEBGL_OPTS,
           })
           return
         } catch (err) {
@@ -467,14 +718,15 @@ export function createRemotionProvider(): MediaProvider {
       const assets = await startAssetServer(dirname(req.imagePath))
       try {
         const inputProps: ThumbnailProps = {
-          title: req.title ?? "Engineering Story",
-          kicker: req.kicker ?? "ENGINEERING CASE STUDY",
+          title: req.title ?? "Engineering Investigation",
+          kicker: req.kicker ?? "3D DOCUMENTARY",
           imageUrl: assets.urlFor(req.imagePath),
         }
         const composition = await selectComposition({
           serveUrl,
           id: "ThumbnailCard",
           inputProps: inputProps as unknown as Record<string, unknown>,
+          chromiumOptions: CHROMIUM_WEBGL_OPTS,
         })
         await renderStill({
           composition,
@@ -483,6 +735,7 @@ export function createRemotionProvider(): MediaProvider {
           imageFormat: "jpeg",
           jpegQuality: 92,
           inputProps: inputProps as unknown as Record<string, unknown>,
+          chromiumOptions: CHROMIUM_WEBGL_OPTS,
         })
       } catch (err) {
         if (err instanceof StageError) throw err

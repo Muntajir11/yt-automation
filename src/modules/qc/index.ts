@@ -39,11 +39,13 @@ export function runQcChecks(input: {
   const lower = input.script.fullNarration.toLowerCase()
   const foundCliches = BANNED_PHRASES.filter((p) => lower.includes(p))
 
+  const maxMainDur = Math.max(270, Math.round((input.topic.targetDurationSec || 165) * 1.45))
+
   const checks: QcCheck[] = [
     {
       name: "main_video_duration",
-      passed: input.video.durationSec >= 60 && input.video.durationSec <= 270,
-      detail: `${input.video.durationSec}s (allowed 60-270s; do not pad to 5+ min)`,
+      passed: input.video.durationSec >= 60 && input.video.durationSec <= maxMainDur,
+      detail: `${input.video.durationSec}s (allowed 60-${maxMainDur}s for target ${input.topic.targetDurationSec}s)`,
     },
     {
       name: "short_duration",

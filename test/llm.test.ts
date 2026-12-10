@@ -1,7 +1,7 @@
 import { describe, test } from "node:test"
 import assert from "node:assert/strict"
 import { StageError } from "../src/kernel/errors.js"
-import { completeJson, createGroqProvider, DEFAULT_GROQ_MODEL } from "../src/modules/llm/index.js"
+import { completeJson, createGeminiProvider, createGroqProvider, DEFAULT_GROQ_MODEL } from "../src/modules/llm/index.js"
 
 describe("groq llm provider", () => {
   test("missing API key fails as non-retryable", async () => {
@@ -61,5 +61,70 @@ describe("groq llm provider", () => {
       mk(503).complete({ messages: [{ role: "user", content: "hi" }] }),
       (err: unknown) => err instanceof StageError && err.retryable === true && /HTTP 503/.test(err.message),
     )
+  })
+
+  test("rotates to secondary Groq model when primary hits daily TPD 429 cap", async () => {
+    const modelsTried: string[] = []
+    const groq = createGroqProvider({
+      apiKey: () => "gsk_test",
+      fetchImpl: async (_url, init) => {
+        const b = JSON.parse(String(init?.body)) as { model: string }
+        modelsTried.push(b.model)
+        if (b.model === DEFAULT_GROQ_MODEL) {
+          return new Response(
+            JSON.stringify({ error: { message: "Rate limit reached on tokens per day (TPD). Please try again in 10m12s." } }),
+            { status: 429 },
+          )
+        }
+        return new Response(
+          JSON.stringify({ model: b.model, choices: [{ message: { content: "<think>ok</think>Rotated!" } }] }),
+          { status: 200 },
+        )
+      },
+    })
+
+    const res = await groq.complete({ messages: [{ role: "user", content: "hi" }] })
+    assert.equal(res.text, "Rotated!")
+    assert.equal(modelsTried.length, 2)
+    assert.notEqual(modelsTried[0], modelsTried[1])
+  })
+
+  test("gemini provider supports multimodal PNG inlineData and model rotation", async () => {
+    const seenUrls: string[] = []
+    let seenPayload: Record<string, unknown> = {}
+    const gemini = createGeminiProvider({
+      apiKey: () => "AIza_test",
+      models: ["gemini-3.5-flash", "gemini-flash-lite-latest"],
+      fetchImpl: async (url, init) => {
+        seenUrls.push(String(url))
+        seenPayload = JSON.parse(String(init?.body)) as Record<string, unknown>
+        if (seenUrls.length === 1) {
+          return new Response(JSON.stringify({ error: { message: "Model experiencing high demand" } }), { status: 503 })
+        }
+        return new Response(
+          JSON.stringify({
+            candidates: [{ content: { parts: [{ text: '{"score":9,"passed":true}' }] } }],
+            usageMetadata: { totalTokenCount: 42 },
+          }),
+          { status: 200 },
+        )
+      },
+    })
+
+    const { data, response } = await completeJson<{ score: number; passed: boolean }>(gemini, {
+      requireVision: true,
+      messages: [
+        {
+          role: "user",
+          content: "Critique frame",
+          images: [{ mimeType: "image/png", dataBase64: "iVBORw0KGgo=" }],
+        },
+      ],
+    })
+
+    assert.equal(seenUrls.length, 2)
+    assert.equal(data.score, 9)
+    assert.equal(response.model, "gemini-flash-lite-latest")
+    assert.ok(JSON.stringify(seenPayload).includes("inlineData"))
   })
 })

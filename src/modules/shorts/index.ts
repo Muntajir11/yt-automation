@@ -32,9 +32,10 @@ export const shortsModule: FactoryModule = {
         await writeFile(shortSrtPath, buildSrtFromText(script.shortScript.narration, voice.shortDurationSec, 5), "utf8")
         const outputPath = join(ctx.workDir, "short.mp4")
 
+        const allowNetwork = (await ctx.read("short-narration.wav")).length > 50_000
         const [sfxPaths, musicPath] = await Promise.all([
           ensureProceduralSfx(join(ctx.workDir, "sfx"), ctx.signal),
-          pickMusicTrack(ctx.episode.id, join(ctx.workDir, "music"), ctx.signal),
+          pickMusicTrack(ctx.episode.id, join(ctx.workDir, "music"), ctx.signal, allowNetwork),
         ])
 
         const { durationSec } = await ctx.call<MediaProvider, { durationSec: number }>("media", (m) =>
