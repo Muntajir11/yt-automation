@@ -12,7 +12,10 @@
 //   node --import tsx scripts/factory.ts rerun <id> <stage>          restart from a step (earlier outputs are kept)
 //   node --import tsx scripts/factory.ts cancel <id>
 //   node --import tsx scripts/factory.ts output <id>                 the exported episode folder and its files
+//   node --import tsx scripts/factory.ts download <id> <artifact> [file]   save an artifact (e.g. narration.wav,
+//                                                                    voice.json, narration.srt) to studio/episode-<id>/film/
 import { existsSync, readFileSync } from "node:fs"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 
 const PIPELINE = "episode-voiced"
@@ -220,6 +223,22 @@ switch (cmd) {
     if (!doc) fail(`episode ${id} has not been exported yet`)
     console.log(`folder: ${doc.folder}`)
     for (const f of doc.files) console.log(`  ${f}`)
+    break
+  }
+  case "download": {
+    needId()
+    const name = rest[1]
+    if (!name) fail("usage: factory.ts download <episodeId> <artifactName> [destFile]")
+    const art = [...(await detail(id)).artifacts].reverse().find((a) => a.name === name)
+    if (!art) fail(`episode ${id} has no artifact "${name}" yet`)
+    const res = await fetch(`${base}/api/artifacts/${art.id}`, { headers: { authorization: `Basic ${Buffer.from(`${email}:${password}`).toString("base64")}` } })
+    if (!res.ok) fail(`download of ${name} failed: ${res.status}`)
+    // Mastered narration is stored as MP3 under its .wav artifact name; save it with the extension it really has.
+    const fileName = res.headers.get("content-type") === "audio/mpeg" ? name.replace(/\.wav$/, ".mp3") : name
+    const dest = rest[2] ?? join(STUDIO, `episode-${id}`, "film", fileName)
+    await mkdir(join(dest, ".."), { recursive: true })
+    await writeFile(dest, Buffer.from(await res.arrayBuffer()))
+    console.log(`saved ${name} (${res.headers.get("content-type")}) -> ${dest}`)
     break
   }
   default:
