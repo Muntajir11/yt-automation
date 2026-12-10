@@ -246,3 +246,30 @@ describe("illustrations", () => {
     }
   })
 })
+
+describe("background music", () => {
+  test("never downloads online tracks unless MUSIC_ONLINE=on; falls back to the generated bed", async () => {
+    const { resolveDocumentaryMusicTrack } = await import("../src/modules/voice/audio.js")
+    const old = { ...process.env }
+    const musicDir = await mkdtemp(join(tmpdir(), "yf-music-"))
+    const dest = await mkdtemp(join(tmpdir(), "yf-music-out-"))
+    const realFetch = globalThis.fetch
+    let fetched = 0
+    globalThis.fetch = (async () => {
+      fetched++
+      return new Response("{}", { status: 500 })
+    }) as typeof fetch
+    try {
+      process.env.MUSIC_DIR = musicDir
+      delete process.env.MUSIC_ONLINE
+      const track = await resolveDocumentaryMusicTrack(11, dest, { allowNetwork: true })
+      assert.equal(fetched, 0)
+      assert.ok(!track || /ambient-drone\.wav$/.test(track))
+    } finally {
+      globalThis.fetch = realFetch
+      process.env = old
+      await rm(musicDir, { recursive: true, force: true })
+      await rm(dest, { recursive: true, force: true })
+    }
+  })
+})

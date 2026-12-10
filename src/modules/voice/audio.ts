@@ -270,9 +270,12 @@ export async function fetchCc0AmbientTrack(
 
 /**
  * Resolve background documentary score:
- * 1. User-curated tracks in `./music/` (top priority)
- * 2. Online CC0 / Public Domain dark ambient tracks cached in `./music/cc0-cache/`
- * 3. Evolving multi-stem dark documentary synth score synthesized via FFmpeg (offline fallback)
+ * 1. User-curated tracks in `./music/` (top priority; only files directly in that folder)
+ * 2. Evolving ambient score synthesized via FFmpeg (always safe)
+ *
+ * Online Archive.org "public domain" downloads are OFF by default: their licence tags are unreliable. In practice
+ * they returned a radio-commercials recording (a second voice talking under the narration) and a famous film
+ * theme (a Content ID claim waiting to happen). Set MUSIC_ONLINE=on only if you will check every track by ear.
  */
 export async function resolveDocumentaryMusicTrack(
   episodeId: number,
@@ -293,7 +296,7 @@ export async function resolveDocumentaryMusicTrack(
     }
   }
 
-  if (opts.allowNetwork !== false) {
+  if (opts.allowNetwork !== false && (process.env.MUSIC_ONLINE ?? "").trim().toLowerCase() === "on") {
     const cacheDir = join(musicRoot, "cc0-cache")
     const cc0Path = await fetchCc0AmbientTrack(episodeId, cacheDir, opts.signal)
     if (cc0Path && existsSync(cc0Path)) {
