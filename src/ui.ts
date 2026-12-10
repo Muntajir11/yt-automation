@@ -394,7 +394,7 @@ async function renderImageDropBoard(beatsArt) {
     setTimeout(() => { btn.textContent = old; }, 1200);
   };
   const all = $("copyAllPromptsBtn");
-  if (all) all.onclick = () => copy(prompts.map((p) => p.file + "\n" + p.prompt).join("\n\n"), all, "Copied!");
+  if (all) all.onclick = () => copy(prompts.map((p) => p.file + "\\n" + p.prompt).join("\\n\\n"), all, "Copied!");
   document.querySelectorAll(".copyPromptBtn").forEach((btn) => {
     btn.onclick = () => copy(prompts[Number(btn.dataset.i)].prompt, btn, "Copied!");
   });
