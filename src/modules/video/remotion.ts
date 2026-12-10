@@ -192,6 +192,11 @@ export async function renderScenePreviewStills(opts: {
   const primitivesSrc = resolve(here, "../../remotion/primitives.tsx")
   if (existsSync(primitivesSrc)) {
     await copyFile(primitivesSrc, join(appDir, "primitives.tsx"))
+    // Card engine + inlined world map live next to primitives so scenes can import './paper'.
+    for (const f of ["paper.tsx", "worldData.ts"]) {
+      const src = resolve(here, "../../remotion", f)
+      if (existsSync(src)) await copyFile(src, join(appDir, f))
+    }
   }
 
   const hasCatalog = Boolean(opts.extraFiles?.["asset-catalog.ts"])
@@ -353,6 +358,11 @@ async function buildDynamicEpisodeBundle(
   const primitivesSrc = resolve(here, "../../remotion/primitives.tsx")
   if (existsSync(primitivesSrc)) {
     await copyFile(primitivesSrc, join(appDir, "primitives.tsx"))
+    // Card engine + inlined world map live next to primitives so scenes can import './paper'.
+    for (const f of ["paper.tsx", "worldData.ts"]) {
+      const src = resolve(here, "../../remotion", f)
+      if (existsSync(src)) await copyFile(src, join(appDir, f))
+    }
   }
 
   const imports: string[] = []

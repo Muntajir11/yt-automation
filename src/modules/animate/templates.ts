@@ -19,6 +19,13 @@ export interface TemplateContext {
   modelKeys: ReadonlySet<string>
   /** Iconify icon names available in the catalog. */
   iconKeys: ReadonlySet<string>
+  /** `paper` (default): hand-drawn notebook cards. `dark`: the older dark broadcast look. */
+  look?: "paper" | "dark"
+}
+
+/** Catalog key under which beat `id`'s generated illustration is staged. */
+export function illustrationKeyFor(beatId: number): string {
+  return `beat-${beatId}`
 }
 
 const SHADERS = ["clay", "metallic", "xray", "wireframe"] as const
@@ -58,8 +65,8 @@ const HEADER = `import React from 'react'
 import { interpolate } from 'remotion'
 `
 
-function wrap(imports: string[], body: string): string {
-  return `${HEADER}import { ${imports.join(", ")} } from './primitives'
+function wrap(imports: string[], body: string, from: "./primitives" | "./paper" = "./primitives"): string {
+  return `${HEADER}import { ${imports.join(", ")} } from '${from}'
 export default function Scene({ frame, fps, durationInFrames }: { frame: number; fps: number; durationInFrames: number }) {
   // Slow push-in on every scene so nothing is ever a static slide.
   const push = interpolate(frame, [0, Math.max(1, durationInFrames)], [1, 1.025], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })
@@ -77,6 +84,11 @@ export function buildTemplateSceneCode(b: AlignedBeat, ctx: TemplateContext): st
   const v = ctx.index
   const kicker = b.act ?? undefined
   const heading = b.heading
+
+  if ((ctx.look ?? "paper") === "paper") {
+    const code = buildPaperScene(b, ctx, v, kicker, heading)
+    if (code) return code
+  }
 
   switch (b.sceneKind) {
     case "photo": {
@@ -200,4 +212,61 @@ export function buildTemplateSceneCode(b: AlignedBeat, ctx: TemplateContext): st
     ["HeadlineCard"],
     `      <HeadlineCard title={${lit(heading)}} kicker={${lit(kicker ?? "")}} ${icon ? `iconName={${lit(icon)}}` : ""} frame={frame} fps={fps} variant={${v}} />`,
   )
+}
+
+/** Paper-look scenes. Returns null when the beat's kind has no paper equivalent (falls through to the dark templates). */
+function buildPaperScene(b: AlignedBeat, ctx: TemplateContext, v: number, kicker: string | undefined, heading: string): string | null {
+  const P = (name: string, body: string) => wrap([name], body, "./paper")
+  switch (b.sceneKind) {
+    case "statement":
+      if (b.statement) {
+        return P(
+          "StatementCard",
+          `      <StatementCard text={${lit(b.statement.text)}} emphasis={${lit(b.statement.emphasis ?? [])}} ${b.statement.icon && ctx.iconKeys.has(b.statement.icon) ? `icon={${lit(b.statement.icon)}}` : ""} frame={frame} fps={fps} variant={${v}} />`,
+        )
+      }
+      return null
+    case "cta":
+      return P("CtaCard", `      <CtaCard text={${lit(b.statement?.text ?? "Like and subscribe.")}} frame={frame} fps={fps} />`)
+    case "flow":
+      return b.flow ? P("FlowCard", `      <FlowCard steps={${lit(b.flow.steps)}} title={${lit(b.flow.title ?? "")}} frame={frame} fps={fps} />`) : null
+    case "pie":
+      return b.pie ? P("PieCard", `      <PieCard slices={${lit(b.pie.slices)}} title={${lit(b.pie.title ?? "")}} frame={frame} fps={fps} />`) : null
+    case "split":
+      return b.split ? P("SplitCard", `      <SplitCard left={${lit(b.split.left)}} right={${lit(b.split.right)}} frame={frame} fps={fps} />`) : null
+    case "list":
+      return b.list ? P("ListCard", `      <ListCard items={${lit(b.list.items)}} title={${lit(b.list.title ?? "")}} frame={frame} fps={fps} />`) : null
+    case "map":
+      return b.map
+        ? P(
+            "MapCard",
+            `      <MapCard highlight={${lit(b.map.highlight ?? [])}} pins={${lit(b.map.pins ?? [])}} ${b.map.route ? `route={${lit(b.map.route)}}` : ""} title={${lit(b.map.title ?? "")}} frame={frame} fps={fps} />`,
+          )
+        : null
+    case "illustration": {
+      const key = illustrationKeyFor(b.id)
+      if (b.illustration && ctx.photoKeys.has(key)) {
+        return P(
+          "IllustrationPlate",
+          `      <IllustrationPlate imageKey={${lit(key)}} frame={frame} fps={fps} durationInFrames={durationInFrames} motion={${lit(b.illustration.motion ?? (["push", "pan-left", "pull", "pan-right", "rise"] as const)[v % 5])}} caption={${lit(b.illustration.caption ?? "")}} />`,
+        )
+      }
+      // No image yet: say the idea in words instead of showing a hole.
+      return P("StatementCard", `      <StatementCard text={${lit(b.illustration?.caption || heading)}} emphasis={[]} frame={frame} fps={fps} variant={${v}} />`)
+    }
+    case "stat":
+      return b.stat ? P("StatCardPaper", `      <StatCardPaper value={${lit(b.stat.value)}} label={${lit(b.stat.label)}} frame={frame} fps={fps} variant={${v}} />`) : null
+    case "compare":
+      return b.bars ? P("BarsCardPaper", `      <BarsCardPaper bars={${lit(b.bars)}} title={${lit(heading)}} frame={frame} fps={fps} />`) : null
+    case "timeline":
+      return b.timeline ? P("TimelineCardPaper", `      <TimelineCardPaper items={${lit(b.timeline)}} title={${lit(heading)}} frame={frame} fps={fps} />`) : null
+    case "quote":
+      return b.quote ? P("QuoteCardPaper", `      <QuoteCardPaper text={${lit(b.quote.text)}} attribution={${lit(b.quote.attribution)}} frame={frame} fps={fps} />`) : null
+    case "chapter-card":
+    case "headline":
+    case undefined:
+      return P("StatementCard", `      <StatementCard text={${lit(heading)}} emphasis={[]} frame={frame} fps={fps} variant={${v}} />`)
+    default:
+      return null
+  }
 }

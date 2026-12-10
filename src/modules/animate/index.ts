@@ -10,6 +10,7 @@ import { formatSkillsPrompt } from "../../kernel/skills.js"
 import { buildTemplateSceneCode } from "./templates.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import * as Primitives from "../../remotion/primitives.js"
+import * as Paper from "../../remotion/paper.js"
 import {
   BASELINE_DOCUMENTARY_ICONS,
   buildAssetCatalogModuleTs,
@@ -177,6 +178,7 @@ function cleanCode(raw: string): string {
 const validationStage: React.FC<{ children?: React.ReactNode; overlay?: React.ReactNode }> = ({ children, overlay }) =>
   React.createElement("div", null, children, overlay)
 const validationPhoto: React.FC<{ caption?: string }> = ({ caption }) => React.createElement("div", null, caption ?? "photo")
+const validationPaper = { ...Paper, IllustrationPlate: validationPhoto }
 const validationPrimitives = {
   ...Primitives,
   Studio3DStage: validationStage,
@@ -189,8 +191,8 @@ export function validateSceneCode(code: string): string | null {
   if (/\b(fetch|XMLHttpRequest|window\.|document\.|localStorage|eval\(|Function\(|require\()/.test(code)) {
     return "forbidden browser/network API"
   }
-  if (/from\s+['"](?!(?:react|remotion|lucide-react|\.\/primitives)['"])/.test(code)) {
-    return "forbidden external import; only import from 'react', 'remotion', 'lucide-react', and './primitives'"
+  if (/from\s+['"](?!(?:react|remotion|lucide-react|\.\/primitives|\.\/paper)['"])/.test(code)) {
+    return "forbidden external import; only import from 'react', 'remotion', 'lucide-react', './primitives' and './paper'"
   }
   if (!/\b(interpolate|spring|easeOutCubic|easeInOutCubic|Studio3DStage|MapFlyover3D|D3TelemetryChart|ActChapterCard)\b/.test(code)) {
     return "scene must be genuinely animated using Remotion timing or 3D/Map/D3 studio primitives"
@@ -240,6 +242,7 @@ export function validateSceneCode(code: string): string | null {
       if (id === "remotion") return remotionShim
       if (id === "lucide-react") return LucideIcons
       if (id === "./primitives") return validationPrimitives
+      if (id === "./paper") return validationPaper
       throw new Error(`disallowed import "${id}"`)
     }
     const fn = new Function("require", "module", "exports", "React", outputText)

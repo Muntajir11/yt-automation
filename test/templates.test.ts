@@ -72,6 +72,39 @@ describe("template scenes", () => {
   })
 })
 
+describe("paper-look cards", () => {
+  const paperCases: [string, Partial<AlignedBeat>][] = [
+    ["statement", { sceneKind: "statement", statement: { text: "Sit still for three hours and your legs fail.", emphasis: ["three", "fail"], icon: "lucide:cpu" } }],
+    ["cta", { sceneKind: "cta", statement: { text: "Like and subscribe." } }],
+    ["flow", { sceneKind: "flow", flow: { title: "Pump", steps: [{ label: "Squeeze" }, { label: "Valves shut", icon: "lucide:cpu" }, { label: "Blood climbs" }] } }],
+    ["pie", { sceneKind: "pie", pie: { slices: [{ label: "A", value: 70 }, { label: "B", value: 30 }] } }],
+    ["split", { sceneKind: "split", split: { left: { title: "Still", verdict: "no" }, right: { title: "Moving", note: "stayed open", verdict: "yes" } } }],
+    ["list", { sceneKind: "list", list: { items: ["one", "two", "three"] } }],
+    ["map", { sceneKind: "map", map: { highlight: ["Egypt"], pins: [{ label: "Cairo", lon: 31.2, lat: 30 }], route: { from: [31.2, 30], to: [12.5, 41.9], label: "far" } } }],
+    ["stat", { sceneKind: "stat", stat: { value: "2.6%", label: "swelling" } }],
+    ["compare", { sceneKind: "compare", bars: [{ label: "A", value: 2.6 }, { label: "B", value: 0.15, highlight: true }] }],
+    ["timeline", { sceneKind: "timeline", timeline: [{ time: "1", label: "a" }, { time: "2", label: "b" }, { time: "3", label: "c" }] }],
+    ["quote", { sceneKind: "quote", quote: { text: "A short quote.", attribution: "Someone" } }],
+    ["headline", { sceneKind: "headline" }],
+    ["no-kind", {}],
+    ["illustration-without-image", { sceneKind: "illustration", illustration: { prompt: "a cat on a table", caption: "The cat" } }],
+  ]
+  for (const [name, beat] of paperCases) {
+    test(`${name} paper scene validates and renders`, () => {
+      const code = buildTemplateSceneCode(base(beat), ctx({ look: "paper" }))
+      assert.equal(validateSceneCode(code), null)
+      assert.match(code, /from '\.\/paper'/)
+    })
+  }
+
+  test("illustration with a staged image uses the illustration plate", () => {
+    const code = buildTemplateSceneCode(base({ id: 7, sceneKind: "illustration", illustration: { prompt: "p" } }), ctx({ look: "paper", photoKeys: new Set(["beat-7"]) }))
+    assert.match(code, /IllustrationPlate/)
+    assert.match(code, /imageKey=\{"beat-7"\}/)
+    assert.equal(validateSceneCode(code), null)
+  })
+})
+
 describe("script style rules", () => {
   test("slop phrase finder catches machine-sounding filler, including curly apostrophes", () => {
     assert.deepEqual(findSlopPhrases("Let’s dive into a game-changer."), ["let's dive", "game-changer"])

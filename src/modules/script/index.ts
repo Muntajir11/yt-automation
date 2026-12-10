@@ -16,6 +16,14 @@ export type BeatSceneKind =
   | "photo"
   | "quote"
   | "headline"
+  | "statement"
+  | "flow"
+  | "pie"
+  | "split"
+  | "list"
+  | "map"
+  | "illustration"
+  | "cta"
 
 export interface BeatStat {
   /** Display value, e.g. "$375M", "36.5 s", "1912", "78%". */
@@ -42,6 +50,46 @@ export interface BeatChart {
 export interface BeatQuote {
   text: string
   attribution: string
+}
+export interface BeatStatement {
+  text: string
+  /** Words to colour and underline. */
+  emphasis?: string[]
+  icon?: string
+}
+export interface BeatFlow {
+  title?: string
+  steps: { label: string; icon?: string }[]
+}
+export interface BeatPie {
+  title?: string
+  slices: { label: string; value: number }[]
+}
+export interface BeatSplitSide {
+  title: string
+  note?: string
+  verdict?: "yes" | "no"
+}
+export interface BeatSplit {
+  left: BeatSplitSide
+  right: BeatSplitSide
+}
+export interface BeatList {
+  title?: string
+  items: string[]
+}
+export interface BeatFlatMap {
+  title?: string
+  /** Country names to fill (matched against Natural Earth names, e.g. "Egypt", "United States of America"). */
+  highlight?: string[]
+  pins?: { label: string; lon: number; lat: number }[]
+  route?: { from: [number, number]; to: [number, number]; label?: string }
+}
+export interface BeatIllustration {
+  /** What the generated or supplied illustration should show (scene description, no style words). */
+  prompt: string
+  motion?: "push" | "pull" | "pan-left" | "pan-right" | "rise"
+  caption?: string
 }
 export type BeatFoleyCue = "whoosh" | "impact" | "chime" | "riser" | "mapPing" | "click"
 
@@ -81,6 +129,14 @@ export interface ScriptBeat {
   photoQuery?: string
   /** `quote` scenes: a short, real, attributable quote from the research. */
   quote?: BeatQuote
+  /** Paper-look cards. */
+  statement?: BeatStatement
+  flow?: BeatFlow
+  pie?: BeatPie
+  split?: BeatSplit
+  list?: BeatList
+  map?: BeatFlatMap
+  illustration?: BeatIllustration
   estimatedSec: number
 }
 
@@ -139,6 +195,14 @@ const VALID_SCENE_KINDS = new Set<BeatSceneKind>([
   "photo",
   "quote",
   "headline",
+  "statement",
+  "flow",
+  "pie",
+  "split",
+  "list",
+  "map",
+  "illustration",
+  "cta",
 ])
 
 function str(v: unknown, max = 120): string | undefined {
@@ -206,13 +270,116 @@ function parseBeatQuote(v: unknown): BeatQuote | undefined {
   return text && attribution ? { text, attribution } : undefined
 }
 
+
+function parseLonLat(v: unknown): [number, number] | undefined {
+  if (!Array.isArray(v) || v.length < 2) return undefined
+  const lon = Number(v[0])
+  const lat = Number(v[1])
+  return Number.isFinite(lon) && Number.isFinite(lat) && Math.abs(lon) <= 180 && Math.abs(lat) <= 90 ? [lon, lat] : undefined
+}
+
+function parseBeatStatement(v: unknown): BeatStatement | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const text = str(o.text, 140)
+  if (!text) return undefined
+  const emphasis = Array.isArray(o.emphasis) ? o.emphasis.filter((e): e is string => typeof e === "string" && e.trim() !== "").map((e) => e.trim().slice(0, 24)).slice(0, 4) : undefined
+  const icon = typeof o.icon === "string" && /^[a-z0-9-]+:[a-z0-9-]+$/i.test(o.icon.trim()) ? o.icon.trim().toLowerCase() : undefined
+  return { text, emphasis: emphasis && emphasis.length ? emphasis : undefined, icon }
+}
+
+function parseBeatFlow(v: unknown): BeatFlow | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  if (!Array.isArray(o.steps)) return undefined
+  const steps = o.steps
+    .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+    .map((x) => ({
+      label: str(x.label, 22) ?? "",
+      icon: typeof x.icon === "string" && /^[a-z0-9-]+:[a-z0-9-]+$/i.test(x.icon.trim()) ? x.icon.trim().toLowerCase() : undefined,
+    }))
+    .filter((x) => x.label !== "")
+    .slice(0, 5)
+  return steps.length >= 2 ? { title: str(o.title, 48), steps } : undefined
+}
+
+function parseBeatPie(v: unknown): BeatPie | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  if (!Array.isArray(o.slices)) return undefined
+  const slices = o.slices
+    .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+    .map((x) => ({ label: str(x.label, 24) ?? "", value: Number(x.value) }))
+    .filter((x) => x.label !== "" && Number.isFinite(x.value) && x.value > 0)
+    .slice(0, 5)
+  return slices.length >= 2 ? { title: str(o.title, 48), slices } : undefined
+}
+
+function parseSplitSide(v: unknown): BeatSplitSide | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const title = str(o.title, 30)
+  if (!title) return undefined
+  return { title, note: str(o.note, 70), verdict: o.verdict === "yes" || o.verdict === "no" ? o.verdict : undefined }
+}
+
+function parseBeatSplit(v: unknown): BeatSplit | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const left = parseSplitSide(o.left)
+  const right = parseSplitSide(o.right)
+  return left && right ? { left, right } : undefined
+}
+
+function parseBeatList(v: unknown): BeatList | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  if (!Array.isArray(o.items)) return undefined
+  const items = o.items.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim().slice(0, 40)).slice(0, 5)
+  return items.length >= 2 ? { title: str(o.title, 48), items } : undefined
+}
+
+function parseBeatFlatMap(v: unknown): BeatFlatMap | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const highlight = Array.isArray(o.highlight) ? o.highlight.filter((x): x is string => typeof x === "string" && x.trim() !== "").map((x) => x.trim()).slice(0, 6) : undefined
+  const pins = Array.isArray(o.pins)
+    ? o.pins
+        .filter((x): x is Record<string, unknown> => typeof x === "object" && x !== null)
+        .map((x) => ({ label: str(x.label, 22) ?? "", lon: Number(x.lon), lat: Number(x.lat) }))
+        .filter((x) => x.label !== "" && Number.isFinite(x.lon) && Number.isFinite(x.lat) && Math.abs(x.lon) <= 180 && Math.abs(x.lat) <= 90)
+        .slice(0, 4)
+    : undefined
+  let route: BeatFlatMap["route"]
+  if (typeof o.route === "object" && o.route !== null) {
+    const r = o.route as Record<string, unknown>
+    const from = parseLonLat(r.from)
+    const to = parseLonLat(r.to)
+    if (from && to) route = { from, to, label: str(r.label, 30) }
+  }
+  if (!(highlight && highlight.length) && !(pins && pins.length) && !route) return undefined
+  return { title: str(o.title, 48), highlight: highlight?.length ? highlight : undefined, pins: pins?.length ? pins : undefined, route }
+}
+
+function parseBeatIllustration(v: unknown): BeatIllustration | undefined {
+  if (typeof v !== "object" || v === null) return undefined
+  const o = v as Record<string, unknown>
+  const prompt = str(o.prompt, 400)
+  if (!prompt) return undefined
+  const motion = ["push", "pull", "pan-left", "pan-right", "rise"].includes(String(o.motion)) ? (o.motion as BeatIllustration["motion"]) : undefined
+  return { prompt, motion, caption: str(o.caption, 60) }
+}
+
 /**
  * A scene kind is only kept when the data it needs is actually present; otherwise the beat degrades to a
  * plain `headline` scene so the renderer never has to invent content.
  */
 function resolveSceneKind(
   kind: BeatSceneKind | undefined,
-  b: Pick<ScriptBeat, "stat" | "bars" | "timeline" | "chart" | "photoQuery" | "quote" | "mapCoords" | "model3dQuery">,
+  b: Pick<
+    ScriptBeat,
+    "stat" | "bars" | "timeline" | "chart" | "photoQuery" | "quote" | "mapCoords" | "model3dQuery" | "statement" | "flow" | "pie" | "split" | "list" | "map" | "illustration"
+  >,
 ): BeatSceneKind | undefined {
   switch (kind) {
     case "stat":
@@ -229,6 +396,20 @@ function resolveSceneKind(
       return b.quote ? kind : "headline"
     case "3d-map":
       return b.mapCoords ? kind : "headline"
+    case "statement":
+      return b.statement ? kind : "headline"
+    case "flow":
+      return b.flow ? kind : "headline"
+    case "pie":
+      return b.pie ? kind : "headline"
+    case "split":
+      return b.split ? kind : "headline"
+    case "list":
+      return b.list ? kind : "headline"
+    case "map":
+      return b.map ? kind : "headline"
+    case "illustration":
+      return b.illustration ? kind : "headline"
     default:
       return kind
   }
@@ -330,7 +511,17 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
       const chart = parseBeatChart(b.chart)
       const photoQuery = str(b.photoQuery, 60)
       const quote = parseBeatQuote(b.quote)
-      const resolvedKind = resolveSceneKind(sceneKind, { stat, bars, timeline, chart, photoQuery, quote, mapCoords, model3dQuery })
+      const statement = parseBeatStatement(b.statement)
+      const flow = parseBeatFlow(b.flow)
+      const pie = parseBeatPie(b.pie)
+      const split = parseBeatSplit(b.split)
+      const list = parseBeatList(b.list)
+      const flatMap = parseBeatFlatMap(b.map)
+      const illustration = parseBeatIllustration(b.illustration)
+      const resolvedKind = resolveSceneKind(sceneKind, {
+        stat, bars, timeline, chart, photoQuery, quote, mapCoords, model3dQuery,
+        statement, flow, pie, split, list, map: flatMap, illustration,
+      })
 
       const words = countWords(narration)
       return {
@@ -343,6 +534,13 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
         chart: resolvedKind === "d3-telemetry" ? chart : undefined,
         photoQuery: resolvedKind === "photo" ? photoQuery : undefined,
         quote: resolvedKind === "quote" ? quote : undefined,
+        statement: resolvedKind === "statement" || resolvedKind === "cta" ? statement : undefined,
+        flow: resolvedKind === "flow" ? flow : undefined,
+        pie: resolvedKind === "pie" ? pie : undefined,
+        split: resolvedKind === "split" ? split : undefined,
+        list: resolvedKind === "list" ? list : undefined,
+        map: resolvedKind === "map" ? flatMap : undefined,
+        illustration: resolvedKind === "illustration" ? illustration : undefined,
         heading,
         narration,
         visualCue,
