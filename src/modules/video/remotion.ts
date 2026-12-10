@@ -173,6 +173,8 @@ export async function renderScenePreviewStills(opts: {
   modelPaths?: Record<string, string>
   photoPaths?: Record<string, string>
   outDir: string
+  /** Render scale (e.g. 4/3 for a 2560x1440 channel banner from the 1920x1080 composition). */
+  scale?: number
 }): Promise<{ midPng: Buffer; latePng: Buffer; midPath: string; latePath: string }> {
   const previewWork = join(opts.workDir, `qa-scene-${opts.sceneIndex + 1}`)
   const appDir = join(previewWork, "app")
@@ -304,6 +306,7 @@ registerRoot(Root)
       imageFormat: "png",
       inputProps,
       chromiumOptions: CHROMIUM_WEBGL_OPTS,
+      ...(opts.scale ? { scale: opts.scale } : {}),
     })
 
     const [midPng, latePng] = await Promise.all([readFile(midPath), readFile(latePath)])
