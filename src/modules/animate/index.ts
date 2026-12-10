@@ -194,6 +194,15 @@ function cleanCode(raw: string): string {
  * Compile and dry-run render a generated TSX scene at frame=0, 45, 180 in Node SSR
  * to guarantee zero syntax errors, zero missing variables, and valid React output before WebGL render.
  */
+/**
+ * The real 3D/Map stages call `useVideoConfig()` (and mount WebGL/MapLibre), which only works inside a
+ * registered Remotion <Composition />. For static validation we swap those two for lightweight stubs that
+ * still render `overlay` + `children`, so the scene's own code is exercised without a composition.
+ */
+const validationStage: React.FC<{ children?: React.ReactNode; overlay?: React.ReactNode }> = ({ children, overlay }) =>
+  React.createElement("div", null, children, overlay)
+const validationPrimitives = { ...Primitives, Studio3DStage: validationStage, MapFlyover3D: validationStage }
+
 export function validateSceneCode(code: string): string | null {
   if (!code.includes("export default")) return "must contain `export default function Scene(...)`"
   if (/\b(fetch|XMLHttpRequest|window\.|document\.|localStorage|eval\(|Function\(|require\()/.test(code)) {
@@ -249,7 +258,7 @@ export function validateSceneCode(code: string): string | null {
       if (id === "react") return React
       if (id === "remotion") return remotionShim
       if (id === "lucide-react") return LucideIcons
-      if (id === "./primitives") return Primitives
+      if (id === "./primitives") return validationPrimitives
       throw new Error(`disallowed import "${id}"`)
     }
     const fn = new Function("require", "module", "exports", "React", outputText)
