@@ -128,3 +128,10 @@ describe("groq llm provider", () => {
     assert.ok(JSON.stringify(seenPayload).includes("inlineData"))
   })
 })
+
+import { firstJsonValue } from "../src/modules/llm/types.js"
+test("firstJsonValue keeps the first complete object when the model adds text after it", () => {
+  assert.equal(firstJsonValue('{"a":"x}y","b":[1,{"c":2}]}\n{"extra":true}'), '{"a":"x}y","b":[1,{"c":2}]}')
+  assert.equal(firstJsonValue('note: [1,2] then'), "[1,2]")
+  assert.equal(firstJsonValue("no json"), null)
+})

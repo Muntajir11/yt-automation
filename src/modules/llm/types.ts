@@ -68,9 +68,43 @@ export async function completeJson<T = unknown>(
       try {
         return { data: JSON.parse(cleaned.slice(firstBrace, lastBrace + 1)) as T, response }
       } catch {
+        // fall through
+      }
+    }
+    // Model wrote a complete JSON object and then more text (a second object, notes): keep the first one.
+    const first = firstJsonValue(cleaned)
+    if (first) {
+      try {
+        return { data: JSON.parse(first) as T, response }
+      } catch {
         // fall through to original error
       }
     }
     throw new Error(`LLM returned invalid JSON: ${err instanceof Error ? err.message : String(err)}`)
   }
+}
+
+/** The first complete top-level JSON object or array in `text` (string- and escape-aware), or null. */
+export function firstJsonValue(text: string): string | null {
+  const start = text.search(/[[{]/)
+  if (start < 0) return null
+  let depth = 0
+  let inString = false
+  let escaped = false
+  for (let i = start; i < text.length; i++) {
+    const c = text[i]!
+    if (inString) {
+      if (escaped) escaped = false
+      else if (c === "\\") escaped = true
+      else if (c === '"') inString = false
+      continue
+    }
+    if (c === '"') inString = true
+    else if (c === "{" || c === "[") depth++
+    else if (c === "}" || c === "]") {
+      depth--
+      if (depth === 0) return text.slice(start, i + 1)
+    }
+  }
+  return null
 }
