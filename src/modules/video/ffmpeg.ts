@@ -32,6 +32,8 @@ export interface RenderVideoRequest {
   modelPaths?: Record<string, string>
   /** `photoKey` -> cached Wikimedia photo on disk. */
   photoPaths?: Record<string, string>
+  /** `paper` renders scenes on their own paper background (no dark particles/header/vignette overlay). */
+  look?: "paper" | "dark"
   beatTimings?: { id: number; startSec: number; speechEndSec: number; endSec: number }[]
   sfxPaths?: ProceduralSfxPaths
   audioPath: string

@@ -7,7 +7,8 @@ import { transformSync } from "esbuild"
 import * as LucideIcons from "lucide-react"
 import { StageError } from "../../kernel/errors.js"
 import { formatSkillsPrompt } from "../../kernel/skills.js"
-import { buildTemplateSceneCode } from "./templates.js"
+import type { BeatsDoc } from "../director/index.js"
+import { buildTemplateSceneCode, illustrationKeyFor } from "./templates.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import * as Primitives from "../../remotion/primitives.js"
 import * as Paper from "../../remotion/paper.js"
@@ -62,6 +63,8 @@ export interface AnimatedScenesDoc {
   photoPaths?: Record<string, string>
   /** Attribution lines for every photo used (Commons licences require credit). */
   credits?: string[]
+  /** Scene look the episode was built with; the video stage uses it to drop the dark overlays for paper scenes. */
+  look?: "paper" | "dark"
 }
 
 export interface SceneBriefItem {
@@ -510,8 +513,35 @@ export function buildMasterScenePrompt(title: string, scenesDir: string, beats: 
     .join("\n")
 }
 
+/** Finds `beat-07.png`-style files in the episode's image folder and turns them into catalog entries (key `beat-<id>`). */
+async function loadDroppedIllustrations(dir: string | undefined, beatIds: number[]): Promise<CachedPhoto[]> {
+  if (!dir || !existsSync(dir)) return []
+  const files = await readdir(dir).catch(() => [] as string[])
+  const wanted = new Set(beatIds)
+  const found = new Map<number, CachedPhoto>()
+  for (const f of files) {
+    const m = f.match(/^(?:beat[-_ ]?)?0*(\d+)\.(png|jpe?g|webp)$/i)
+    if (!m) continue
+    const id = Number(m[1])
+    if (!wanted.has(id) || found.has(id)) continue
+    const ext = m[2]!.toLowerCase().startsWith("p") ? "png" : "jpg"
+    found.set(id, {
+      key: illustrationKeyFor(id),
+      query: f,
+      title: f,
+      credit: "",
+      sourceUrl: "",
+      ext,
+      localPath: join(dir, f),
+      width: 1920,
+      height: 1080,
+    })
+  }
+  return [...found.values()]
+}
+
 async function prefetchEpisodeReadyAssets(
-  script: ScriptDoc,
+  script: { beats: readonly Pick<ScriptBeat, "model3dQuery" | "photoQuery" | "iconifyIcons" | "flow" | "statement">[] },
   allowNetwork: boolean,
   log: (msg: string) => void,
   signal: AbortSignal,
@@ -524,8 +554,12 @@ async function prefetchEpisodeReadyAssets(
   const photoQueries = [...new Set(script.beats.map((b) => b.photoQuery?.trim()).filter((q): q is string => Boolean(q)))]
   const requestedIcons = [
     ...BASELINE_DOCUMENTARY_ICONS,
-    ...script.beats.flatMap((b) => b.iconifyIcons ?? []),
-  ]
+    ...script.beats.flatMap((b) => [
+      ...(b.iconifyIcons ?? []),
+      ...(b.flow?.steps.map((st) => st.icon) ?? []),
+      b.statement?.icon,
+    ]),
+  ].filter((i): i is string => typeof i === "string" && i !== "")
 
   log(
     `pre-fetching assets (${photoQueries.length} real photo queries, ${distinct3dQueries.length} 3D model queries, ${new Set(requestedIcons).size} Iconify vectors)...`,
@@ -568,18 +602,33 @@ export const animateModule: FactoryModule = {
       name: "scenes.template",
       description:
         "Deterministic scene builder: turns each script beat's data (photo query, stat, bars, timeline, chart, map coords) into a Remotion scene. No LLM code generation, no vision-QA loop, no token cost.",
-      needs: ["script.json", "voice.json"],
+      needs: ["script.json", "voice.json", "beats.json"],
       produces: ["scenes.json"],
       defaults: { maxAttempts: 2, timeoutMs: 600_000 },
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
-        const aligned = alignBeatsToWords(script, voice)
+        const beatsDoc = await ctx.readJson<BeatsDoc>("beats.json")
+        const aligned: AlignedBeat[] = beatsDoc.beats
 
         // Tiny mocked narration (unit tests) must not hit the network.
         const isRealRun = ctx.episode.params.skipAssets !== true && voice.mainDurationSec >= 20
 
-        const { assets, modelPaths, photoPaths } = await prefetchEpisodeReadyAssets(script, isRealRun, (m) => ctx.log(m), ctx.signal)
+        const prefetched = await prefetchEpisodeReadyAssets({ beats: aligned }, isRealRun, (m) => ctx.log(m), ctx.signal)
+        const { modelPaths } = prefetched
+        const photoPaths = { ...prefetched.photoPaths }
+        const assets: EpisodeReadyAssets = { ...prefetched.assets, photos: [...(prefetched.assets.photos ?? [])] }
+
+        // Illustrations you generated yourself (Gemini app / Flow) and dropped into the episode's image folder.
+        const dropped = await loadDroppedIllustrations(beatsDoc.imagesDir, aligned.map((b) => b.id))
+        for (const ph of dropped) {
+          assets.photos!.push(ph)
+          photoPaths[ph.key] = ph.localPath
+        }
+        const wantedIll = aligned.filter((b) => b.sceneKind === "illustration").length
+        if (wantedIll > 0) {
+          ctx.log(`illustrations: ${dropped.length}/${wantedIll} found${beatsDoc.imagesDir ? ` in ${beatsDoc.imagesDir}` : ""}${dropped.length < wantedIll ? " (missing ones render as text cards)" : ""}`)
+        }
         const catalogTs = buildAssetCatalogModuleTs(assets)
 
         const photoKeys = new Set((assets.photos ?? []).map((p) => p.key))
@@ -588,7 +637,7 @@ export const animateModule: FactoryModule = {
 
         const scenes: GeneratedScene[] = aligned.map((b, i) => {
           const durationSec = Number(Math.max(1.5, b.endSec - b.startSec).toFixed(2))
-          const tctx = { index: i, total: aligned.length, photoKeys, modelKeys, iconKeys }
+          const tctx = { index: i, total: aligned.length, photoKeys, modelKeys, iconKeys, look: ctx.episode.params.look === "dark" ? ("dark" as const) : ("paper" as const) }
           let code = buildTemplateSceneCode(b, tctx)
           let err = validateSceneCode(code)
           if (err) {
@@ -597,11 +646,13 @@ export const animateModule: FactoryModule = {
             err = validateSceneCode(code)
             if (err) throw new StageError(`template scene ${i + 1} failed validation even as headline card: ${err}`, false)
           }
+          // Paper look: a soft tick when a card appears, a whoosh on every third illustration, otherwise silence.
+          const paperFoley = b.sceneKind === "illustration" ? (i % 3 === 0 ? ("whoosh" as const) : undefined) : ("click" as const)
           return {
             id: b.id,
             act: b.act,
             sceneKind: b.sceneKind,
-            foley: b.foley,
+            foley: b.foley ?? (tctx.look === "paper" ? paperFoley : undefined),
             heading: b.heading,
             narration: b.narration,
             startSec: b.startSec,
@@ -625,7 +676,8 @@ export const animateModule: FactoryModule = {
           extraFiles: { "asset-catalog.ts": catalogTs },
           modelPaths: Object.keys(modelPaths).length > 0 ? modelPaths : undefined,
           photoPaths: Object.keys(photoPaths).length > 0 ? photoPaths : undefined,
-          credits: (assets.photos ?? []).map((p) => `${p.title} — ${p.credit} (${p.sourceUrl})`),
+          look: ctx.episode.params.look === "dark" ? "dark" : "paper",
+          credits: (assets.photos ?? []).filter((p) => p.credit).map((p) => `${p.title} — ${p.credit} (${p.sourceUrl})`),
         }
         await ctx.writeJson("scenes.json", doc)
       },

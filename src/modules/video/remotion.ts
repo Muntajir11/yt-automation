@@ -331,6 +331,7 @@ async function buildDynamicEpisodeBundle(
   workDir: string,
   scenes: NonNullable<RenderVideoRequest["generatedScenes"]>,
   extraFiles?: Record<string, string>,
+  look: "paper" | "dark" = "dark",
 ): Promise<string> {
   const appDir = join(workDir, "dyn-remotion")
   await mkdir(appDir, { recursive: true })
@@ -373,7 +374,8 @@ async function buildDynamicEpisodeBundle(
     const file = `Scene${String(i + 1).padStart(2, "0")}.tsx`
     await writeFile(join(appDir, file), s.code, "utf8")
     imports.push(`import Scene${i + 1} from "./${file}"`)
-    const foleyKey = s.foley ?? "whoosh"
+    // Dark look: every scene gets a whoosh. Paper look: only the sounds a beat asked for (a tick on cards, an occasional whoosh).
+    const foleyKey = s.foley ?? (look === "paper" ? "" : "whoosh")
     const actText = JSON.stringify(s.act ?? "")
     sceneTable.push(
       `  { id: ${s.id}, startSec: ${s.startSec}, endSec: ${s.endSec}, foley: ${JSON.stringify(foleyKey)}, act: ${actText}, Comp: Scene${i + 1} },`,
@@ -409,6 +411,8 @@ const SceneRunner: React.FC<{
   )
 }
 
+const PAPER_LOOK = ${look === "paper"}
+
 const DynamicEpisode: React.FC<{
   episodeId: number
   assetBaseUrl: string
@@ -434,21 +438,21 @@ const DynamicEpisode: React.FC<{
     <EpisodeAssetContext.Provider value={{ assetBaseUrl, models: READY_3D_MODELS, icons: READY_ICONIFY_SVGS, photos: READY_PHOTOS, palette }}>
       <AbsoluteFill
         style={{
-          backgroundColor: palette.bg,
-          backgroundImage: \`linear-gradient(\${palette.grid} 1px, transparent 1px), linear-gradient(90deg, \${palette.grid} 1px, transparent 1px)\`,
+          backgroundColor: PAPER_LOOK ? "#f6f0e0" : palette.bg,
+          backgroundImage: PAPER_LOOK ? undefined : \`linear-gradient(\${palette.grid} 1px, transparent 1px), linear-gradient(90deg, \${palette.grid} 1px, transparent 1px)\`,
           backgroundSize: "56px 56px",
           backgroundPosition: \`\${gridShift}px \${gridShift}px\`,
         }}
       >
-        <ParticleField count={24} color={palette.primary} />
+        {PAPER_LOOK ? null : <ParticleField count={24} color={palette.primary} />}
 
         {/* Hairline documentary progress indicator */}
-        <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: "rgba(255,255,255,0.06)", zIndex: 40 }}>
+        {PAPER_LOOK ? null : <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 3, background: "rgba(255,255,255,0.06)", zIndex: 40 }}>
           <div style={{ width: \`\${progress}%\`, height: "100%", background: \`linear-gradient(90deg, \${palette.primary}, \${palette.secondary})\` }} />
-        </div>
+        </div>}
 
         {/* Subtle editorial chapter header (never intrusive, zero bottom karaoke captions) */}
-        <div
+        {PAPER_LOOK ? null : <div
           style={{
             position: "absolute",
             top: 22,
@@ -467,13 +471,13 @@ const DynamicEpisode: React.FC<{
         >
           <span>{activeScene?.act ? \`\${activeScene.act} · \${title}\` : title}</span>
           <span>{String(Math.floor(nowSec / 60)).padStart(2, "0")}:{String(Math.floor(nowSec % 60)).padStart(2, "0")}</span>
-        </div>
+        </div>}
 
         {SCENES.map((s, i) => {
           const from = Math.max(0, Math.round(s.startSec * fps))
           const nextFrom = i < SCENES.length - 1 ? Math.round(SCENES[i + 1]!.startSec * fps) : durationInFrames
           const len = Math.max(fps, nextFrom - from)
-          const foleyUrl = sfxMap?.[s.foley] ?? sfxMap?.whoosh
+          const foleyUrl = s.foley ? (sfxMap?.[s.foley] ?? sfxMap?.whoosh) : undefined
           const foleyVol = s.foley === "impact" ? 0.36 : s.foley === "riser" ? 0.32 : 0.22
           return (
             <Sequence key={s.id} from={from} durationInFrames={len}>
@@ -482,7 +486,7 @@ const DynamicEpisode: React.FC<{
           )
         })}
 
-        <CinemaVfxOverlay />
+        {PAPER_LOOK ? null : <CinemaVfxOverlay />}
         {audioUrl ? <Audio src={audioUrl} /> : null}
         {musicUrl ? (
           <Audio
@@ -570,7 +574,7 @@ export function createRemotionProvider(): MediaProvider {
       }
 
       const serveUrl = hasCustom
-        ? await buildDynamicEpisodeBundle(req.workDir, req.generatedScenes!, req.extraSceneFiles)
+        ? await buildDynamicEpisodeBundle(req.workDir, req.generatedScenes!, req.extraSceneFiles, req.look)
         : await getBundleLocation()
       const assets = await startAssetServer(req.workDir)
       const sfx: SfxUrls | undefined = req.sfxPaths

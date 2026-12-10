@@ -275,7 +275,7 @@ function getKokoroInstance(): Promise<KokoroTTS> {
 /**
  * Embedded Kokoro-82M ONNX CPU TTS provider (`kokoro-js`).
  * Runs 100% inside Node.js on CPU — zero Python, zero GPU, zero API limits.
- * Defaults to authoritative British documentary voice `bm_george`.
+ * Defaults to `af_heart`, the highest-graded Kokoro voice.
  */
 export function createKokoroLocalProvider(opts: { defaultVoice?: string } = {}): TtsProvider {
   return {
@@ -283,9 +283,9 @@ export function createKokoroLocalProvider(opts: { defaultVoice?: string } = {}):
       const clean = req.text.replace(/\s+/g, " ").trim()
       if (!clean) throw new StageError("TTS input text is empty", false)
 
-      const requested = req.voice ?? opts.defaultVoice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "bm_george")
-      const voice = (VALID_KOKORO_VOICES.has(requested) ? requested : "bm_george") as "bm_george"
-      const speed = req.speed ?? 0.96
+      const requested = req.voice ?? opts.defaultVoice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "af_heart")
+      const voice = (VALID_KOKORO_VOICES.has(requested) ? requested : "af_heart") as "bm_george"
+      const speed = req.speed ?? 1.0
 
       try {
         const tts = await getKokoroInstance()
@@ -453,7 +453,7 @@ export function createKokoroProvider(opts: { baseUrl?: () => string; defaultVoic
 
   return {
     async synthesize(req: TtsRequest): Promise<TtsResult> {
-      const voice = req.voice ?? opts.defaultVoice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "bm_george")
+      const voice = req.voice ?? opts.defaultVoice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "af_heart")
       const res = await fetchImpl(`${getUrl()}/v1/audio/speech`, {
         method: "POST",
         headers: { "content-type": "application/json" },
@@ -599,7 +599,7 @@ export function createEdgeTtsProvider(opts: { defaultVoice?: string } = {}): Tts
   }
 }
 
-const PAUSE_BETWEEN_BEATS_SEC = 0.45
+const PAUSE_BETWEEN_BEATS_SEC = 0.3
 
 export const voiceModule: FactoryModule = {
   name: "voice",
@@ -764,7 +764,7 @@ export const voiceModule: FactoryModule = {
         const manifest: VoiceManifest = {
           mainDurationSec: Number(mainDurationSec.toFixed(2)),
           shortDurationSec: Number(short.durationSec.toFixed(2)),
-          voice: voice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "bm_george"),
+          voice: voice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "af_heart"),
           mainWords,
           shortWords,
           beatTimings: beatTimings.length > 0 ? beatTimings : undefined,

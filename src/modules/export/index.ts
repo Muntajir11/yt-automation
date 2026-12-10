@@ -89,6 +89,7 @@ export const exportModule: FactoryModule = {
         { stage: "research" },
         { stage: "script" },
         { stage: "voice" },
+        { stage: "beats" },
         { stage: "scenes.template" },
         { stage: "video" },
         { stage: "shorts" },
@@ -117,6 +118,26 @@ export const exportModule: FactoryModule = {
       ],
     },
     {
+      name: "episode-illustrated",
+      description:
+        "Automatic up to the cut: after the beat plan it writes images/episode-<id>/PROMPTS.md and pauses so you can generate the illustrations (Gemini app / Flow), save them as beat-NN.png and press Approve. Missing images fall back to text cards.",
+      steps: [
+        { stage: "trends" },
+        { stage: "topics" },
+        { stage: "research" },
+        { stage: "script" },
+        { stage: "voice" },
+        { stage: "beats" },
+        { gate: "images.drop" },
+        { stage: "scenes.template" },
+        { stage: "video" },
+        { stage: "shorts" },
+        { stage: "thumbnail" },
+        { stage: "qc" },
+        { stage: "export" },
+      ],
+    },
+    {
       name: "episode-reviewed",
       description: "Same automatic pipeline, pausing for human review after topics and script.",
       steps: [
@@ -127,6 +148,7 @@ export const exportModule: FactoryModule = {
         { stage: "script" },
         { gate: "script.review" },
         { stage: "voice" },
+        { stage: "beats" },
         { stage: "scenes.template" },
         { stage: "video" },
         { stage: "shorts" },

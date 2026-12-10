@@ -161,7 +161,8 @@ export interface ScriptDoc {
 }
 
 /** Average documentary narration pace (~145 words per minute including beat pauses). */
-const WORDS_PER_SEC = 2.35
+/** Spoken pace of the default voice at speed 1.0 (about 150 words per minute including short breaths). */
+const WORDS_PER_SEC = 2.5
 
 export function countWords(text: string): number {
   const m = text.trim().match(/\S+/g)
@@ -457,6 +458,85 @@ export function findSlopPhrases(text: string): string[] {
 }
 const VALID_FOLEY = new Set<BeatFoleyCue>(["whoosh", "impact", "chime", "riser", "mapPing", "click"])
 
+/** Visual data of one beat (everything except id/narration/timing). Shared by the script stage and the director. */
+export type BeatVisualFields = Omit<ScriptBeat, "id" | "heading" | "narration" | "visualCue" | "estimatedSec" | "act">
+
+/** Reads a model-written beat object into validated visual fields; the scene kind degrades to `headline` when its data is missing. */
+export function parseBeatVisualFields(b: Record<string, unknown>): BeatVisualFields {
+  const sceneKind: BeatSceneKind | undefined =
+    typeof b.sceneKind === "string" && VALID_SCENE_KINDS.has(b.sceneKind as BeatSceneKind)
+      ? (b.sceneKind as BeatSceneKind)
+      : undefined
+  const model3dQuery =
+    typeof b.model3dQuery === "string" && b.model3dQuery.trim() ? b.model3dQuery.trim().slice(0, 40) : undefined
+
+  let mapCoords: BeatMapCoords | undefined
+  if (typeof b.mapCoords === "object" && b.mapCoords !== null) {
+    const mc = b.mapCoords as Record<string, unknown>
+    const from = parseLngLat(mc.from)
+    if (from) {
+      const to = parseLngLat(mc.to) ?? undefined
+      mapCoords = {
+        from,
+        to,
+        fromLabel: typeof mc.fromLabel === "string" && mc.fromLabel.trim() ? mc.fromLabel.trim() : undefined,
+        toLabel: typeof mc.toLabel === "string" && mc.toLabel.trim() ? mc.toLabel.trim() : undefined,
+        zoomFrom: Number.isFinite(Number(mc.zoomFrom)) ? Number(mc.zoomFrom) : undefined,
+        zoomTo: Number.isFinite(Number(mc.zoomTo)) ? Number(mc.zoomTo) : undefined,
+      }
+    }
+  }
+
+  const iconifyIcons = Array.isArray(b.iconifyIcons)
+    ? b.iconifyIcons
+        .filter((x): x is string => typeof x === "string" && /^[a-z0-9-]+:[a-z0-9-]+$/i.test(x.trim()))
+        .map((x) => x.trim().toLowerCase())
+        .slice(0, 4)
+    : undefined
+
+  const foley =
+    typeof b.foley === "string" && VALID_FOLEY.has(b.foley as BeatFoleyCue) ? (b.foley as BeatFoleyCue) : undefined
+
+  const stat = parseBeatStat(b.stat)
+  const bars = parseBeatBars(b.bars)
+  const timeline = parseBeatTimeline(b.timeline)
+  const chart = parseBeatChart(b.chart)
+  const photoQuery = str(b.photoQuery, 60)
+  const quote = parseBeatQuote(b.quote)
+  const statement = parseBeatStatement(b.statement)
+  const flow = parseBeatFlow(b.flow)
+  const pie = parseBeatPie(b.pie)
+  const split = parseBeatSplit(b.split)
+  const list = parseBeatList(b.list)
+  const flatMap = parseBeatFlatMap(b.map)
+  const illustration = parseBeatIllustration(b.illustration)
+  const resolvedKind = resolveSceneKind(sceneKind, {
+    stat, bars, timeline, chart, photoQuery, quote, mapCoords, model3dQuery,
+    statement, flow, pie, split, list, map: flatMap, illustration,
+  })
+
+  return {
+    sceneKind: resolvedKind,
+    stat: resolvedKind === "stat" ? stat : undefined,
+    bars: resolvedKind === "compare" ? bars : undefined,
+    timeline: resolvedKind === "timeline" ? timeline : undefined,
+    chart: resolvedKind === "d3-telemetry" ? chart : undefined,
+    photoQuery: resolvedKind === "photo" ? photoQuery : undefined,
+    quote: resolvedKind === "quote" ? quote : undefined,
+    statement: resolvedKind === "statement" || resolvedKind === "cta" ? statement : undefined,
+    flow: resolvedKind === "flow" ? flow : undefined,
+    pie: resolvedKind === "pie" ? pie : undefined,
+    split: resolvedKind === "split" ? split : undefined,
+    list: resolvedKind === "list" ? list : undefined,
+    map: resolvedKind === "map" ? flatMap : undefined,
+    illustration: resolvedKind === "illustration" ? illustration : undefined,
+    model3dQuery,
+    mapCoords,
+    iconifyIcons: iconifyIcons && iconifyIcons.length > 0 ? iconifyIcons : undefined,
+    foley,
+  }
+}
+
 export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: ResearchBrief): ScriptDoc {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
     throw new StageError("script output must be a JSON object", true)
@@ -468,93 +548,26 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
     .filter((b): b is Record<string, unknown> => typeof b === "object" && b !== null)
     .map((b, i) => {
       const narration = typeof b.narration === "string" ? b.narration.trim() : ""
-      const visualCue = typeof b.visualCue === "string" ? b.visualCue.trim() : ""
+      const visualCue = typeof b.visualCue === "string" && b.visualCue.trim() ? b.visualCue.trim() : typeof b.heading === "string" ? b.heading.trim() : ""
       const heading = typeof b.heading === "string" && b.heading.trim() ? b.heading.trim() : `Beat ${i + 1}`
       const act = typeof b.act === "string" && b.act.trim() ? b.act.trim() : undefined
-      const sceneKind: BeatSceneKind | undefined =
-        typeof b.sceneKind === "string" && VALID_SCENE_KINDS.has(b.sceneKind as BeatSceneKind)
-          ? (b.sceneKind as BeatSceneKind)
-          : undefined
-      const model3dQuery =
-        typeof b.model3dQuery === "string" && b.model3dQuery.trim() ? b.model3dQuery.trim().slice(0, 40) : undefined
-
-      let mapCoords: BeatMapCoords | undefined
-      if (typeof b.mapCoords === "object" && b.mapCoords !== null) {
-        const mc = b.mapCoords as Record<string, unknown>
-        const from = parseLngLat(mc.from)
-        if (from) {
-          const to = parseLngLat(mc.to) ?? undefined
-          mapCoords = {
-            from,
-            to,
-            fromLabel: typeof mc.fromLabel === "string" && mc.fromLabel.trim() ? mc.fromLabel.trim() : undefined,
-            toLabel: typeof mc.toLabel === "string" && mc.toLabel.trim() ? mc.toLabel.trim() : undefined,
-            zoomFrom: Number.isFinite(Number(mc.zoomFrom)) ? Number(mc.zoomFrom) : undefined,
-            zoomTo: Number.isFinite(Number(mc.zoomTo)) ? Number(mc.zoomTo) : undefined,
-          }
-        }
-      }
-
-      const iconifyIcons = Array.isArray(b.iconifyIcons)
-        ? b.iconifyIcons
-            .filter((x): x is string => typeof x === "string" && /^[a-z0-9-]+:[a-z0-9-]+$/i.test(x.trim()))
-            .map((x) => x.trim().toLowerCase())
-            .slice(0, 4)
-        : undefined
-
-      const foley =
-        typeof b.foley === "string" && VALID_FOLEY.has(b.foley as BeatFoleyCue) ? (b.foley as BeatFoleyCue) : undefined
-
-      const stat = parseBeatStat(b.stat)
-      const bars = parseBeatBars(b.bars)
-      const timeline = parseBeatTimeline(b.timeline)
-      const chart = parseBeatChart(b.chart)
-      const photoQuery = str(b.photoQuery, 60)
-      const quote = parseBeatQuote(b.quote)
-      const statement = parseBeatStatement(b.statement)
-      const flow = parseBeatFlow(b.flow)
-      const pie = parseBeatPie(b.pie)
-      const split = parseBeatSplit(b.split)
-      const list = parseBeatList(b.list)
-      const flatMap = parseBeatFlatMap(b.map)
-      const illustration = parseBeatIllustration(b.illustration)
-      const resolvedKind = resolveSceneKind(sceneKind, {
-        stat, bars, timeline, chart, photoQuery, quote, mapCoords, model3dQuery,
-        statement, flow, pie, split, list, map: flatMap, illustration,
-      })
+      const visual = parseBeatVisualFields(b)
 
       const words = countWords(narration)
       return {
         id: i + 1,
         act,
-        sceneKind: resolvedKind,
-        stat: resolvedKind === "stat" ? stat : undefined,
-        bars: resolvedKind === "compare" ? bars : undefined,
-        timeline: resolvedKind === "timeline" ? timeline : undefined,
-        chart: resolvedKind === "d3-telemetry" ? chart : undefined,
-        photoQuery: resolvedKind === "photo" ? photoQuery : undefined,
-        quote: resolvedKind === "quote" ? quote : undefined,
-        statement: resolvedKind === "statement" || resolvedKind === "cta" ? statement : undefined,
-        flow: resolvedKind === "flow" ? flow : undefined,
-        pie: resolvedKind === "pie" ? pie : undefined,
-        split: resolvedKind === "split" ? split : undefined,
-        list: resolvedKind === "list" ? list : undefined,
-        map: resolvedKind === "map" ? flatMap : undefined,
-        illustration: resolvedKind === "illustration" ? illustration : undefined,
         heading,
         narration,
         visualCue,
-        model3dQuery,
-        mapCoords,
-        iconifyIcons: iconifyIcons && iconifyIcons.length > 0 ? iconifyIcons : undefined,
-        foley,
+        ...visual,
         estimatedSec: Math.max(4, Math.round(words / WORDS_PER_SEC)),
       }
     })
-    .filter((b) => b.narration !== "" && b.visualCue !== "")
+    .filter((b) => b.narration !== "")
 
   if (beats.length < 3) {
-    throw new StageError("script output must contain at least 3 beats with narration and visualCue", true)
+    throw new StageError("script output must contain at least 3 sections with narration", true)
   }
 
   const rawShort = typeof obj.shortScript === "object" && obj.shortScript !== null ? (obj.shortScript as Record<string, unknown>) : null
@@ -594,7 +607,8 @@ export const scriptModule: FactoryModule = {
   stages: [
     {
       name: "script",
-      description: "Writes a conversational explainer script with per-beat visual data (real-photo queries, stats, bars, timelines, charts, map coords), then lints it for machine-sounding phrases.",
+      description:
+        "Writes a conversational, first-person explainer as 6-10 narration sections (the director stage later cuts them into 2-3 s visual beats), then lints it for machine-sounding phrases.",
       needs: ["topic.json", "research.json"],
       produces: ["script.json", "narration.txt"],
       defaults: { maxAttempts: 3, timeoutMs: 180_000 },
@@ -603,45 +617,32 @@ export const scriptModule: FactoryModule = {
         const research = await ctx.readJson<ResearchBrief>("research.json")
 
         const targetWords = Math.round(topic.targetDurationSec * WORDS_PER_SEC)
-        const minWords = Math.max(220, Math.round(targetWords * 0.85))
-        const maxWords = Math.min(1800, Math.round(targetWords * 1.15))
-
-        // Target ~8-9 seconds per visual beat (e.g. 16-22 beats for 2.5-3 min; 50-60 beats for 9 min)
-        const minBeats = Math.max(14, Math.round(topic.targetDurationSec / 10.5))
-        const maxBeats = Math.min(64, Math.max(minBeats + 4, Math.round(topic.targetDurationSec / 7.5)))
+        const minWords = Math.max(200, Math.round(targetWords * 0.9))
+        const maxWords = Math.min(520, Math.round(targetWords * 1.08))
+        const minSections = Math.max(6, Math.round(topic.targetDurationSec / 24))
+        const maxSections = Math.min(11, minSections + 3)
 
         const factsBlock = research.keyFacts.map((f, i) => `${i + 1}. ${f.fact} (${f.sourceTitle})`).join("\n")
 
         const system = [
-          "You write narration for a small explainer channel that sounds like one curious, well-read person talking to a friend, not like a press release and not like an AI.",
+          "You write the narration for a small, trusted explainer channel. The narrator is ONE curious, honest person talking to a friend. Not a press release, not a lecture, not an AI.",
           "Return ONLY a valid JSON object matching the requested schema.",
           "",
           "VOICE (this matters most):",
-          "- Write for the EAR. Contractions (it's, didn't, that's). Short sentences mixed with the occasional longer one. Read every line aloud in your head.",
-          "- Open Beat 1 inside a specific moment or a surprising concrete fact (a date, a place, a number), never a generic hook or a greeting.",
-          "- Every beat carries at least one concrete detail: a number, a name, a place, a date, a thing you could photograph.",
-          "- Take a position where the facts support it. Say what is still unknown or disputed, plainly. Admitting uncertainty is what makes a narrator sound human.",
-          "- Prefer plain verbs over abstractions. Cut adjectives like 'incredible', 'massive', 'revolutionary'. No rhetorical question stacks. No 'not just X, but Y' pattern more than once.",
-          `- NEVER use stock phrases such as: ${SLOP_PHRASES.slice(0, 14).map((p) => `'${p}'`).join(", ")}, or similar. No calls to subscribe. Do not end with a moral or a slogan; end on the most concrete, forward-looking fact.`,
+          "- Write for the EAR, in the first person where natural (\"I\", \"you\", \"we\"). Contractions everywhere. Short sentences, with the occasional longer one. Read every line aloud in your head.",
+          "- Open on a specific, surprising fact or moment (a number, a place, a date), never a greeting and never \"today we'll\".",
+          "- Every section carries at least one concrete detail: a number, a name, a place, a date, a thing you could photograph.",
+          "- Be honest. Say what is legend, what is disputed, what nobody knows. A line like \"but I have to be honest about this\" is what makes a narrator sound human.",
+          "- Build a story: a question, a twist, then the real answer. Use turn markers sparingly and vary them (\"here's where it gets strange\", \"but that isn't the whole story\"). End on one concrete, forward-looking fact or a question for the viewer, not a moral and not a slogan.",
+          "- Plain verbs. Cut adjectives like 'incredible', 'massive', 'revolutionary'. No rhetorical question stacks. At most one 'not just X, but Y'.",
+          `- NEVER use stock phrases such as: ${SLOP_PHRASES.slice(0, 14).map((p) => `'${p}'`).join(", ")}, or similar. Never ask the viewer to subscribe in the narration.`,
           "",
           "FACTS:",
-          "- Use ONLY the verified facts in the research brief. Never invent statistics, dates, quotes or names. If a beat needs data you do not have, use a simpler scene kind.",
+          "- Use ONLY the verified facts in the research brief. Never invent statistics, dates, quotes or names. If you do not have a number, say it without one.",
           "",
           "STRUCTURE:",
-          "- Cold open on the news hook, then 2-3 short chapters that explain the mechanism/history, then what happens next. Use 1-2 `chapter-card` beats at most.",
-          `- Break the script into ${minBeats} to ${maxBeats} tight beats (~14-24 words / 6-9 seconds each). Never exceed ${topic.targetDurationSec + 25} seconds of total narration.`,
-          "",
-          "VISUALS (pick the kind that SHOWS the sentence; vary them, never use the same kind three beats in a row; use real photos wherever one plausibly exists):",
-          "  * `photo`: a REAL photo/document/diagram from Wikimedia Commons. Needs `photoQuery` (2-5 words naming the actual subject: a place, building, object, person, event). Best for the opening and for anything physical.",
-          "  * `stat`: one big number. Needs `stat` {value, label}, both taken from the facts.",
-          "  * `compare`: 2-4 bars drawn to scale. Needs `bars` [{label, value, displayValue}] using real figures with the same unit.",
-          "  * `timeline`: 3-5 dated steps. Needs `timeline` [{time, label}].",
-          "  * `d3-telemetry`: a line/area chart. Needs `chart` {title, unit, data:[{label,value}] (3-8 real points), optional threshold}.",
-          "  * `3d-map`: a 3D map flyover of a real place. Needs `mapCoords` {from:[lng,lat], to?:[lng,lat], fromLabel, toLabel} (LONGITUDE FIRST).",
-          "  * `3d-model`: a 3D object (needs `model3dQuery`, 1-2 noun words like 'cargo ship', 'satellite', 'server rack').",
-          "  * `quote`: a short real quote from the research. Needs `quote` {text, attribution}. Only if the facts contain one.",
-          "  * `chapter-card`: a minimal section title (`act` + `heading`).",
-          "  * `headline`: big text card, the fallback when no data or image fits.",
+          `- Write ${minSections} to ${maxSections} narration sections. Each section is one flowing paragraph of 3-5 sentences (about 28-55 spoken words). A later step cuts every section into 2-3 second visual beats, so make each sentence carry one clear, showable idea.`,
+          `- Total spoken length: ${minWords}-${maxWords} words (about ${topic.targetDurationSec} seconds). Never longer than ${topic.targetDurationSec + 20} seconds.`,
         ].join("\n")
 
         const userLines = [
@@ -650,9 +651,7 @@ export const scriptModule: FactoryModule = {
           `Angle: ${topic.angle}`,
           topic.trend ? `Why it is trending now: "${topic.trend.title}" (${topic.trend.source})` : "",
           `Narrative structure: ${topic.structure}`,
-          `Visual mix: ${topic.visualStyle}`,
           `Music mood: ${topic.musicMood}`,
-          `Target main script length: ${minWords}-${maxWords} spoken words across ${minBeats}-${maxBeats} beats (~${topic.targetDurationSec} seconds).`,
           "",
           `Research summary: ${research.summary}`,
           `Surprising detail: ${research.surprisingDetail}`,
@@ -665,28 +664,12 @@ export const scriptModule: FactoryModule = {
           "{",
           '  "title": "final concise title that states the question or claim in plain words (under 68 chars)",',
           '  "beats": [',
-          "    {",
-          '      "act": "COLD OPEN" | "PART 1" | "PART 2" | "PART 3",',
-          '      "sceneKind": "photo" | "stat" | "compare" | "timeline" | "d3-telemetry" | "3d-map" | "3d-model" | "quote" | "chapter-card" | "headline",',
-          '      "heading": "concise 2-4 word scene title",',
-          '      "narration": "14-24 spoken words for this exact beat",',
-          '      "visualCue": "one line on what the viewer sees and why it matches the words",',
-          '      "photoQuery": "(photo only) 2-5 word Wikimedia Commons search",',
-          '      "stat": { "value": "36.5 s", "label": "short label" } (stat only),',
-          '      "bars": [{ "label": "A", "value": 40, "displayValue": "40 GW", "highlight": true }] (compare only),',
-          '      "timeline": [{ "time": "1969", "label": "what happened" }] (timeline only),',
-          '      "chart": { "title": "…", "unit": "%", "data": [{ "label": "2019", "value": 12 }] } (d3-telemetry only),',
-          '      "mapCoords": { "from": [lng, lat], "to": [lng, lat], "fromLabel": "…", "toLabel": "…" } (3d-map only),',
-          '      "model3dQuery": "(3d-model only) 1-2 word object",',
-          '      "quote": { "text": "…", "attribution": "Name, role" } (quote only),',
-          '      "iconifyIcons": ["lucide:cpu"] (optional, 1-2 valid prefix:name icons),',
-          '      "foley": "whoosh" | "impact" | "chime" | "riser" | "mapPing" | "click" (optional, sparing)',
-          "    }",
+          '    { "heading": "2-4 word section label", "narration": "28-55 spoken words, 3-5 sentences, flowing" }',
           "  ],",
           '  "shortScript": {',
           '    "title": "standalone Short title",',
-          '    "narration": "65-110 spoken words making one complete point, same human voice rules",',
-          '    "visualCue": "visual direction for the Short"',
+          '    "narration": "65-110 spoken words making one complete point, same voice rules",',
+          '    "visualCue": "one line of visual direction"',
           "  },",
           '  "description": "2-3 plain sentences for the YouTube description (sources appended automatically)"',
           "}",
@@ -721,7 +704,7 @@ export const scriptModule: FactoryModule = {
           }
         }
         if (!doc) throw new StageError("script generation produced no document", true)
-        ctx.log(`model=${modelUsed} beats=${doc.beats.length} words=${doc.wordCount} est=${doc.estimatedDurationSec}s kinds=${[...new Set(doc.beats.map((b) => b.sceneKind ?? "auto"))].join(",")}`)
+        ctx.log(`model=${modelUsed} sections=${doc.beats.length} words=${doc.wordCount} est=${doc.estimatedDurationSec}s`)
         await ctx.writeJson("script.json", doc)
         await ctx.write("narration.txt", doc.fullNarration, "text/plain; charset=utf-8")
       },

@@ -7,6 +7,7 @@ import { packBundle, unpackBundle } from "../src/kernel/bundle.js"
 import type { FactoryModule } from "../src/kernel/types.js"
 import { animateModule, validateSceneCode, type AnimatedScenesDoc, type SceneBriefDoc } from "../src/modules/animate/index.js"
 import { fetchIconifyIcons, fetchReadyModel3D } from "../src/modules/assets/index.js"
+import { directorModule } from "../src/modules/director/index.js"
 import { exportModule, type ExportManifest } from "../src/modules/export/index.js"
 import type { LlmProvider } from "../src/modules/llm/index.js"
 import { picturesModule, type ImageProvider } from "../src/modules/pictures/index.js"
@@ -318,6 +319,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       scriptModule,
       animateModule,
       voiceModule,
+      directorModule,
       picturesModule,
       videoModule,
       shortsModule,
@@ -339,7 +341,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       // 1-click end-to-end: topics -> research -> script -> storyboard -> voice -> video -> shorts -> thumbnail -> qc -> export
       await kernel.drain()
       const d = await kernel.detail(ep.id)
-      assert.equal(d.episode.status, "done")
+      assert.equal(d.episode.status, "done", JSON.stringify(d.runs.filter((r) => r.error).map((r) => ({ stage: r.stage, error: r.error }))))
 
       const expArt = await kernel.store.latestArtifact(ep.id, "export.json")
       assert.ok(expArt)
@@ -451,6 +453,7 @@ export default function Scene({ frame, durationInFrames }: { frame: number; fps:
       scriptModule,
       animateModule,
       voiceModule,
+      directorModule,
       videoModule,
       shortsModule,
       thumbnailModule,

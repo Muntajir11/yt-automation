@@ -352,12 +352,52 @@ async function loadDetail() {
     renderSceneBriefBoard(briefArt);
   }
 
+  // Image prompt sheet for the illustrated pipeline (copy prompts into the Gemini app / Flow, save as beat-NN.png)
+  const beatsArt = [...d.artifacts].reverse().find((a) => a.name === "beats.json");
+  if (beatsArt && e.currentStage === "images.drop") {
+    renderImageDropBoard(beatsArt);
+  }
+
   // Render Director's Prompt Sheet for cinema episodes (1-click Copy for Nano Banana 3 + Veo 3.1)
   const conceptArt = [...d.artifacts].reverse().find((a) => a.name === "concept.json");
   const shotlistArt = [...d.artifacts].reverse().find((a) => a.name === "shotlist.json");
   if (conceptArt || shotlistArt) {
     renderCinemaBoard(e.id, conceptArt, shotlistArt);
   }
+}
+
+async function renderImageDropBoard(beatsArt) {
+  const host = $("cinemaBoard");
+  if (!host) return;
+  const doc = await fetch("/api/artifacts/" + beatsArt.id).then((r) => r.json());
+  const prompts = doc.imagePrompts || [];
+  const rows = prompts.map((p, i) =>
+    '<tr>' +
+    '<td class="mono"><strong>' + esc(p.file) + '</strong></td>' +
+    '<td style="font-size:12px">' + esc(p.scene) + '</td>' +
+    '<td><button class="sm copyPromptBtn" data-i="' + i + '">Copy prompt</button></td>' +
+    '</tr>'
+  ).join("");
+  host.innerHTML =
+    '<div class="card">' +
+      '<div class="row" style="justify-content:space-between;margin-bottom:8px">' +
+        '<div><h2 style="margin:0">Illustrations (' + prompts.length + ')</h2>' +
+        '<div class="muted mono">Generate each picture (16:9), save it as the file name shown into <strong>' + esc(doc.imagesDir || "images/episode-N") + '</strong>, then click Approve Gate. Missing pictures become text cards.</div></div>' +
+        '<button class="primary" id="copyAllPromptsBtn">Copy all prompts</button>' +
+      '</div>' +
+      '<table><thead><tr><th>Save as</th><th>Scene</th><th></th></tr></thead><tbody>' + rows + '</tbody></table>' +
+    '</div>';
+  const copy = async (text, btn, label) => {
+    await navigator.clipboard.writeText(text);
+    const old = btn.textContent;
+    btn.textContent = label;
+    setTimeout(() => { btn.textContent = old; }, 1200);
+  };
+  const all = $("copyAllPromptsBtn");
+  if (all) all.onclick = () => copy(prompts.map((p) => p.file + "\n" + p.prompt).join("\n\n"), all, "Copied!");
+  document.querySelectorAll(".copyPromptBtn").forEach((btn) => {
+    btn.onclick = () => copy(prompts[Number(btn.dataset.i)].prompt, btn, "Copied!");
+  });
 }
 
 async function renderSceneBriefBoard(briefArt) {
