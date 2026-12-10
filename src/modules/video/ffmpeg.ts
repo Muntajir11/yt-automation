@@ -44,6 +44,8 @@ export interface RenderVideoRequest {
   width: number
   height: number
   signal?: AbortSignal
+  /** Called as frames render, so the stage can log visible progress. */
+  onProgress?: (info: { renderedFrames: number; totalFrames: number; encodedFrames: number }) => void
 }
 
 export interface RenderThumbnailRequest {

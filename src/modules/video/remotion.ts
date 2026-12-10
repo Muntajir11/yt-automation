@@ -2,6 +2,7 @@ import { createReadStream, existsSync, statSync } from "node:fs"
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises"
 import { createServer, type Server } from "node:http"
 import type { AddressInfo } from "node:net"
+import { cpus } from "node:os"
 import { dirname, extname, join, relative, resolve, sep } from "node:path"
 import { fileURLToPath } from "node:url"
 import { bundle } from "@remotion/bundler"
@@ -26,6 +27,13 @@ const MIME: Record<string, string> = {
 }
 
 const CHROMIUM_WEBGL_OPTS = { gl: "angle" as const }
+
+/** Parallel Chromium tabs for the main render. WebGL scenes are heavy, so stay well below the core count. */
+function renderConcurrency(): number {
+  const n = Number((process.env.RENDER_CONCURRENCY ?? "").trim())
+  if (Number.isInteger(n) && n >= 1) return Math.min(n, 12)
+  return Math.max(2, Math.min(4, Math.floor(cpus().length / 4)))
+}
 
 let cachedBundle: Promise<string> | null = null
 
@@ -598,8 +606,11 @@ export function createRemotionProvider(): MediaProvider {
             codec: "h264",
             outputLocation: req.outputPath,
             inputProps,
-            concurrency: 1,
+            // Parallel browser tabs: the default of 1 left 15 of 16 cores idle. Tune with RENDER_CONCURRENCY.
+            concurrency: renderConcurrency(),
             chromiumOptions: CHROMIUM_WEBGL_OPTS,
+            onProgress: (p) =>
+              req.onProgress?.({ renderedFrames: p.renderedFrames, totalFrames: composition.durationInFrames, encodedFrames: p.encodedFrames }),
           })
         } else if (useVfx && isVertical) {
           const inputProps: VfxShortProps = {

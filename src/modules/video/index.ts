@@ -83,6 +83,16 @@ export const videoModule: FactoryModule = {
             width: 1920,
             height: 1080,
             signal: ctx.signal,
+            onProgress: (() => {
+              let lastLogged = -1
+              return ({ renderedFrames, totalFrames, encodedFrames }) => {
+                const pct = Math.floor((renderedFrames / Math.max(1, totalFrames)) * 100)
+                if (pct >= lastLogged + 5 || (pct === 100 && lastLogged < 100)) {
+                  lastLogged = pct
+                  ctx.log(`render ${pct}% (${renderedFrames}/${totalFrames} frames, ${encodedFrames} encoded)`)
+                }
+              }
+            })(),
           }),
         )
 
