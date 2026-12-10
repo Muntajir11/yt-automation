@@ -122,7 +122,7 @@ describe("director", () => {
     const prompts = buildImagePrompts(beats, DEFAULT_ILLUSTRATION_STYLE, ["the narrator: a round-headed person in a green sweater"])
     assert.ok(prompts.length >= 1)
     assert.match(prompts[0]!.file, /^beat-\d\d\.png$/)
-    assert.match(prompts[0]!.prompt, /Hand-inked editorial illustration/)
+    assert.match(prompts[0]!.prompt, /hand-inked editorial illustration/i)
     assert.match(prompts[0]!.prompt, /green sweater/)
     assert.match(composeImagePrompt("S.", [], "a cat"), /^S\. Scene: a cat$/)
   })

@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtemp, readdir, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { createCloudflareProvider, createGeminiImageProvider, createIllustrateModule, panelCropFilter, planSheets, type IllustrationProvider } from "../src/modules/illustrate/index.js"
+import { anchorPrompt, createCloudflareProvider, createGeminiImageProvider, createIllustrateModule, episodeSeed, panelCropFilter, planSheets, referencedScenePrompt, type IllustrationProvider, type IllustrationRequest } from "../src/modules/illustrate/index.js"
 import type { BeatsDoc } from "../src/modules/director/index.js"
 import { groupCaptionPhrases } from "../src/remotion/paper.js"
 import { extractArticleText, fetchArticleText } from "../src/modules/research/providers.js"
@@ -161,6 +161,78 @@ describe("illustrations", () => {
       const files = (await readdir(dir)).sort()
       assert.deepEqual(files, ["beat-02.png", "beat-03.jpg", "beat-04.jpg"])
       assert.equal(cfCalls, 2)
+    } finally {
+      await cleanup()
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("cloudflare FLUX.2 sends a multipart request with size, seed and reference pictures", async () => {
+    const old = { ...process.env }
+    try {
+      process.env.CLOUDFLARE_ACCOUNT_ID = "acc"
+      process.env.CLOUDFLARE_API_TOKEN = "tok"
+      delete process.env.CLOUDFLARE_IMAGE_MODEL
+      let seenUrl = ""
+      let seenForm: FormData | undefined
+      const cf = createCloudflareProvider({
+        fetchImpl: (async (url: string | URL | Request, init?: RequestInit) => {
+          seenUrl = String(url)
+          seenForm = init?.body as FormData
+          return new Response(JSON.stringify({ result: { image: Buffer.from("img").toString("base64") }, success: true }), { status: 200 })
+        }) as typeof fetch,
+      })
+      assert.equal(cf.maxReferences, 3)
+      await cf.generate({ prompt: "a cat", seed: 42, referenceImages: [{ data: Buffer.from("a"), mime: "image/jpeg" }, { data: Buffer.from("b"), mime: "image/png" }] })
+      assert.match(seenUrl, /flux-2-klein-4b$/)
+      assert.equal(seenForm!.get("prompt"), "a cat")
+      assert.equal(seenForm!.get("width"), "1280")
+      assert.equal(seenForm!.get("height"), "720")
+      assert.equal(seenForm!.get("seed"), "42")
+      assert.ok(seenForm!.get("input_image_0") instanceof Blob)
+      assert.ok(seenForm!.get("input_image_1") instanceof Blob)
+      assert.equal(seenForm!.get("input_image_2"), null)
+      process.env.CLOUDFLARE_IMAGE_MODEL = "@cf/black-forest-labs/flux-1-schnell"
+      assert.equal(cf.maxReferences, 0)
+    } finally {
+      process.env = old
+    }
+  })
+
+  test("with a reference-capable provider the stage makes one anchor, then reuses it for every scene", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "yf-anchor-"))
+    const calls: IllustrationRequest[] = []
+    const ref: IllustrationProvider = {
+      available: () => true,
+      maxReferences: 3,
+      generate: async (req) => {
+        calls.push(req)
+        return { data: Buffer.from(`img${calls.length}`), mime: "image/jpeg" }
+      },
+    }
+    const { kernel, cleanup } = await testKernel([
+      createIllustrateModule({ ref }),
+      { name: "seed", stages: [{ name: "seed.beats", needs: [], produces: ["beats.json"], async run(ctx) {
+        const doc: BeatsDoc = { title: "t", cast: ["Mina: round bald head, navy sweater"], imageStyle: "STYLE.", director: "fallback", beats: [], imagesDir: dir,
+          imagePrompts: [2, 3].map((id) => ({ beatId: id, file: `beat-0${id}.png`, scene: `scene ${id}`, prompt: "plain" })) }
+        await ctx.writeJson("beats.json", doc)
+      } }], pipelines: [{ name: "ill2", steps: [{ stage: "seed.beats" }, { stage: "illustrate" }] }] },
+    ])
+    try {
+      const ep = await kernel.createEpisode({ pipeline: "ill2", params: {} })
+      await kernel.drain()
+      assert.equal((await kernel.detail(ep.id)).episode.status, "done")
+      assert.equal(calls.length, 3)
+      assert.equal(calls[0]!.prompt, anchorPrompt("STYLE.", ["Mina: round bald head, navy sweater"]))
+      assert.equal(calls[0]!.referenceImages, undefined)
+      assert.equal(calls[1]!.referenceImages!.length, 1)
+      assert.equal(calls[1]!.prompt, referencedScenePrompt("STYLE.", ["Mina: round bald head, navy sweater"], "scene 2"))
+      assert.equal(calls[2]!.referenceImages!.length, 2)
+      assert.equal(calls[2]!.referenceImages![0]!.data.toString(), "img1")
+      assert.notEqual(calls[1]!.seed, calls[2]!.seed)
+      assert.equal(calls[1]!.seed, episodeSeed(ep.id) + 2)
+      const files = (await readdir(dir)).sort()
+      assert.deepEqual(files, ["_style-anchor.jpg", "beat-02.jpg", "beat-03.jpg"])
     } finally {
       await cleanup()
       await rm(dir, { recursive: true, force: true })

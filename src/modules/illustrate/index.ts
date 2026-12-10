@@ -20,6 +20,10 @@ const run = promisify(execFile)
 
 export interface IllustrationRequest {
   prompt: string
+  /** Same seed + similar prompt = similar look. The stage varies it per beat. */
+  seed?: number
+  width?: number
+  height?: number
   /** Earlier pictures from this episode; Gemini uses them to keep the characters consistent. */
   referenceImages?: { data: Buffer; mime: string }[]
   signal?: AbortSignal
@@ -33,6 +37,8 @@ export interface IllustrationResult {
 export interface IllustrationProvider {
   /** Cheap check so an unconfigured provider is skipped without a network call. */
   available(): boolean
+  /** How many reference pictures a request may carry (0 = text only). Used to keep characters consistent. */
+  maxReferences?: number
   generate(req: IllustrationRequest): Promise<IllustrationResult>
 }
 
@@ -40,28 +46,57 @@ export interface IllustrationProvider {
 // Providers
 // ---------------------------------------------------------------------------------------------
 
+export const CLOUDFLARE_FLUX2 = "@cf/black-forest-labs/flux-2-klein-4b"
+const CLOUDFLARE_FLUX1 = "@cf/black-forest-labs/flux-1-schnell"
+
+/**
+ * Cloudflare Workers AI. Default model FLUX.2 [klein] 4B: true 16:9 output (up to 1920 px), a seed, and up to four
+ * reference pictures, which is what lets later pictures reuse the characters and art style of the first one.
+ * Set CLOUDFLARE_IMAGE_MODEL=@cf/black-forest-labs/flux-1-schnell for the older text-only model.
+ */
 export function createCloudflareProvider(opts: { fetchImpl?: typeof fetch } = {}): IllustrationProvider {
   const fetchImpl = opts.fetchImpl ?? fetch
   const creds = () => ({ account: (process.env.CLOUDFLARE_ACCOUNT_ID ?? "").trim(), token: (process.env.CLOUDFLARE_API_TOKEN ?? "").trim() })
+  const model = () => (process.env.CLOUDFLARE_IMAGE_MODEL ?? "").trim() || CLOUDFLARE_FLUX2
   return {
     available: () => Boolean(creds().account && creds().token),
+    get maxReferences() {
+      return model().includes("flux-2") ? 3 : 0
+    },
     async generate(req) {
       const { account, token } = creds()
       if (!account || !token) throw new StageError("CLOUDFLARE_ACCOUNT_ID / CLOUDFLARE_API_TOKEN not set", false)
-      const model = (process.env.CLOUDFLARE_IMAGE_MODEL ?? "").trim() || "@cf/black-forest-labs/flux-1-schnell"
-      const res = await fetchImpl(`https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${model}`, {
-        method: "POST",
-        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-        body: JSON.stringify({ prompt: req.prompt.slice(0, 2000), steps: 6 }),
-        signal: req.signal,
-      })
+      const m = model()
+      const width = Math.min(1920, Math.max(256, req.width ?? (Number(process.env.CLOUDFLARE_IMAGE_WIDTH) || 1280)))
+      const height = Math.min(1920, Math.max(256, req.height ?? (Number(process.env.CLOUDFLARE_IMAGE_HEIGHT) || 720)))
+      const url = `https://api.cloudflare.com/client/v4/accounts/${account}/ai/run/${m}`
+      let init: RequestInit
+      if (m.includes("flux-2")) {
+        const form = new FormData()
+        form.append("prompt", req.prompt.slice(0, 4000))
+        form.append("width", String(width))
+        form.append("height", String(height))
+        if (req.seed !== undefined) form.append("seed", String(Math.abs(Math.round(req.seed))))
+        ;(req.referenceImages ?? []).slice(0, 3).forEach((r, i) => {
+          form.append(`input_image_${i}`, new Blob([new Uint8Array(r.data)], { type: r.mime }), `ref${i}.${r.mime.includes("png") ? "png" : "jpg"}`)
+        })
+        init = { method: "POST", headers: { authorization: `Bearer ${token}` }, body: form, signal: req.signal }
+      } else {
+        init = {
+          method: "POST",
+          headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+          body: JSON.stringify({ prompt: req.prompt.slice(0, 2000), steps: 6, ...(req.seed !== undefined ? { seed: Math.abs(Math.round(req.seed)) } : {}) }),
+          signal: req.signal,
+        }
+      }
+      const res = await fetchImpl(url, init)
       if (!res.ok) {
-        const body = (await res.text().catch(() => "")).slice(0, 200)
-        // 429 and quota errors mean "stop for today"; the stage turns them into a skipped provider.
+        const body = (await res.text().catch(() => "")).slice(0, 240)
+        // 4xx (quota, bad request) stops this provider for the run; 5xx can be retried.
         throw new StageError(`Cloudflare image HTTP ${res.status}: ${body}`, res.status >= 500)
       }
-      const json = (await res.json()) as { result?: { image?: string }; success?: boolean }
-      const b64 = json.result?.image
+      const json = (await res.json()) as { result?: { image?: string }; image?: string; success?: boolean }
+      const b64 = json.result?.image ?? json.image
       if (!b64) throw new StageError("Cloudflare returned no image", true)
       return { data: Buffer.from(b64, "base64"), mime: "image/jpeg" }
     },
@@ -72,6 +107,7 @@ export function createGeminiImageProvider(opts: { fetchImpl?: typeof fetch } = {
   const fetchImpl = opts.fetchImpl ?? fetch
   const key = () => (process.env.GEMINI_API_KEY ?? "").trim()
   return {
+    maxReferences: 2,
     // Needs a billing-enabled key; the free tier has no image quota, which the stage detects on the first 429.
     available: () => Boolean(key()) && (process.env.GEMINI_IMAGE ?? "").trim().toLowerCase() !== "off",
     async generate(req) {
@@ -178,6 +214,42 @@ async function existingBeatIds(dir: string): Promise<Set<number>> {
   return ids
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Consistency: one style/character anchor, reused as a reference for every scene
+// ---------------------------------------------------------------------------------------------
+
+const ANCHOR_FILE = "_style-anchor"
+
+/** Prompt for the one-off character + style reference picture that every later scene copies. */
+export function anchorPrompt(style: string, cast: string[]): string {
+  const who = cast.length
+    ? `Character reference sheet on a plain cream paper background. Show these recurring characters standing side by side in a neat row, full body, front view, evenly spaced, nothing else in the picture: ${cast.join("; ")}.`
+    : "Style reference sheet on a plain cream paper background: one simple round-headed person standing, a small building, a tree and a table, evenly spaced, nothing else."
+  return `${style} ${who} No text, no labels.`.replace(/\s+/g, " ").trim()
+}
+
+/** Prompt for a scene when reference pictures are attached (image 0 is always the anchor). */
+export function referencedScenePrompt(style: string, cast: string[], scene: string): string {
+  const castLine = cast.length ? ` Recurring characters, always drawn exactly like this: ${cast.join("; ")}.` : ""
+  return (
+    `Image 0 is the style and character reference. Draw a NEW scene in exactly the same art style, line work, colour palette and paper texture as image 0, ` +
+    `with the same characters (same faces, hair, glasses and clothes in the same colours).${castLine} ${style} Scene: ${scene}`
+  )
+    .replace(/\s+/g, " ")
+    .trim()
+}
+
+/** A stable number per episode so pictures share a seed family. */
+export function episodeSeed(episodeId: number): number {
+  return (episodeId * 7919 + 1013) % 2_000_000_000
+}
+
+async function readImage(path: string): Promise<{ data: Buffer; mime: string }> {
+  const { readFile } = await import("node:fs/promises")
+  return { data: await readFile(path), mime: /\.png$/i.test(path) ? "image/png" : "image/jpeg" }
+}
+
 export interface IllustrationsDoc {
   dir?: string
   total: number
@@ -229,22 +301,48 @@ export function createIllustrateModule(
         let have = await existingBeatIds(dir)
         doc.found = prompts.filter((p) => have.has(p.beatId)).length
         let todo = prompts.filter((p) => !have.has(p.beatId))
-        const refs: { data: Buffer; mime: string }[] = []
+        const seedBase = episodeSeed(ctx.episode.id)
+        const style = beats.imageStyle
+        const cast = beats.cast ?? []
 
         if (todo.length > 0) {
           const disabled = new Set<string>()
-          for (const p of todo) {
+          // The anchor: a picture you already made (best, it carries the look you chose), a saved anchor from an earlier
+          // run, or one generated now. Every later scene attaches it so characters and style stay the same.
+          let anchor: { data: Buffer; mime: string } | undefined
+          const files = await readdir(dir).catch(() => [] as string[])
+          const savedAnchor = files.find((f) => f.startsWith(ANCHOR_FILE))
+          const userPic = files.filter((f) => IMAGE_FILE.test(f)).sort()[0]
+          if (savedAnchor) anchor = await readImage(join(dir, savedAnchor))
+          else if (userPic) anchor = await readImage(join(dir, userPic))
+          let last: { data: Buffer; mime: string } | undefined
+
+          for (let ti = 0; ti < todo.length; ti++) {
+            const p = todo[ti]!
             if (ctx.signal.aborted) break
             let done = false
             for (const [name, prov] of Object.entries(providers)) {
               if (disabled.has(name)) continue
               try {
                 if (!prov.available()) throw new StageError(`${name} is not configured`, false)
-                const res = await prov.generate({ prompt: p.prompt, referenceImages: refs, signal: ctx.signal })
+                const canRef = (prov.maxReferences ?? 0) > 0
+                if (canRef && !anchor) {
+                  const a = await prov.generate({ prompt: anchorPrompt(style, cast), seed: seedBase, signal: ctx.signal })
+                  anchor = a
+                  await writeFile(join(dir, `${ANCHOR_FILE}.${a.mime.includes("png") ? "png" : "jpg"}`), a.data)
+                  ctx.log(`created the style/character anchor (${name})`)
+                }
+                const references = canRef && anchor ? [anchor, ...(last && (prov.maxReferences ?? 0) > 1 ? [last] : [])] : []
+                const res = await prov.generate({
+                  prompt: references.length ? referencedScenePrompt(style, cast, p.scene) : p.prompt,
+                  referenceImages: references,
+                  seed: seedBase + p.beatId,
+                  signal: ctx.signal,
+                })
                 const ext = res.mime.includes("png") ? "png" : "jpg"
                 const outName = p.file.replace(/\.png$/, `.${ext}`)
                 await writeFile(join(dir, outName), res.data)
-                refs.push({ data: res.data, mime: res.mime })
+                last = res
                 doc.generated++
                 doc.provider = name
                 done = true
@@ -263,7 +361,7 @@ export function createIllustrateModule(
                 }
               }
             }
-            if (done) ctx.log(`generated ${p.file} (${doc.provider})`)
+            if (done) ctx.log(`generated ${p.file} (${doc.provider}) ${ti + 1}/${todo.length}`)
             if (disabled.size >= Object.keys(providers).length) break
           }
         }

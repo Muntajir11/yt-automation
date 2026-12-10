@@ -38,7 +38,7 @@ export interface BeatsDoc {
 
 /** Default illustration style (original: do not name an existing channel or artist here). */
 export const DEFAULT_ILLUSTRATION_STYLE =
-  "Hand-inked editorial illustration on warm cream paper, uneven black ink outlines, flat watercolor-style fills in muted terracotta, teal and mustard, simple round-headed characters with small dot eyes and expressive body language, soft paper grain, widescreen 16:9 composition, no text, no captions, no logos, no watermark."
+  "Flat 2D hand-inked editorial illustration on warm cream paper, thick uneven black ink outlines, flat watercolor-style fills in muted terracotta, teal and mustard, simple round-headed characters with small dot eyes, soft paper grain, wide 16:9 composition, no text, no captions, no logos, no watermark."
 
 const HEAVY_KINDS = new Set<BeatSceneKind>(["flow", "list", "pie", "split", "timeline", "compare", "map", "quote", "d3-telemetry"])
 
@@ -380,7 +380,9 @@ export const directorModule: FactoryModule = {
           "Never use the same kind three beats in a row. Open on an illustration or a statement. Use a card ONLY when the facts in the narration contain its data: never invent numbers, dates or places.",
           "Heavy cards (flow, list, pie, split, timeline, compare, map, quote) need at least 14 words of narration; otherwise use a statement.",
           "",
-          "ILLUSTRATIONS: describe the scene concretely (who, where, doing what, what is in frame). No style words, the style is added later. Keep recurring characters consistent: define 1-3 short `cast` entries (e.g. \"the narrator: a round-headed person in a green sweater\") and refer to them by the same description.",
+          "ILLUSTRATIONS: describe the scene concretely: who, where, doing what, what is in frame, camera distance. No style words (the art style is added later).",
+          "CAST (critical for consistency): define 1-3 recurring characters in `cast`, each as \"Name: exact look\" naming the head shape, hair or no hair, glasses, build, and the exact clothing with colours, e.g. \"Mina: round bald head, tiny dot eyes, round black glasses, navy sweater, grey trousers\". Keep them simple and flat so an image model can repeat them. In every illustration prompt refer to characters by Name, draw at most two per picture, and never change their clothes. Scenes about objects, places or crowds may have no named character.",
+          "ILLUSTRATION PROMPTS must be one or two plain sentences, positive wording only (say what IS there), with a clear single subject and a simple background.",
           "",
           "KINDS:",
           VISUAL_KINDS_HELP,
@@ -410,7 +412,7 @@ export const directorModule: FactoryModule = {
               }),
           )
           const obj = (typeof data === "object" && data !== null ? data : {}) as Record<string, unknown>
-          cast = Array.isArray(obj.cast) ? obj.cast.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim().slice(0, 140)).slice(0, 3) : []
+          cast = Array.isArray(obj.cast) ? obj.cast.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim().slice(0, 220)).slice(0, 3) : []
           raw = (Array.isArray(obj.beats) ? obj.beats : [])
             .filter((b): b is Record<string, unknown> => typeof b === "object" && b !== null)
             .map((b) => ({
