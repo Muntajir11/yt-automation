@@ -1,10 +1,12 @@
 import { mkdir, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { StageError } from "../../kernel/errors.js"
+import { readFile } from "node:fs/promises"
 import type { FactoryModule, StageContext } from "../../kernel/types.js"
 import type { AlignedBeat } from "../animate/index.js"
 import { completeJson, type LlmProvider } from "../llm/index.js"
 import { countWords, parseBeatVisualFields, type BeatSceneKind, type ScriptDoc } from "../script/index.js"
+import { studioDir } from "../studio/index.js"
 import type { VoiceManifest, WordTiming } from "../voice/index.js"
 
 /**
@@ -33,7 +35,8 @@ export interface BeatsDoc {
   beats: DirectedBeat[]
   imagePrompts: ImagePrompt[]
   imagesDir?: string
-  director: "llm" | "fallback"
+  /** Who chose the visuals: the director model, the deterministic splitter, or Claude's visual-plan.json. */
+  director: "llm" | "fallback" | "claude"
 }
 
 /** Default illustration style (original: do not name an existing channel or artist here). */
@@ -424,6 +427,94 @@ const VISUAL_KINDS_HELP = [
   '- "photo": a REAL photo (Wikimedia Commons) for a real place/object/person. { "kind": "photo", "photoQuery": "2-5 word search" }',
 ].join("\n")
 
+function maxIllustrations(): number {
+  return Number(process.env.MAX_ILLUSTRATIONS) > 0 ? Number(process.env.MAX_ILLUSTRATIONS) : 14
+}
+
+/** Times the planned beats against the voice, writes the image prompt sheet and saves beats.json. */
+async function writeBeatsDoc(
+  ctx: StageContext,
+  script: ScriptDoc,
+  voice: VoiceManifest,
+  raw: RawDirectedBeat[] | undefined,
+  cast: string[],
+  source: "llm" | "claude",
+): Promise<void> {
+  const style = (process.env.ILLUSTRATION_STYLE ?? "").trim() || DEFAULT_ILLUSTRATION_STYLE
+  const maxIll = maxIllustrations()
+  const { beats, usedFallback } = buildDirectedBeats({ script, voice, raw, maxIllustrations: maxIll })
+  if (beats.length < 1) throw new StageError("director produced no beats", true)
+
+  const imagePrompts = buildImagePrompts(beats, style, cast)
+  const isRealRun = voice.mainDurationSec >= 20 && ctx.episode.params.skipAssets !== true
+  let imagesDir: string | undefined
+  if (isRealRun && imagePrompts.length > 0) {
+    const root = resolve((typeof ctx.episode.params.imagesDir === "string" && ctx.episode.params.imagesDir.trim()) || (process.env.IMAGES_DIR ?? "").trim() || "./images")
+    imagesDir = join(root, `episode-${ctx.episode.id}`)
+    await mkdir(imagesDir, { recursive: true })
+    await writeFile(join(imagesDir, "PROMPTS.md"), renderPromptSheet(script.title, imagesDir, imagePrompts), "utf8")
+  }
+
+  const kinds = new Map<string, number>()
+  for (const b of beats) kinds.set(b.sceneKind ?? "headline", (kinds.get(b.sceneKind ?? "headline") ?? 0) + 1)
+  const avg = (beats.at(-1)!.endSec - beats[0]!.startSec) / beats.length
+  ctx.log(
+    `${beats.length} beats (avg ${avg.toFixed(1)}s): ${[...kinds].map(([k, n]) => `${k}x${n}`).join(", ")}${usedFallback ? " [some sections used the deterministic splitter]" : ""}${imagesDir ? `; ${imagePrompts.length} image prompts -> ${imagesDir}\\PROMPTS.md` : ""}`,
+  )
+
+  const director: BeatsDoc["director"] = usedFallback || !raw ? "fallback" : source
+  const doc: BeatsDoc = { title: script.title, cast, imageStyle: style, beats, imagePrompts, imagesDir, director }
+  await ctx.writeJson("beats.json", doc)
+}
+
+/** Claude's visual plan: the same shape the director model returns ({ cast, beats: [{ section, text, heading, visual }] }). */
+export function parseVisualPlan(data: unknown): { cast: string[]; beats: RawDirectedBeat[] } {
+  const obj = (typeof data === "object" && data !== null && !Array.isArray(data) ? data : {}) as Record<string, unknown>
+  const cast = Array.isArray(obj.cast) ? obj.cast.filter((c): c is string => typeof c === "string" && c.trim() !== "").map((c) => c.trim()) : []
+  const beats = (Array.isArray(obj.beats) ? obj.beats : [])
+    .filter((b): b is Record<string, unknown> => typeof b === "object" && b !== null)
+    .map((b) => ({
+      section: Number(b.section),
+      text: typeof b.text === "string" ? b.text : "",
+      heading: typeof b.heading === "string" ? b.heading : undefined,
+      visual: typeof b.visual === "object" && b.visual !== null ? (b.visual as Record<string, unknown>) : undefined,
+    }))
+  return { cast, beats }
+}
+
+const plainWords = (s: string) => s.toLowerCase().replace(/[^a-z0-9\s]+/g, " ").split(/\s+/).filter(Boolean).join(" ")
+
+/**
+ * Checks a hand-written visual plan strictly (the director model gets a lenient fallback; a plan written on
+ * purpose should be exact): every section covered, beat texts that join up to the section's narration word for
+ * word, and every visual of a known kind with the data that kind needs. Returns problems, empty if fine.
+ */
+export function checkVisualPlan(script: Pick<ScriptDoc, "beats">, beats: RawDirectedBeat[]): string[] {
+  const problems: string[] = []
+  const ids = new Set(script.beats.map((b) => b.id))
+  for (const b of beats) if (!ids.has(b.section)) problems.push(`beat "${b.text.slice(0, 40)}" names section ${b.section}, which does not exist`)
+  for (const sec of script.beats) {
+    const mine = beats.filter((b) => b.section === sec.id)
+    if (mine.length === 0) {
+      problems.push(`section ${sec.id} has no beats`)
+      continue
+    }
+    if (plainWords(mine.map((b) => b.text).join(" ")) !== plainWords(sec.narration)) {
+      problems.push(`section ${sec.id}: beat texts do not join up to the narration word for word`)
+    }
+    mine.forEach((b, k) => {
+      const kind = b.visual?.kind ?? b.visual?.sceneKind
+      if (typeof kind !== "string") {
+        problems.push(`section ${sec.id} beat ${k + 1}: visual.kind is missing`)
+        return
+      }
+      const parsed = parseBeatVisualFields({ ...b.visual, sceneKind: kind })
+      if (parsed.sceneKind !== kind) problems.push(`section ${sec.id} beat ${k + 1}: "${kind}" is unknown or missing its data`)
+    })
+  }
+  return problems
+}
+
 export const directorModule: FactoryModule = {
   name: "director",
   stages: [
@@ -437,32 +528,31 @@ export const directorModule: FactoryModule = {
       async run(ctx) {
         const script = await ctx.readJson<ScriptDoc>("script.json")
         const voice = await ctx.readJson<VoiceManifest>("voice.json")
-        const style = (process.env.ILLUSTRATION_STYLE ?? "").trim() || DEFAULT_ILLUSTRATION_STYLE
-        const maxIll = Number(process.env.MAX_ILLUSTRATIONS) > 0 ? Number(process.env.MAX_ILLUSTRATIONS) : 14
-
-        const { raw, cast } = await askDirector(ctx, script, maxIll)
-        const { beats, usedFallback } = buildDirectedBeats({ script, voice, raw, maxIllustrations: maxIll })
-        if (beats.length < 1) throw new StageError("director produced no beats", true)
-
-        const imagePrompts = buildImagePrompts(beats, style, cast)
-        const isRealRun = voice.mainDurationSec >= 20 && ctx.episode.params.skipAssets !== true
-        let imagesDir: string | undefined
-        if (isRealRun && imagePrompts.length > 0) {
-          const root = resolve((typeof ctx.episode.params.imagesDir === "string" && ctx.episode.params.imagesDir.trim()) || (process.env.IMAGES_DIR ?? "").trim() || "./images")
-          imagesDir = join(root, `episode-${ctx.episode.id}`)
-          await mkdir(imagesDir, { recursive: true })
-          await writeFile(join(imagesDir, "PROMPTS.md"), renderPromptSheet(script.title, imagesDir, imagePrompts), "utf8")
+        const { raw, cast } = await askDirector(ctx, script, maxIllustrations())
+        await writeBeatsDoc(ctx, script, voice, raw, cast, "llm")
+      },
+    },
+    {
+      name: "beats.plan",
+      description:
+        "Uses the visual plan Claude wrote in studio/episode-<id>/visual-plan.json (what is shown for every ~2 s beat) instead of asking the director model, timed from the voice's word timestamps.",
+      needs: ["script.json", "voice.json"],
+      produces: ["beats.json"],
+      defaults: { maxAttempts: 1, timeoutMs: 60_000 },
+      async run(ctx) {
+        const script = await ctx.readJson<ScriptDoc>("script.json")
+        const voice = await ctx.readJson<VoiceManifest>("voice.json")
+        const path = join(studioDir(ctx.episode.id), "visual-plan.json")
+        let data: unknown
+        try {
+          data = JSON.parse(await readFile(path, "utf8"))
+        } catch (err) {
+          throw new StageError(`no usable visual plan at ${path} (${err instanceof Error ? err.message : String(err)}): ask Claude to write it, then rerun this step`, false)
         }
-
-        const kinds = new Map<string, number>()
-        for (const b of beats) kinds.set(b.sceneKind ?? "headline", (kinds.get(b.sceneKind ?? "headline") ?? 0) + 1)
-        const avg = (beats.at(-1)!.endSec - beats[0]!.startSec) / beats.length
-        ctx.log(
-          `${beats.length} beats (avg ${avg.toFixed(1)}s): ${[...kinds].map(([k, n]) => `${k}x${n}`).join(", ")}${usedFallback ? " [some sections used the deterministic splitter]" : ""}${imagesDir ? `; ${imagePrompts.length} image prompts -> ${imagesDir}\\PROMPTS.md` : ""}`,
-        )
-
-        const doc: BeatsDoc = { title: script.title, cast, imageStyle: style, beats, imagePrompts, imagesDir, director: raw && !usedFallback ? "llm" : "fallback" }
-        await ctx.writeJson("beats.json", doc)
+        const plan = parseVisualPlan(data)
+        const problems = checkVisualPlan(script, plan.beats)
+        if (problems.length) throw new StageError(`visual plan needs fixing, then rerun this step: ${problems.join("; ")}`, false)
+        await writeBeatsDoc(ctx, script, voice, plan.beats, plan.cast, "claude")
       },
     },
   ],

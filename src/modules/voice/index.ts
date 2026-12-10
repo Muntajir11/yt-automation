@@ -731,7 +731,92 @@ export function createEdgeTtsProvider(opts: { defaultVoice?: string } = {}): Tts
   }
 }
 
-const PAUSE_BETWEEN_BEATS_SEC = 0.3
+export const PAUSE_BETWEEN_BEATS_SEC = 0.3
+
+/** One recorded audio file as the user saved it (any format ffmpeg reads; WAV works without ffmpeg). */
+export interface RecordedFile {
+  file: string
+  audio: Buffer
+}
+
+/** Joins audio parts with `pauseSec` of silence; returns the WAV and each part's length. ffmpeg first, plain WAV as fallback. */
+async function joinRecorded(parts: RecordedFile[], pauseSec: number, workDir: string, signal?: AbortSignal): Promise<{ audio: Buffer; durations: number[] }> {
+  const stitched = await stitchAudioBeatsWithFfmpeg(parts.map((p) => p.audio), pauseSec, workDir, signal)
+  if (stitched) return { audio: stitched.audio, durations: stitched.beatDurationsSec }
+  const wavs = parts.map((p) => parseWav(p.audio))
+  const first = wavs[0]
+  const same = first && wavs.every((w) => w && w.sampleRate === first.sampleRate && w.channels === first.channels && w.bitsPerSample === first.bitsPerSample)
+  if (!first || !same) {
+    throw new StageError(`could not read ${parts.map((p) => p.file).join(", ")}: install ffmpeg, or save every file as WAV with the same sample rate`, false)
+  }
+  const gap = makeSilentWavMatching(pauseSec, first.sampleRate, first.channels, first.bitsPerSample)
+  const chunks = parts.flatMap((p, i) => (i < parts.length - 1 && pauseSec > 0 ? [p.audio, gap] : [p.audio]))
+  return { audio: concatWavBuffers(chunks), durations: parts.map((p) => wavDurationSec(p.audio) ?? 0) }
+}
+
+/**
+ * Builds the voice artifacts from narration the user recorded themselves (one file per script section plus one for
+ * the Short): the same narration.wav / short-narration.wav / narration.srt / voice.json the TTS voice stage makes.
+ * Word timings come from Groq Whisper when GROQ_API_KEY is set, else are spread over each section by word length;
+ * either way captions keep the script's own words. Loudness is normalized to YouTube's -14 LUFS.
+ */
+export async function assembleRecordedVoice(args: {
+  script: ScriptDoc
+  sections: RecordedFile[]
+  short: RecordedFile
+  workDir: string
+  signal?: AbortSignal
+  log?: (msg: string) => void
+}): Promise<{ main: TtsResult; short: TtsResult; srt: string; manifest: VoiceManifest }> {
+  const { script, sections, workDir, signal } = args
+  if (sections.length !== script.beats.length) throw new StageError(`${sections.length} recorded sections for ${script.beats.length} script sections`, false)
+
+  const joined = await joinRecorded(sections, PAUSE_BETWEEN_BEATS_SEC, workDir, signal)
+  const shortJoined = await joinRecorded([args.short], 0, workDir, signal)
+  const shortDurationSec = shortJoined.durations[0] ?? wavDurationSec(shortJoined.audio) ?? 0
+
+  const beatTimings: BeatTiming[] = []
+  const mainWords: WordTiming[] = []
+  let heard = 0
+  let cursor = 0
+  for (let i = 0; i < sections.length; i++) {
+    const beat = script.beats[i]!
+    const dur = joined.durations[i] ?? 0
+    const pause = i < sections.length - 1 ? PAUSE_BETWEEN_BEATS_SEC : 0
+    const startSec = Number(cursor.toFixed(3))
+    const speechEndSec = Number((cursor + dur).toFixed(3))
+    beatTimings.push({ id: beat.id, startSec, speechEndSec, endSec: Number((cursor + dur + pause).toFixed(3)) })
+    const whisper = await transcribeWordsWithWhisper(sections[i]!.audio, sections[i]!.file, { signal })
+    if (whisper) heard++
+    const spoken = whisper?.map((w) => ({ text: w.text, startSec: cursor + w.startSec, endSec: cursor + w.endSec }))
+    mainWords.push(...alignOriginalWords(beat.narration, spoken, startSec, speechEndSec))
+    cursor += dur + pause
+  }
+  const mainDurationSec = wavDurationSec(joined.audio) ?? cursor
+  const shortWhisper = await transcribeWordsWithWhisper(args.short.audio, args.short.file, { signal })
+  const shortWords = alignOriginalWords(script.shortScript.narration, shortWhisper ?? undefined, 0, shortDurationSec)
+
+  const mainMaster = await masterVoiceAudio(joined.audio, workDir, "recorded-main", signal, { loudnessOnly: true })
+  const shortMaster = await masterVoiceAudio(shortJoined.audio, workDir, "recorded-short", signal, { loudnessOnly: true })
+  args.log?.(
+    `recorded voice: main=${mainDurationSec.toFixed(1)}s in ${sections.length} sections, short=${shortDurationSec.toFixed(1)}s; word timings from ${heard ? `Whisper (${heard}/${sections.length} sections)` : "word length (no GROQ_API_KEY or Whisper unavailable)"}; loudness ${mainMaster.mastered ? "normalized to -14 LUFS" : "NOT normalized (ffmpeg missing)"}`,
+  )
+
+  const manifest: VoiceManifest = {
+    mainDurationSec: Number(mainDurationSec.toFixed(2)),
+    shortDurationSec: Number(shortDurationSec.toFixed(2)),
+    voice: "recorded",
+    mainWords,
+    shortWords,
+    beatTimings,
+  }
+  return {
+    main: { audio: mainMaster.audio, contentType: mainMaster.mastered ? mainMaster.contentType : "audio/wav", durationSec: mainDurationSec },
+    short: { audio: shortMaster.audio, contentType: shortMaster.mastered ? shortMaster.contentType : "audio/wav", durationSec: shortDurationSec },
+    srt: buildSrt(script, mainDurationSec, mainWords),
+    manifest,
+  }
+}
 
 export const voiceModule: FactoryModule = {
   name: "voice",

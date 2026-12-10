@@ -12,13 +12,15 @@ export function ffmpegBin(): string {
 
 /**
  * Apply broadcast studio voice mastering (highpass, warmth EQ, presence lift, gentle compression,
- * and YouTube -14 LUFS loudness normalization). Falls back safely if ffmpeg is absent.
+ * and YouTube -14 LUFS loudness normalization). Falls back safely if ffmpeg is absent. `loudnessOnly` keeps just the
+ * rumble filter and the loudness normalization, for narration that was recorded and processed elsewhere.
  */
 export async function masterVoiceAudio(
   raw: Buffer,
   workDir: string,
   tag: string,
   signal?: AbortSignal,
+  opts: { loudnessOnly?: boolean } = {},
 ): Promise<{ audio: Buffer; contentType: string; mastered: boolean }> {
   const inPath = join(workDir, `${tag}-raw.audio`)
   const outPath = join(workDir, `${tag}-mastered.mp3`)
@@ -31,7 +33,10 @@ export async function masterVoiceAudio(
         "-i",
         inPath,
         "-af",
-        "highpass=f=75,equalizer=f=165:width_type=o:width=1.4:g=2.4,equalizer=f=3400:width_type=o:width=1.5:g=1.8,acompressor=threshold=-18dB:ratio=2.8:attack=12:release=140,loudnorm=I=-14:TP=-1.5:LRA=11",
+        // A recorded voice is already shaped by its studio: only remove rumble and match YouTube loudness.
+        opts.loudnessOnly
+          ? "highpass=f=60,loudnorm=I=-14:TP=-1.5:LRA=11"
+          : "highpass=f=75,equalizer=f=165:width_type=o:width=1.4:g=2.4,equalizer=f=3400:width_type=o:width=1.5:g=1.8,acompressor=threshold=-18dB:ratio=2.8:attack=12:release=140,loudnorm=I=-14:TP=-1.5:LRA=11",
         "-c:a",
         "libmp3lame",
         "-b:a",

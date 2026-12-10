@@ -122,6 +122,33 @@ export const exportModule: FactoryModule = {
       ],
     },
     {
+      name: "episode-voiced",
+      description:
+        "Voice-in (/make-video): you pick the topic, Claude writes the script and the visual plan, you record the narration in your own voice studio (studio/episode-<id>/VOICEOVER.md -> voice/), then visuals, Short, thumbnails and the upload sheet are automatic.",
+      steps: [
+        { stage: "trends" },
+        { stage: "topic-ideas" },
+        { gate: "topic.pick" },
+        { stage: "topic.choose" },
+        { stage: "research" },
+        { stage: "script-brief" },
+        { gate: "script.write" },
+        { stage: "script.load" },
+        { stage: "voiceover-sheet" },
+        { gate: "voice.record" },
+        { stage: "voice.import" },
+        { stage: "beats.plan" },
+        { stage: "illustrate" },
+        { stage: "scenes.template" },
+        { stage: "video" },
+        { stage: "shorts" },
+        { stage: "thumbnail" },
+        { stage: "qc" },
+        { stage: "youtube-meta" },
+        { stage: "export" },
+      ],
+    },
+    {
       name: "episode",
       description:
         "Fully automatic, free-tier: trending topic -> research -> human-voice script -> voice -> template scenes (real photos, maps, charts) -> 2-3 min video + Short + thumbnail -> QC -> ./output/. No gates; press Cancel any time.",
