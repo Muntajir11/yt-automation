@@ -252,6 +252,7 @@ registerRoot(Root)
     }),
   })
 
+  await ensureMapLibreWorker(serveUrl, projectRoot)
   const assets = await startAssetServer(previewWork)
   try {
     const inputProps = { assetBaseUrl: assets.baseUrl, episodeId: opts.episodeId }
@@ -300,6 +301,19 @@ registerRoot(Root)
  * Write and bundle a per-episode Remotion 3D + MapLibre documentary composition.
  * Notice: NO burned-in karaoke captions on 16:9 widescreen!
  */
+/**
+ * maplibre-gl v6 starts its web worker from `maplibre-gl-worker.mjs`, resolved next to the page's script
+ * (`<bundle>/maplibre-gl-worker.mjs`). Webpack does not emit that file, so every `<MapFlyover3D>` logged
+ * "Worker failed to load" and rendered without tiles. Copy the worker files into the served bundle folder.
+ */
+async function ensureMapLibreWorker(bundleDir: string, projectRoot: string): Promise<void> {
+  const distDir = join(projectRoot, "node_modules", "maplibre-gl", "dist")
+  for (const f of ["maplibre-gl-worker.mjs", "maplibre-gl-shared.mjs"]) {
+    const src = join(distDir, f)
+    if (existsSync(src)) await copyFile(src, join(bundleDir, f)).catch(() => {})
+  }
+}
+
 async function buildDynamicEpisodeBundle(
   workDir: string,
   scenes: NonNullable<RenderVideoRequest["generatedScenes"]>,
@@ -498,7 +512,7 @@ registerRoot(Root)
   const cacheDir = join(projectRoot, "data", "webpack-cache")
   await mkdir(cacheDir, { recursive: true })
 
-  return bundle({
+  const serveDir = await bundle({
     entryPoint: entryPath,
     webpackOverride: (config) => ({
       ...config,
@@ -513,6 +527,8 @@ registerRoot(Root)
       },
     }),
   })
+  await ensureMapLibreWorker(serveDir, projectRoot)
+  return serveDir
 }
 
 export function createRemotionProvider(): MediaProvider {

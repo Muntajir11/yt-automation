@@ -1201,6 +1201,10 @@ export const MapFlyover3D: React.FC<{
     }, 18_000)
 
     try {
+      // maplibre-gl v6 derives its worker URL from import.meta.url, which webpack rewrites to a file:// URL, so the
+      // default resolves to "" and the worker never starts. Point it at the copy served next to bundle.js
+      // (video/remotion.ts copies maplibre-gl-worker.mjs there).
+      maplibregl.setWorkerUrl(`${window.location.origin}/maplibre-gl-worker.mjs`)
       const instance = new maplibregl.Map({
         container: containerRef.current,
         style: "https://tiles.openfreemap.org/styles/liberty",
