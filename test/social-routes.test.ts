@@ -43,6 +43,10 @@ async function withLibrary(fn: (base: string, root: string, calls: string[]) => 
     },
     facebookReel: async () => ({ videoId: "v", permalink: "p", processing: false }),
     facebookVideo: async () => ({ videoId: "v", permalink: "p", processing: false }),
+    facebookPhoto: async (a) => {
+      calls.push(`photo:${a.mime}:${a.message}`)
+      return { postId: "p_1", permalink: "https://www.facebook.com/p_1" }
+    },
     // Fake Instagram Graph: only the account lookup the connect route makes.
     transport: {
       sleep: async () => undefined,
@@ -136,6 +140,26 @@ describe("library and publishing API", () => {
       assert.deepEqual([after.instagramConnected, after.connected], [false, true])
       assert.doesNotMatch(await readFile(join(root, ".env"), "utf8"), /INSTAGRAM_TOKEN=IGAA/)
       assert.equal((await send(`${base}/api/meta/disconnect`, "POST", {})).status, 400)
+    })
+  })
+
+  test("Facebook picture post needs confirmation and a real image, records it, and refuses the same post twice", async () => {
+    await withLibrary(async (base, root, calls) => {
+      const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(64, 7)]).toString("base64")
+      const url = `${base}/api/meta/photo`
+      assert.equal((await send(url, "POST", { image: png, message: "Hi" })).status, 400)
+      assert.equal((await send(url, "POST", { image: Buffer.from("not an image at all").toString("base64"), message: "Hi", confirm: true })).status, 400)
+      assert.equal((await send(url, "POST", { image: png, message: "Hi", confirm: true }, { origin: "https://evil.example" })).status, 403)
+      const ok = await send(url, "POST", { image: png, message: "Hi, we're Curiosaurus", confirm: true })
+      assert.equal(ok.status, 200)
+      assert.deepEqual(await ok.json(), { postId: "p_1", permalink: "https://www.facebook.com/p_1" })
+      assert.deepEqual(calls, ["photo:image/png:Hi, we're Curiosaurus"])
+      assert.equal((await send(url, "POST", { image: png, message: "Hi, we're Curiosaurus", confirm: true })).status, 409)
+      assert.equal(calls.length, 1)
+      const list = await (await get(`${base}/api/meta/photos`)).text()
+      assert.match(list, /p_1/)
+      assert.doesNotMatch(list, /SECRET_PAGE_TOKEN|"hash"/)
+      assert.match(await readFile(join(root, "page-posts.json"), "utf8"), /Curiosaurus/)
     })
   })
 

@@ -421,6 +421,33 @@ export async function publishFacebookVideo(
   return { videoId, permalink: await fbPermalink(t, cfg, videoId, false), processing: !ready }
 }
 
+/** A picture post on the Page, public at once. Sent once and never retried: a lost reply may still have posted it. */
+export async function publishFacebookPhoto(
+  a: { image: Uint8Array; mime: "image/png" | "image/jpeg"; fileName: string; message: string },
+  cfg: MetaConfig = metaConfig(),
+  t: MetaTransport = defaultTransport(),
+): Promise<{ postId: string; permalink: string }> {
+  if (!cfg.pageToken || !cfg.pageId) throw new MetaError("Facebook is not connected. Open Connections and press Connect Facebook.", undefined, undefined, true)
+  const form = new FormData()
+  form.set("access_token", cfg.pageToken)
+  const p = proof(cfg.pageToken, cfg.appSecret)
+  if (p) form.set("appsecret_proof", p)
+  form.set("message", a.message)
+  form.set("published", "true")
+  form.set("source", new Blob([new Uint8Array(a.image)], { type: a.mime }), a.fileName)
+  let res: Response
+  try {
+    res = await t.fetchImpl(`${GRAPH}/${cfg.pageId}/photos`, { method: "POST", body: form })
+  } catch (err) {
+    throw new MetaError(`The connection to Facebook dropped (${redact(err instanceof Error ? err.message : String(err), [cfg.pageToken])}). Check your Page before trying again: the post may already be up.`)
+  }
+  const out = await parse(res, [cfg.pageToken])
+  const postId = String(out.post_id ?? out.id ?? "")
+  if (!postId) throw new MetaError("Facebook did not return the post id. Check your Page before trying again.")
+  const info = await graph(t, "GET", `${GRAPH}/${postId}`, { fields: "permalink_url" }, cfg.pageToken, cfg.appSecret).catch(() => ({}) as Record<string, unknown>)
+  return { postId, permalink: String(info.permalink_url ?? `https://www.facebook.com/${postId}`) }
+}
+
 /** For the Test connection button: is the Page token valid, and which permissions does it carry? */
 export async function checkConnection(cfg: MetaConfig = metaConfig(), t: MetaTransport = defaultTransport()): Promise<{ valid: boolean; missingScopes: string[] }> {
   if (!cfg.pageToken || !cfg.appId || !cfg.appSecret) return { valid: false, missingScopes: [] }

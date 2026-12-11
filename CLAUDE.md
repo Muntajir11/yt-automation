@@ -39,6 +39,8 @@ full procedure. The split:
   Instagram: paste a token from the Meta app's "Generate token" (Instagram Login, `graph.instagram.com`); it is saved
   to `.env` and renewed weekly. Facebook: `META_APP_ID` + `META_APP_SECRET` in `.env`, then Connect Facebook saves
   the Page token itself.
+- **New Facebook post** (Library header): a picture + text posted to the Page after a confirm tick; recorded in
+  `output/page-posts.json` (the same picture + text is refused for 24 h).
 - Records: YouTube `upload.json`, Instagram/Facebook `posts.json` (remote ids are saved before upload, so a second
   press resumes instead of posting twice).
 

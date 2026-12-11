@@ -189,6 +189,7 @@ export const LIBRARY_HTML = String.raw`
   <section id="view-library" class="lx-page" aria-labelledby="lx-lib-title"></section>
   <section id="view-connections" class="lx-page" hidden></section>
   <dialog id="lx-confirm" class="lx-dialog" aria-labelledby="lx-confirm-title"></dialog>
+  <dialog id="lx-photo" class="lx-dialog" aria-labelledby="lx-ph-title"></dialog>
   <div id="lx-toast" class="lx-toast" role="status" hidden></div>
 </div>
 `
@@ -289,7 +290,7 @@ export const LIBRARY_JS = String.raw`
     var posted = 0; eps.forEach(function (e) { e.items.forEach(function (i) { if (i.state === "posted") posted++; }); });
     var html = '<div class="lx-head"><div><h1 id="lx-lib-title">Library</h1><p class="lx-sub">' + eps.length + " videos · " + posted + ' posts live or uploaded</p></div>' +
       '<div class="lx-seg" role="group" aria-label="Filter">' +
-      seg("all", "All") + seg("todo", "Needs posting") + seg("problems", "Problems") + "</div></div>";
+      seg("all", "All") + seg("todo", "Needs posting") + seg("problems", "Problems") + '</div><button type="button" class="primary" id="lx-newphoto">' + GLYPH.fb.replace("<svg", '<svg width="16" height="16"') + "New Facebook post</button></div>";
     if (!shown.length) html += '<div class="lx-empty">' + (eps.length ? "Nothing here with this filter." : "No finished videos yet. Make one with /make-video; it appears here when its upload folder is ready.") + "</div>";
     else {
       html += '<div class="lx-grid">';
@@ -304,6 +305,7 @@ export const LIBRARY_JS = String.raw`
     }
     $("view-library").innerHTML = html;
     document.querySelectorAll("[data-filter]").forEach(function (b) { b.onclick = function () { S.filter = b.getAttribute("data-filter"); renderList(); }; });
+    $("lx-newphoto").onclick = openPhotoPost;
   }
   function seg(key, text) { return '<button type="button" data-filter="' + key + '" aria-pressed="' + (S.filter === key) + '">' + text + "</button>"; }
 
@@ -570,6 +572,53 @@ export const LIBRARY_JS = String.raw`
       '<div class="lx-dialog-foot"><span class="lx-hint">Posted from your own Meta app. Nothing else is shared.</span><div class="lx-actions"><button value="cancel" class="ghost" autofocus>Cancel</button><button type="button" class="accent" id="lx-go" disabled>Post now</button></div></div></form>';
     $("lx-watched").onchange = function () { $("lx-go").disabled = !this.checked; };
     $("lx-go").onclick = function () { dlg.close(); post(item, { confirm: true, fieldsHash: d.hashes[item] }); };
+    dlg.showModal();
+  }
+
+  // ---------- Facebook picture post ----------
+  function openPhotoPost() {
+    var meta = (S.list && S.list.connections && S.list.connections.meta) || {};
+    var dlg = $("lx-photo"), img = null;
+    dlg.innerHTML = '<form method="dialog"><div class="lx-dialog-body">' +
+      '<div style="display:flex;flex-direction:column;gap:10px"><label class="btn" for="lx-ph-file" style="justify-content:center">Choose picture</label>' +
+      '<input type="file" id="lx-ph-file" accept="image/png,image/jpeg" style="position:absolute;opacity:0;width:1px;height:1px">' +
+      '<div id="lx-ph-prev" class="lx-empty" style="padding:40px 10px;font-size:12px">PNG or JPEG, up to 10 MB. Square (1080×1080) or 4:5 looks best.</div></div>' +
+      '<div style="display:flex;flex-direction:column;gap:12px;min-width:0"><div><h2 id="lx-ph-title">New Facebook post</h2><p class="lx-sub" style="margin:0">' +
+      (meta.connected ? "Posts publicly to <b>" + esc(meta.pageName || "your Page") + "</b> right away." : 'Facebook is not connected. <a href="#/connections">Connect it first</a>.') + "</p></div>" +
+      '<div class="lx-field"><div class="lx-field-top"><label for="lx-ph-text">Text</label><span class="lx-counter" id="lx-ph-count">0 / 5000</span></div><textarea id="lx-ph-text" rows="9" placeholder="What do you want to say?"></textarea></div>' +
+      '<label class="lx-opt"><input type="checkbox" id="lx-ph-ok"> I checked the picture and the text. Post it publicly now.</label>' +
+      '<div id="lx-ph-out" class="lx-hint" aria-live="polite"></div></div></div>' +
+      '<div class="lx-dialog-foot"><span class="lx-hint" id="lx-ph-last"></span><div class="lx-actions"><button value="cancel" class="ghost">Close</button><button type="button" class="accent" id="lx-ph-go" disabled>Post now</button></div></div></form>';
+    var go = $("lx-ph-go"), ok = $("lx-ph-ok"), text = $("lx-ph-text");
+    function ready() { go.disabled = !(img && ok.checked && meta.connected && text.value.length <= 5000); }
+    text.oninput = function () { var n = text.value.length, c = $("lx-ph-count"); c.textContent = n + " / 5000"; c.className = "lx-counter" + (n > 5000 ? " over" : n > 4500 ? " near" : ""); ready(); };
+    ok.onchange = ready;
+    $("lx-ph-file").onchange = function () {
+      var f = this.files && this.files[0];
+      img = null; ready();
+      if (!f) return;
+      if (!/^image\/(png|jpeg)$/.test(f.type)) { toast("Only PNG or JPEG pictures."); return; }
+      if (f.size > 10 * 1024 * 1024) { toast("The picture is over 10 MB."); return; }
+      var r = new FileReader();
+      r.onload = function () {
+        var url = String(r.result);
+        img = url.slice(url.indexOf(",") + 1);
+        $("lx-ph-prev").outerHTML = '<img id="lx-ph-prev" src="' + url + '" alt="The picture to post" style="width:100%;border-radius:10px;border:1px solid var(--lx-line)">';
+        ready();
+      };
+      r.readAsDataURL(f);
+    };
+    go.onclick = function () {
+      go.disabled = true; go.textContent = "Posting...";
+      api("/api/meta/photo", { method: "POST", body: { image: img, message: text.value, confirm: true } }).then(function (j) {
+        $("lx-ph-out").innerHTML = '<span class="lx-tag ok">Posted</span> <a href="' + esc(j.permalink) + '" target="_blank" rel="noopener">Open the post ↗</a>';
+        go.textContent = "Posted"; ok.checked = false; img = null;
+      }).catch(function (e) { $("lx-ph-out").textContent = e.message; go.textContent = "Post now"; ready(); });
+    };
+    api("/api/meta/photos").then(function (j) {
+      var p = j.posts && j.posts[0];
+      if (p) $("lx-ph-last").innerHTML = 'Last picture post: ' + esc(when(p.postedAt)) + ' · <a href="' + esc(p.permalink) + '" target="_blank" rel="noopener">open</a>';
+    }).catch(function () {});
     dlg.showModal();
   }
 

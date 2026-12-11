@@ -5,7 +5,7 @@ import { episodeFields, fieldsHash, validateFields, type ItemId } from "./fields
 import { ensureCompliant } from "./format.js"
 import type { JobProgress } from "./jobs.js"
 import { uploadRecord } from "./library.js"
-import { MetaError, metaConfig, publishFacebookReel, publishFacebookVideo, publishInstagramReel, type MetaConfig, type MetaTransport } from "./meta.js"
+import { MetaError, metaConfig, publishFacebookPhoto, publishFacebookReel, publishFacebookVideo, publishInstagramReel, type MetaConfig, type MetaTransport } from "./meta.js"
 import { readPosts, updatePost, type MetaItem } from "./posts.js"
 
 /**
@@ -27,6 +27,7 @@ export interface PublishDeps {
   instagram: typeof publishInstagramReel
   facebookReel: typeof publishFacebookReel
   facebookVideo: typeof publishFacebookVideo
+  facebookPhoto: typeof publishFacebookPhoto
   config: () => MetaConfig
   transport?: MetaTransport
 }
@@ -36,6 +37,7 @@ export const defaultDeps = (): PublishDeps => ({
   instagram: publishInstagramReel,
   facebookReel: publishFacebookReel,
   facebookVideo: publishFacebookVideo,
+  facebookPhoto: publishFacebookPhoto,
   config: () => metaConfig(),
 })
 

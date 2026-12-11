@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { completeLogin, envForInstagram, instagramAccount, loginUrl, mapMetaError, publishFacebookReel, publishInstagramReel, renewInstagramToken, type MetaConfig, type MetaTransport } from "../src/modules/social/meta.js"
+import { completeLogin, envForInstagram, publishFacebookPhoto, instagramAccount, loginUrl, mapMetaError, publishFacebookReel, publishInstagramReel, renewInstagramToken, type MetaConfig, type MetaTransport } from "../src/modules/social/meta.js"
 
 const TOKEN = "PAGE_TOKEN_SECRET_VALUE"
 const IG_TOKEN = "IGAA" + "x".repeat(60)
@@ -22,7 +22,11 @@ function fake(routes: [string, (c: Call) => unknown, number?][]): { t: MetaTrans
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
     const u = new URL(String(url))
     const method = init?.method ?? "GET"
-    const params = method === "GET" ? u.searchParams : init?.body instanceof URLSearchParams ? init.body : new URLSearchParams()
+    const params =
+      method === "GET" ? u.searchParams
+      : init?.body instanceof URLSearchParams ? init.body
+      : init?.body instanceof FormData ? new URLSearchParams([...init.body].map(([k, v]) => [k, typeof v === "string" ? v : `file:${v.type}:${v.size}`]))
+      : new URLSearchParams()
     const headers = Object.fromEntries(Object.entries((init?.headers ?? {}) as Record<string, string>).map(([k, v]) => [k.toLowerCase(), v]))
     const call = { method, url: u.origin + u.pathname, params, headers }
     calls.push(call)
@@ -132,6 +136,24 @@ describe("Meta client", () => {
     const broken = fake([["GET refresh_access_token", () => ({ error: { message: "expired", code: 190 } }), 400]])
     assert.equal(await renewInstagramToken(cfg, broken.t, base + 8 * day), null)
     assert.equal(await renewInstagramToken({ ...cfg, igToken: "" }, broken.t, base + 8 * day), null)
+  })
+
+  test("Facebook picture post: one multipart POST with the picture, text and Page token, then the link", async () => {
+    const { t, calls } = fake([
+      ["POST /page1/photos", () => ({ id: "ph1", post_id: "page1_99" })],
+      ["GET /page1_99", () => ({ permalink_url: "https://www.facebook.com/curio/posts/99" })],
+    ])
+    const r = await publishFacebookPhoto({ image: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5]), mime: "image/png", fileName: "post.png", message: "Hi, we're Curiosaurus" }, cfg, t)
+    assert.deepEqual(r, { postId: "page1_99", permalink: "https://www.facebook.com/curio/posts/99" })
+    const post = calls.find((c) => c.method === "POST")!
+    assert.equal(post.params.get("message"), "Hi, we're Curiosaurus")
+    assert.equal(post.params.get("published"), "true")
+    assert.equal(post.params.get("access_token"), TOKEN)
+    assert.equal(post.params.get("source"), "file:image/png:9")
+    assert.equal(calls.filter((c) => c.method === "POST").length, 1)
+    // A dropped connection is never retried and says the post may already be up.
+    const down = { fetchImpl: (async () => { throw new Error("socket hang up") }) as typeof fetch, sleep: async () => undefined }
+    await assert.rejects(publishFacebookPhoto({ image: new Uint8Array(9), mime: "image/png", fileName: "p.png", message: "x" }, cfg, down), /may already be up/)
   })
 
   test("Instagram refuses at the daily cap", async () => {

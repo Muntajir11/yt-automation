@@ -11,6 +11,7 @@ YouTube Data API and to Meta's Graph API (v27.0) with your own app.
 | Instagram Reel | `short.mp4` | `graph.instagram.com/{ig}/media` (REELS, resumable) → rupload → poll → `media_publish` | public |
 | Facebook Reel | `short.mp4` | `/{page}/video_reels` start → rupload → finish (PUBLISHED) | public |
 | Facebook video | `video.mp4` | `graph-video.facebook.com/{page}/videos` (multipart) | public |
+| Facebook picture post | any PNG/JPEG you pick (≤10 MB) | `/{page}/photos` (multipart, `published=true`) | public |
 
 Instagram and Facebook posts need a confirmation dialog (watch the video, see the exact text, tick the box). The
 server refuses a Meta post without `confirm: true` and the current fields hash (so text edited after the dialog

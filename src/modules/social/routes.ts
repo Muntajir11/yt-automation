@@ -9,6 +9,7 @@ import { checkFormat, probeMedia, sourceName } from "./format.js"
 import { JobConflict, JobRegistry } from "./jobs.js"
 import { episodeSummary, jobKey, listEpisodes, resolveEpisode, uploadRecord } from "./library.js"
 import { checkConnection, completeLogin, defaultTransport, envForInstagram, envForPage, igQuota, instagramAccount, loginUrl, looksLikeInstagramToken, metaConfig, redact, renewInstagramToken, type MetaTransport, type PageChoice } from "./meta.js"
+import { addPagePost, imageType, PHOTO_MAX_BYTES, PHOTO_TEXT_MAX, photoHash, readPagePosts } from "./page-posts.js"
 import { readPosts, type MetaItem } from "./posts.js"
 import { defaultDeps, preflight, PublishRefused, runItem, type PublishDeps } from "./publish.js"
 
@@ -29,6 +30,8 @@ import { defaultDeps, preflight, PublishRefused, runItem, type PublishDeps } fro
  *   POST   /api/meta/instagram {token}               connect Instagram with a token from the Meta app dashboard
  *   POST   /api/meta/test {platform}                 check the facebook or instagram connection
  *   POST   /api/meta/disconnect {platform}           forget the facebook or instagram connection
+ *   POST   /api/meta/photo {image, message, confirm} public picture post on the Facebook Page (image = base64 PNG/JPEG)
+ *   GET    /api/meta/photos                          recent picture posts
  */
 
 export class HttpError extends Error {
@@ -67,6 +70,7 @@ const metaStates = new Map<string, number>() // state -> expiry
 let pendingPages: { pages: PageChoice[]; until: number } | null = null
 const lastTest = new Map<string, number>()
 let lastRenewTry = 0
+let photoBusy = false
 
 /** Keeps the 60-day Instagram token alive: at most one refresh attempt an hour, and only when a week old. */
 async function renewInstagram(envPath: string, t: MetaTransport): Promise<void> {
@@ -256,6 +260,40 @@ export async function handleSocialRoute(req: IncomingMessage, res: ServerRespons
       pendingPages = null
     } else throw new HttpError(400, "platform must be instagram or facebook")
     ctx.send(res, 200, metaStatus())
+    return true
+  }
+
+  // ---------- Facebook picture posts ----------
+  if (method === "GET" && path === "/api/meta/photos") {
+    ctx.send(res, 200, { posts: (await readPagePosts()).slice(0, 20).map(({ postId, permalink, postedAt, text }) => ({ postId, permalink, postedAt, text })) })
+    return true
+  }
+  if (method === "POST" && path === "/api/meta/photo") {
+    const body = await ctx.readJson(req, 15_000_000)
+    if (body.confirm !== true) throw new HttpError(400, "Picture posts are public; confirm it in the dialog first.")
+    const message = typeof body.message === "string" ? body.message.trim() : ""
+    if (message.length > PHOTO_TEXT_MAX) throw new HttpError(400, `The text is longer than ${PHOTO_TEXT_MAX} characters.`)
+    const image = typeof body.image === "string" ? Buffer.from(body.image, "base64") : Buffer.alloc(0)
+    if (!image.length) throw new HttpError(400, "Choose a picture first.")
+    if (image.length > PHOTO_MAX_BYTES) throw new HttpError(400, "The picture is over 10 MB. Use a smaller one.")
+    const mime = imageType(image)
+    if (!mime) throw new HttpError(400, "Only PNG or JPEG pictures can be posted.")
+    const cfg = deps.config()
+    if (!cfg.pageToken || !cfg.pageId) throw new HttpError(409, "Facebook is not connected. Open Connections and press Connect Facebook.")
+    if (photoBusy) throw new HttpError(409, "A picture post is already being sent.")
+    const hash = photoHash(image, message)
+    const dup = (await readPagePosts()).find((p) => p.hash === hash && Date.now() - Date.parse(p.postedAt) < 24 * 3600_000)
+    if (dup) throw new HttpError(409, `This picture with this text was already posted: ${dup.permalink}`)
+    photoBusy = true
+    try {
+      const r = await deps.facebookPhoto({ image, mime, fileName: mime === "image/png" ? "post.png" : "post.jpg", message }, cfg, transport)
+      await addPagePost({ postId: r.postId, permalink: r.permalink, postedAt: new Date().toISOString(), hash, text: message.slice(0, 200) })
+      ctx.send(res, 200, r)
+    } catch (err) {
+      throw new HttpError(502, redact(err instanceof Error ? err.message : String(err)))
+    } finally {
+      photoBusy = false
+    }
     return true
   }
 
