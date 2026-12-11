@@ -3,10 +3,11 @@ import assert from "node:assert/strict"
 import { mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { completeLogin, loginUrl, mapMetaError, publishFacebookReel, publishInstagramReel, type MetaConfig, type MetaTransport } from "../src/modules/social/meta.js"
+import { completeLogin, envForInstagram, instagramAccount, loginUrl, mapMetaError, publishFacebookReel, publishInstagramReel, renewInstagramToken, type MetaConfig, type MetaTransport } from "../src/modules/social/meta.js"
 
 const TOKEN = "PAGE_TOKEN_SECRET_VALUE"
-const cfg: MetaConfig = { appId: "app1", appSecret: "APP_SECRET_VALUE", pageId: "page1", pageToken: TOKEN, igUserId: "ig1", pageName: "Curious", igUsername: "curious", redirectUri: "http://localhost:3000/api/meta/callback" }
+const IG_TOKEN = "IGAA" + "x".repeat(60)
+const cfg: MetaConfig = { appId: "app1", appSecret: "APP_SECRET_VALUE", pageId: "page1", pageToken: TOKEN, igUserId: "ig1", pageName: "Curious", igUsername: "curious", redirectUri: "http://localhost:3000/api/meta/callback", igToken: IG_TOKEN, igTokenRenewedAt: "2026-12-01T00:00:00.000Z" }
 
 interface Call {
   method: string
@@ -42,22 +43,22 @@ async function file(): Promise<{ dir: string; path: string }> {
 }
 
 describe("Meta client", () => {
-  test("login link asks for the publishing permissions with the state", () => {
+  test("Facebook login link asks for the Page permissions only, with the state", () => {
     const u = new URL(loginUrl("st8", cfg))
     assert.match(u.pathname, /\/v27\.0\/dialog\/oauth$/)
     assert.equal(u.searchParams.get("state"), "st8")
     assert.equal(u.searchParams.get("redirect_uri"), cfg.redirectUri)
-    assert.match(u.searchParams.get("scope")!, /instagram_content_publish/)
+    assert.doesNotMatch(u.searchParams.get("scope")!, /instagram/)
     assert.match(u.searchParams.get("scope")!, /pages_manage_posts/)
   })
 
-  test("login: code -> long-lived token -> Pages with their Instagram accounts", async () => {
+  test("Facebook login: code -> long-lived token -> Pages", async () => {
     const { t, calls } = fake([
       ["GET oauth/access_token", (c) => ({ access_token: c.params.get("grant_type") ? "LONG" : "SHORT" })],
       ["GET /me/accounts", () => ({ data: [{ id: "p1", name: "Curious", tasks: ["CREATE_CONTENT"], access_token: "PT1", instagram_business_account: { id: "ig9", username: "curious" } }, { id: "p2", name: "Other", access_token: "PT2" }] })],
     ])
     const pages = await completeLogin("CODE", cfg, t)
-    assert.deepEqual(pages.map((p) => [p.id, p.igUserId, p.canPublish]), [["p1", "ig9", true], ["p2", "", true]])
+    assert.deepEqual(pages.map((p) => [p.id, p.token, p.canPublish]), [["p1", "PT1", true], ["p2", "PT2", true]])
     assert.equal(calls[1]!.params.get("fb_exchange_token"), "SHORT")
     assert.equal(calls[2]!.params.get("access_token"), "LONG")
   })
@@ -82,9 +83,12 @@ describe("Meta client", () => {
       assert.equal(create.params.get("media_type"), "REELS")
       assert.equal(create.params.get("upload_type"), "resumable")
       assert.equal(create.params.get("thumb_offset"), "1500")
-      assert.ok(create.params.get("appsecret_proof"))
+      // Instagram Login: its own host and token, never the Page token.
+      assert.ok(create.url.startsWith("https://graph.instagram.com/v27.0/"))
+      assert.equal(create.params.get("access_token"), IG_TOKEN)
+      assert.ok(!create.params.get("appsecret_proof"))
       const up = calls.find((c) => c.url.includes("rupload"))!
-      assert.equal(up.headers.authorization, `OAuth ${TOKEN}`)
+      assert.equal(up.headers.authorization, `OAuth ${IG_TOKEN}`)
       assert.equal(up.headers.file_size, "2048")
       assert.equal(up.headers.offset, "0")
       assert.equal(calls.filter((c) => c.url.endsWith("media_publish")).length, 1)
@@ -106,6 +110,28 @@ describe("Meta client", () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+
+  test("Instagram connect: the token's account, saved with the renewal time", async () => {
+    const { t, calls } = fake([["GET graph.instagram.com/v27.0/me", () => ({ user_id: "1784", username: "curiousnotebook" })]])
+    const acc = await instagramAccount(IG_TOKEN, t)
+    assert.deepEqual(acc, { userId: "1784", username: "curiousnotebook" })
+    assert.equal(calls[0]!.params.get("access_token"), IG_TOKEN)
+    const env = envForInstagram(IG_TOKEN, acc, new Date("2026-12-11T00:00:00Z"))
+    assert.deepEqual(env, { INSTAGRAM_TOKEN: IG_TOKEN, INSTAGRAM_USER_ID: "1784", INSTAGRAM_USERNAME: "curiousnotebook", INSTAGRAM_TOKEN_RENEWED_AT: "2026-12-11T00:00:00.000Z" })
+  })
+
+  test("Instagram token renews only when a week old, and a failed renewal keeps the old token", async () => {
+    const NEW = "IGAB" + "y".repeat(60)
+    const { t, calls } = fake([["GET refresh_access_token", (c) => (c.params.get("grant_type") === "ig_refresh_token" ? { access_token: NEW, expires_in: 5184000 } : {})]])
+    const day = 24 * 3600_000
+    const base = Date.parse(cfg.igTokenRenewedAt)
+    assert.equal(await renewInstagramToken(cfg, t, base + 3 * day), null)
+    assert.equal(calls.length, 0)
+    assert.deepEqual(await renewInstagramToken(cfg, t, base + 8 * day), { INSTAGRAM_TOKEN: NEW, INSTAGRAM_TOKEN_RENEWED_AT: new Date(base + 8 * day).toISOString() })
+    const broken = fake([["GET refresh_access_token", () => ({ error: { message: "expired", code: 190 } }), 400]])
+    assert.equal(await renewInstagramToken(cfg, broken.t, base + 8 * day), null)
+    assert.equal(await renewInstagramToken({ ...cfg, igToken: "" }, broken.t, base + 8 * day), null)
   })
 
   test("Instagram refuses at the daily cap", async () => {
@@ -142,7 +168,7 @@ describe("Meta client", () => {
     const old = process.env.META_PAGE_TOKEN
     process.env.META_PAGE_TOKEN = TOKEN
     try {
-      assert.match(mapMetaError({ error: { code: 190, message: "expired" } }, 400).message, /Connect Instagram & Facebook again/)
+      assert.match(mapMetaError({ error: { code: 190, message: "expired" } }, 400).message, /Connect it again on the Connections page/)
       assert.match(mapMetaError({ error: { code: 200, message: "needs pages_manage_posts" } }, 403).message, /missing a permission/)
       assert.match(mapMetaError({ error: { code: 4, message: "x" } }, 400).message, /rate limit/)
       const e = mapMetaError({ error: { code: 1, message: `bad access_token=${TOKEN} here ${TOKEN}` } }, 400)
@@ -153,10 +179,10 @@ describe("Meta client", () => {
     const { dir, path } = await file()
     const { t } = fake([
       ["GET content_publishing_limit", () => ({ data: [] })],
-      ["POST /ig1/media", () => ({ error: { code: 1, message: `boom ${TOKEN}` } }), 400],
+      ["POST /ig1/media", () => ({ error: { code: 1, message: `boom ${IG_TOKEN}` } }), 400],
     ])
     try {
-      await assert.rejects(publishInstagramReel({ filePath: path, caption: "x", shareToFeed: true, coverAtSec: 0, onContainer: () => undefined, onProgress: () => undefined }, cfg, t), (err: Error) => !err.message.includes(TOKEN))
+      await assert.rejects(publishInstagramReel({ filePath: path, caption: "x", shareToFeed: true, coverAtSec: 0, onContainer: () => undefined, onProgress: () => undefined }, cfg, t), (err: Error) => !err.message.includes(IG_TOKEN))
     } finally {
       await rm(dir, { recursive: true, force: true })
     }

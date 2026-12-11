@@ -7,13 +7,17 @@ import { basename } from "node:path"
  * Verified against Meta's docs (2026-12): Graph API v27.0; IG Reels = container with upload_type=resumable, binary
  * upload to rupload.facebook.com/ig-api-upload, poll status_code, media_publish; FB Reels = /{page}/video_reels
  * start -> rupload -> finish(video_state=PUBLISHED); FB video = /{page}/videos with a "source" file.
+ * Instagram and Facebook are connected separately, so the accounts never need linking: Instagram uses the
+ * "Instagram API with Instagram Login" (graph.instagram.com, its own 60-day token, renewed by refresh_access_token);
+ * Facebook uses Facebook Login and a non-expiring Page token.
  * Tokens are only ever sent to Meta; every error message passes through redact().
  */
 
 export const META_GRAPH_VERSION = "v27.0"
 const GRAPH = `https://graph.facebook.com/${META_GRAPH_VERSION}`
 const GRAPH_VIDEO = `https://graph-video.facebook.com/${META_GRAPH_VERSION}`
-export const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management", "instagram_basic", "instagram_content_publish"]
+const IG_GRAPH = `https://graph.instagram.com/${META_GRAPH_VERSION}`
+export const META_SCOPES = ["pages_show_list", "pages_read_engagement", "pages_manage_posts", "business_management"]
 
 export interface MetaTransport {
   fetchImpl: typeof fetch
@@ -30,6 +34,9 @@ export interface MetaConfig {
   pageName: string
   igUsername: string
   redirectUri: string
+  /** Instagram Login token (its own, not the Page token) and when it was last renewed (ISO). */
+  igToken: string
+  igTokenRenewedAt: string
 }
 
 export function metaConfig(env: NodeJS.ProcessEnv = process.env): MetaConfig {
@@ -43,6 +50,8 @@ export function metaConfig(env: NodeJS.ProcessEnv = process.env): MetaConfig {
     pageName: v("META_PAGE_NAME"),
     igUsername: v("INSTAGRAM_USERNAME"),
     redirectUri: v("META_REDIRECT_URI") || `http://localhost:${v("PORT") || "3000"}/api/meta/callback`,
+    igToken: v("INSTAGRAM_TOKEN"),
+    igTokenRenewedAt: v("INSTAGRAM_TOKEN_RENEWED_AT"),
   }
 }
 
@@ -58,7 +67,7 @@ export class MetaError extends Error {
   }
 }
 
-const secrets = (): string[] => [process.env.META_PAGE_TOKEN, process.env.META_APP_SECRET].map((s) => (s ?? "").trim()).filter((s) => s.length > 8)
+const secrets = (): string[] => [process.env.META_PAGE_TOKEN, process.env.META_APP_SECRET, process.env.INSTAGRAM_TOKEN].map((s) => (s ?? "").trim()).filter((s) => s.length > 8)
 
 export function redact(text: string, extra: string[] = []): string {
   let out = text.replace(/(access_token|client_secret|appsecret_proof|fb_exchange_token|input_token)=[^&\s"']+/gi, "$1=***")
@@ -75,13 +84,13 @@ export function mapMetaError(body: GraphErrorBody | undefined, httpStatus: numbe
   const code = e.code
   const sub = e.error_subcode
   const raw = redact(`${e.error_user_msg || e.message || `HTTP ${httpStatus}`}`, extraSecrets).slice(0, 300)
-  if (code === 190 || httpStatus === 401) return new MetaError("Facebook sign-in expired or was revoked. Press Connect Instagram & Facebook again.", code, sub, true)
+  if (code === 190 || httpStatus === 401) return new MetaError("The saved sign-in expired or was revoked. Connect it again on the Connections page.", code, sub, true)
   if (code === 10 || (code !== undefined && code >= 200 && code <= 299)) return new MetaError(`The app is missing a permission: ${raw}. Reconnect and allow every permission (see the setup checklist).`, code, sub, true)
   if (code === 4 || code === 17 || code === 32 || code === 613 || httpStatus === 429) return new MetaError("Meta's rate limit was reached. Try again in about an hour.", code, sub, false, true)
   if (sub === 2207042) return new MetaError("Instagram's daily API posting limit is reached. Try again tomorrow.", code, sub)
   if (sub === 2207026) return new MetaError("Instagram rejected the video format.", code, sub)
   if (code === 368 || sub === 2207050) return new MetaError("Meta has temporarily restricted this account from posting. Check the Facebook or Instagram app for a notice.", code, sub)
-  if (/instagram.*(business|professional)/i.test(raw)) return new MetaError("This Instagram account is not a professional account linked to the Page. Switch it to Creator/Business, link it to the Page, then reconnect.", code, sub, true)
+  if (/instagram.*(business|professional)/i.test(raw)) return new MetaError("This Instagram account is not a professional account. Switch it to Creator or Business in the Instagram app, then connect it again.", code, sub, true)
   if (httpStatus >= 500) return new MetaError("Meta is not responding right now. Nothing was posted; try again.", code, sub, false, true)
   return new MetaError(`Meta said: ${raw}${code ? ` (code ${code}${sub ? `/${sub}` : ""})` : ""}`, code, sub)
 }
@@ -140,8 +149,6 @@ export interface PageChoice {
   id: string
   name: string
   token: string
-  igUserId: string
-  igUsername: string
   canPublish: boolean
 }
 
@@ -154,28 +161,65 @@ export async function completeLogin(code: string, cfg: MetaConfig = metaConfig()
   if (!shortToken) throw new MetaError("Facebook returned no access token")
   const long = await parse(await t.fetchImpl(tokenUrl({ grant_type: "fb_exchange_token", fb_exchange_token: shortToken })), [...hide, shortToken])
   const userToken = String(long.access_token ?? shortToken)
-  const accounts = await graph(t, "GET", `${GRAPH}/me/accounts`, { fields: "id,name,tasks,access_token,instagram_business_account{id,username}", limit: "100" }, userToken, cfg.appSecret)
-  const data = (accounts.data ?? []) as { id: string; name: string; tasks?: string[]; access_token?: string; instagram_business_account?: { id: string; username?: string } }[]
+  const accounts = await graph(t, "GET", `${GRAPH}/me/accounts`, { fields: "id,name,tasks,access_token", limit: "100" }, userToken, cfg.appSecret)
+  const data = (accounts.data ?? []) as { id: string; name: string; tasks?: string[]; access_token?: string }[]
   return data
     .filter((p) => p.access_token)
     .map((p) => ({
       id: p.id,
       name: p.name,
       token: p.access_token!,
-      igUserId: p.instagram_business_account?.id ?? "",
-      igUsername: p.instagram_business_account?.username ?? "",
       canPublish: !p.tasks || p.tasks.includes("CREATE_CONTENT") || p.tasks.includes("MANAGE"),
     }))
 }
 
 /** Values written to .env when a Page is chosen (the user token is never kept). */
 export function envForPage(p: PageChoice): Record<string, string> {
-  return { META_PAGE_ID: p.id, META_PAGE_TOKEN: p.token, META_PAGE_NAME: p.name.replace(/[\r\n]/g, " "), INSTAGRAM_USER_ID: p.igUserId, INSTAGRAM_USERNAME: p.igUsername }
+  return { META_PAGE_ID: p.id, META_PAGE_TOKEN: p.token, META_PAGE_NAME: p.name.replace(/[\r\n]/g, " ") }
+}
+
+// ------------------------------------------------------------------ connect (Instagram Login, no Page needed)
+
+/** A token generated in the Meta app dashboard (Instagram > API setup with Instagram login > Generate token). */
+export function looksLikeInstagramToken(token: string): boolean {
+  return /^[A-Za-z0-9._|-]{40,1000}$/.test(token)
+}
+
+/** Which professional account a token belongs to (user_id is the id the publishing endpoints take). */
+export async function instagramAccount(token: string, t: MetaTransport = defaultTransport()): Promise<{ userId: string; username: string }> {
+  const me = await graph(t, "GET", `${IG_GRAPH}/me`, { fields: "user_id,username" }, token, "")
+  const userId = String(me.user_id ?? me.id ?? "")
+  if (!userId) throw new MetaError("Instagram did not say which account this token belongs to.")
+  return { userId, username: String(me.username ?? "") }
+}
+
+export function envForInstagram(token: string, account: { userId: string; username: string }, now = new Date()): Record<string, string> {
+  return { INSTAGRAM_TOKEN: token, INSTAGRAM_USER_ID: account.userId, INSTAGRAM_USERNAME: account.username.replace(/[\r\n]/g, ""), INSTAGRAM_TOKEN_RENEWED_AT: now.toISOString() }
+}
+
+const RENEW_AFTER_MS = 7 * 24 * 3600_000
+
+/**
+ * Instagram tokens last 60 days; refreshing returns a new 60-day token (allowed once it is a day old). Renewed when the
+ * last renewal is over 7 days old, so a dashboard used at least every ~7 weeks never loses the connection. Returns the
+ * values to save, or null when nothing was due or the refresh failed (the current token stays in use).
+ */
+export async function renewInstagramToken(cfg: MetaConfig = metaConfig(), t: MetaTransport = defaultTransport(), now = Date.now()): Promise<Record<string, string> | null> {
+  if (!cfg.igToken) return null
+  const last = Date.parse(cfg.igTokenRenewedAt)
+  if (Number.isFinite(last) && now - last < RENEW_AFTER_MS) return null
+  try {
+    const body = await graph(t, "GET", "https://graph.instagram.com/refresh_access_token", { grant_type: "ig_refresh_token" }, cfg.igToken, "")
+    const next = String(body.access_token ?? "")
+    return looksLikeInstagramToken(next) ? { INSTAGRAM_TOKEN: next, INSTAGRAM_TOKEN_RENEWED_AT: new Date(now).toISOString() } : null
+  } catch {
+    return null
+  }
 }
 
 export async function igQuota(cfg: MetaConfig = metaConfig(), t: MetaTransport = defaultTransport()): Promise<{ used: number; limit: number } | null> {
-  if (!cfg.igUserId) return null
-  const body = await graph(t, "GET", `${GRAPH}/${cfg.igUserId}/content_publishing_limit`, { fields: "quota_usage,config" }, cfg.pageToken, cfg.appSecret)
+  if (!cfg.igUserId || !cfg.igToken) return null
+  const body = await graph(t, "GET", `${IG_GRAPH}/${cfg.igUserId}/content_publishing_limit`, { fields: "quota_usage,config" }, cfg.igToken, "")
   const row = ((body.data ?? []) as { quota_usage?: number; config?: { quota_total?: number } }[])[0]
   return row ? { used: row.quota_usage ?? 0, limit: row.config?.quota_total ?? 50 } : null
 }
@@ -215,8 +259,8 @@ export async function publishInstagramReel(
   cfg: MetaConfig = metaConfig(),
   t: MetaTransport = defaultTransport(),
 ): Promise<IgResult> {
-  if (!cfg.pageToken || !cfg.igUserId) throw new MetaError("Instagram is not connected. Open Connections and press Connect Instagram & Facebook.", undefined, undefined, true)
-  const g = (method: "GET" | "POST", path: string, params: Record<string, string> = {}) => graph(t, method, `${GRAPH}/${path}`, params, cfg.pageToken, cfg.appSecret)
+  if (!cfg.igToken || !cfg.igUserId) throw new MetaError("Instagram is not connected. Open Connections and connect Instagram.", undefined, undefined, true)
+  const g = (method: "GET" | "POST", path: string, params: Record<string, string> = {}) => graph(t, method, `${IG_GRAPH}/${path}`, params, cfg.igToken, "")
 
   const latestMedia = async (): Promise<IgResult> => {
     const list = await g("GET", `${cfg.igUserId}/media`, { fields: "id,permalink", limit: "1" })
@@ -270,7 +314,7 @@ export async function publishInstagramReel(
   const containerId = String(container.id ?? "")
   if (!containerId) throw new MetaError("Instagram did not return an upload container")
   await a.onContainer(containerId)
-  await rupload(t, `https://rupload.facebook.com/ig-api-upload/${META_GRAPH_VERSION}/${containerId}`, cfg.pageToken, a.filePath, a.onProgress, 15, 60)
+  await rupload(t, `https://rupload.facebook.com/ig-api-upload/${META_GRAPH_VERSION}/${containerId}`, cfg.igToken, a.filePath, a.onProgress, 15, 60)
   const done = await waitFinished(containerId)
   return done === "PUBLISHED" ? latestMedia() : publish(containerId)
 }
@@ -318,7 +362,7 @@ export async function publishFacebookReel(
   cfg: MetaConfig = metaConfig(),
   t: MetaTransport = defaultTransport(),
 ): Promise<FbResult> {
-  if (!cfg.pageToken || !cfg.pageId) throw new MetaError("Facebook is not connected. Open Connections and press Connect Instagram & Facebook.", undefined, undefined, true)
+  if (!cfg.pageToken || !cfg.pageId) throw new MetaError("Facebook is not connected. Open Connections and press Connect Facebook.", undefined, undefined, true)
   const reels = `${GRAPH}/${cfg.pageId}/video_reels`
   const finish = async (videoId: string) => {
     a.onProgress(70, "Publishing the Reel")
@@ -348,7 +392,7 @@ export async function publishFacebookVideo(
   cfg: MetaConfig = metaConfig(),
   t: MetaTransport = defaultTransport(),
 ): Promise<FbResult> {
-  if (!cfg.pageToken || !cfg.pageId) throw new MetaError("Facebook is not connected. Open Connections and press Connect Instagram & Facebook.", undefined, undefined, true)
+  if (!cfg.pageToken || !cfg.pageId) throw new MetaError("Facebook is not connected. Open Connections and press Connect Facebook.", undefined, undefined, true)
   if (a.resumeVideoId) {
     const s = await fbStatus(t, cfg, a.resumeVideoId).catch(() => null)
     if (s) {
@@ -384,6 +428,6 @@ export async function checkConnection(cfg: MetaConfig = metaConfig(), t: MetaTra
   const body = await parse(await t.fetchImpl(url), [cfg.pageToken, cfg.appSecret])
   const data = (body.data ?? {}) as { is_valid?: boolean; scopes?: string[] }
   const scopes = data.scopes ?? []
-  const needed = cfg.igUserId ? META_SCOPES.filter((s) => s !== "business_management") : META_SCOPES.filter((s) => !s.startsWith("instagram") && s !== "business_management")
+  const needed = META_SCOPES.filter((s) => s !== "business_management")
   return { valid: Boolean(data.is_valid), missingScopes: needed.filter((s) => !scopes.includes(s)) }
 }

@@ -53,8 +53,8 @@ export async function preflight(dir: string, item: ItemId, opts: { fieldsHash?: 
     if (posts[item]?.state === "posted") throw new PublishRefused("Already posted.")
     if (!opts.confirm) throw new PublishRefused("Posting to Instagram or Facebook is public; confirm it in the dialog first.", 400)
     const cfg = deps.config()
-    if (!cfg.pageToken || !cfg.pageId) throw new PublishRefused("Instagram & Facebook are not connected. Open Connections and press Connect.")
-    if (item === "instagram_reel" && !cfg.igUserId) throw new PublishRefused("No Instagram account is linked to the connected Page. Link it in Facebook, then reconnect.")
+    if (item === "instagram_reel" && !(cfg.igToken && cfg.igUserId)) throw new PublishRefused("Instagram is not connected. Open Connections and connect Instagram.")
+    if (item !== "instagram_reel" && !(cfg.pageToken && cfg.pageId)) throw new PublishRefused("Facebook is not connected. Open Connections and press Connect Facebook.")
   }
   const { fields } = await episodeFields(dir)
   const fails = validateFields(item, fields).filter((i) => i.level === "fail")

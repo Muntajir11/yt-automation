@@ -43,7 +43,17 @@ async function withLibrary(fn: (base: string, root: string, calls: string[]) => 
     },
     facebookReel: async () => ({ videoId: "v", permalink: "p", processing: false }),
     facebookVideo: async () => ({ videoId: "v", permalink: "p", processing: false }),
-    config: () => ({ appId: "a", appSecret: "s", pageId: "p", pageToken: "SECRET_PAGE_TOKEN", igUserId: "ig", pageName: "Curious", igUsername: "curious", redirectUri: "" }),
+    // Fake Instagram Graph: only the account lookup the connect route makes.
+    transport: {
+      sleep: async () => undefined,
+      fetchImpl: (async (url: string | URL | Request) => {
+        const u = new URL(String(url))
+        calls.push(`fetch:${u.hostname}${u.pathname}`)
+        if (u.pathname.endsWith("/me") && u.searchParams.get("access_token")?.startsWith("IGAA")) return new Response(JSON.stringify({ user_id: "1784", username: "curiousnotebook" }))
+        return new Response(JSON.stringify({ error: { message: "Invalid OAuth access token", code: 190 } }), { status: 400 })
+      }) as typeof fetch,
+    },
+    config: () => ({ appId: "a", appSecret: "s", pageId: "p", pageToken: "SECRET_PAGE_TOKEN", igUserId: "ig", pageName: "Curious", igUsername: "curious", redirectUri: "", igToken: "IG_TOKEN_SECRET", igTokenRenewedAt: new Date().toISOString() }),
   }
 
   const old = { ...process.env }
@@ -100,6 +110,32 @@ describe("library and publishing API", () => {
       assert.match(await readFile(join(root, EP, "platforms.json"), "utf8"), /Mine #space/)
       assert.equal((await send(`${base}/api/library/${EP}/fields`, "PUT", { group: "nope", fields: {} })).status, 400)
       assert.equal((await send(`${base}/api/library/${EP}/fields`, "PUT", { group: "youtube", fields: { title: "x" } }, { origin: "https://evil.example" })).status, 403)
+    })
+  })
+
+  test("Instagram connects with a pasted token, never shows it, and disconnects on its own", async () => {
+    await withLibrary(async (base, root, calls) => {
+      const token = "IGAA" + "t".repeat(60)
+      assert.equal((await send(`${base}/api/meta/instagram`, "POST", { token: "short" })).status, 400)
+      const bad = await send(`${base}/api/meta/instagram`, "POST", { token: "IGBB" + "t".repeat(60) })
+      assert.equal(bad.status, 400)
+      assert.doesNotMatch(await bad.text(), /IGBBtttt/)
+      const ok = await send(`${base}/api/meta/instagram`, "POST", { token })
+      assert.equal(ok.status, 200)
+      const status = await ok.text()
+      assert.doesNotMatch(status, new RegExp(token))
+      assert.match(status, /"instagramConnected":\s*true/)
+      assert.match(status, /curiousnotebook/)
+      assert.ok(calls.includes("fetch:graph.instagram.com/v27.0/me"))
+      const env = await readFile(join(root, ".env"), "utf8")
+      assert.match(env, new RegExp(`INSTAGRAM_TOKEN=${token}`))
+      assert.match(env, /INSTAGRAM_USER_ID=1784/)
+      assert.match(env, /INSTAGRAM_TOKEN_RENEWED_AT=20/)
+      // Disconnecting Instagram leaves the Facebook Page connected.
+      const after = (await (await send(`${base}/api/meta/disconnect`, "POST", { platform: "instagram" })).json()) as { instagramConnected: boolean; connected: boolean }
+      assert.deepEqual([after.instagramConnected, after.connected], [false, true])
+      assert.doesNotMatch(await readFile(join(root, ".env"), "utf8"), /INSTAGRAM_TOKEN=IGAA/)
+      assert.equal((await send(`${base}/api/meta/disconnect`, "POST", {})).status, 400)
     })
   })
 

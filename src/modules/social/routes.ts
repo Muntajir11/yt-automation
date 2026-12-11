@@ -8,7 +8,7 @@ import { episodeFields, fieldsHash, GROUPS, isItem, ITEMS, LIMITS, validateField
 import { checkFormat, probeMedia, sourceName } from "./format.js"
 import { JobConflict, JobRegistry } from "./jobs.js"
 import { episodeSummary, jobKey, listEpisodes, resolveEpisode, uploadRecord } from "./library.js"
-import { checkConnection, completeLogin, envForPage, igQuota, loginUrl, metaConfig, redact, type PageChoice } from "./meta.js"
+import { checkConnection, completeLogin, defaultTransport, envForInstagram, envForPage, igQuota, instagramAccount, loginUrl, looksLikeInstagramToken, metaConfig, redact, renewInstagramToken, type MetaTransport, type PageChoice } from "./meta.js"
 import { readPosts, type MetaItem } from "./posts.js"
 import { defaultDeps, preflight, PublishRefused, runItem, type PublishDeps } from "./publish.js"
 
@@ -23,8 +23,12 @@ import { defaultDeps, preflight, PublishRefused, runItem, type PublishDeps } fro
  *   DELETE /api/library/:folder/fields/:group        reset a whole platform to the suggestions
  *   POST   /api/library/:folder/post/:item           {confirm, fieldsHash}  start an upload/post job
  *   GET    /api/library/:folder/status               item statuses (cheap polling)
- *   GET    /api/meta/status | connect | callback     Instagram & Facebook connection (tokens never returned)
- *   POST   /api/meta/select-page {pageId} | test | disconnect
+ *   GET    /api/meta/status                          Instagram + Facebook connection state (tokens never returned)
+ *   GET    /api/meta/connect | callback              Facebook Login for the Page
+ *   POST   /api/meta/select-page {pageId}            pick the Page when the account manages several
+ *   POST   /api/meta/instagram {token}               connect Instagram with a token from the Meta app dashboard
+ *   POST   /api/meta/test {platform}                 check the facebook or instagram connection
+ *   POST   /api/meta/disconnect {platform}           forget the facebook or instagram connection
  */
 
 export class HttpError extends Error {
@@ -61,7 +65,16 @@ const TYPES: Record<string, string> = { mp4: "video/mp4", jpg: "image/jpeg", srt
 
 const metaStates = new Map<string, number>() // state -> expiry
 let pendingPages: { pages: PageChoice[]; until: number } | null = null
-let lastTest = 0
+const lastTest = new Map<string, number>()
+let lastRenewTry = 0
+
+/** Keeps the 60-day Instagram token alive: at most one refresh attempt an hour, and only when a week old. */
+async function renewInstagram(envPath: string, t: MetaTransport): Promise<void> {
+  if (Date.now() - lastRenewTry < 3600_000) return
+  lastRenewTry = Date.now()
+  const values = await renewInstagramToken(metaConfig(), t)
+  if (values) await saveEnvValues(values, envPath)
+}
 
 function youtubeStatus() {
   return {
@@ -73,14 +86,15 @@ function youtubeStatus() {
 
 function metaStatus() {
   const c = metaConfig()
-  const pending = pendingPages && pendingPages.until > Date.now() ? pendingPages.pages.map((p) => ({ id: p.id, name: p.name, igUsername: p.igUsername, hasInstagram: Boolean(p.igUserId), canPublish: p.canPublish })) : null
+  const pending = pendingPages && pendingPages.until > Date.now() ? pendingPages.pages.map((p) => ({ id: p.id, name: p.name, canPublish: p.canPublish })) : null
   return {
     configured: Boolean(c.appId && c.appSecret),
     connected: Boolean(c.pageId && c.pageToken),
     pageId: c.pageId,
     pageName: c.pageName,
-    instagramConnected: Boolean(c.igUserId),
+    instagramConnected: Boolean(c.igToken && c.igUserId),
     igUsername: c.igUsername,
+    igRenewedAt: c.igTokenRenewedAt,
     redirectUri: c.redirectUri,
     pending,
   }
@@ -136,6 +150,7 @@ async function detail(folder: string, dir: string) {
 export async function handleSocialRoute(req: IncomingMessage, res: ServerResponse, url: URL, path: string, method: string, ctx: SocialContext): Promise<boolean> {
   if (!path.startsWith("/api/library") && !path.startsWith("/api/meta/")) return false
   const deps = ctx.deps ?? defaultDeps()
+  const transport = deps.transport ?? defaultTransport()
   const envPath = ctx.envPath ?? ".env"
   if (method !== "GET") assertSameOrigin(req)
   let m: RegExpMatchArray | null
@@ -161,10 +176,10 @@ export async function handleSocialRoute(req: IncomingMessage, res: ServerRespons
     metaStates.delete(state)
     const page = (msg: string, ok: boolean) => {
       res.writeHead(ok ? 200 : 400, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" })
-      res.end(`<!doctype html><meta charset="utf-8"><title>Instagram &amp; Facebook</title><body style="font-family:system-ui,sans-serif;padding:40px;max-width:560px"><h2>${ok ? "Connected" : "Not connected"}</h2><p>${msg}</p><p><a href="/#/connections">Back to the dashboard</a></p></body>`)
+      res.end(`<!doctype html><meta charset="utf-8"><title>Facebook</title><body style="font-family:system-ui,sans-serif;padding:40px;max-width:560px"><h2>${ok ? "Connected" : "Not connected"}</h2><p>${msg}</p><p><a href="/#/connections">Back to the dashboard</a></p></body>`)
     }
     if (!until || until < Date.now()) {
-      page("This sign-in link expired or was not started here. Press Connect Instagram &amp; Facebook again.", false)
+      page("This sign-in link expired or was not started here. Press Connect Facebook again.", false)
       return true
     }
     const code = url.searchParams.get("code") ?? ""
@@ -181,7 +196,7 @@ export async function handleSocialRoute(req: IncomingMessage, res: ServerRespons
       if (pages.length === 1) {
         await saveEnvValues(envForPage(pages[0]!), envPath)
         pendingPages = null
-        page(`Connected to the Page <b>${escapeHtml(pages[0]!.name)}</b>${pages[0]!.igUsername ? ` and Instagram <b>@${escapeHtml(pages[0]!.igUsername)}</b>` : ". No Instagram account is linked to this Page yet"}.`, true)
+        page(`Connected to the Page <b>${escapeHtml(pages[0]!.name)}</b>.`, true)
       } else {
         pendingPages = { pages, until: Date.now() + 10 * 60_000 }
         page("Signed in. Go back to the dashboard and choose which Page to use.", true)
@@ -200,27 +215,53 @@ export async function handleSocialRoute(req: IncomingMessage, res: ServerRespons
     ctx.send(res, 200, metaStatus())
     return true
   }
-  if (method === "POST" && path === "/api/meta/test") {
-    if (Date.now() - lastTest < 15_000) throw new HttpError(429, "Wait a few seconds before testing again.")
-    lastTest = Date.now()
+  if (method === "POST" && path === "/api/meta/instagram") {
+    const body = await ctx.readJson(req, 10_000)
+    const token = typeof body.token === "string" ? body.token.trim() : ""
+    if (!looksLikeInstagramToken(token)) throw new HttpError(400, "That does not look like an Instagram token. Copy the whole token from Generate token in your Meta app.")
+    let account: { userId: string; username: string }
     try {
-      const check = await checkConnection()
-      const quota = check.valid ? await igQuota().catch(() => null) : null
-      ctx.send(res, 200, { ...check, quota })
+      account = await instagramAccount(token, transport)
+    } catch (err) {
+      throw new HttpError(400, `Instagram did not accept this token: ${redact(err instanceof Error ? err.message : String(err), [token])}`)
+    }
+    await saveEnvValues(envForInstagram(token, account), envPath)
+    ctx.send(res, 200, metaStatus())
+    return true
+  }
+  if (method === "POST" && path === "/api/meta/test") {
+    const body = await ctx.readJson(req, 10_000)
+    const platform = body.platform === "instagram" ? "instagram" : "facebook"
+    if (Date.now() - (lastTest.get(platform) ?? 0) < 15_000) throw new HttpError(429, "Wait a few seconds before testing again.")
+    lastTest.set(platform, Date.now())
+    try {
+      if (platform === "instagram") {
+        const c = metaConfig()
+        if (!c.igToken) throw new Error("Instagram is not connected.")
+        const account = await instagramAccount(c.igToken, transport)
+        ctx.send(res, 200, { valid: true, missingScopes: [], username: account.username, quota: await igQuota(c, transport).catch(() => null) })
+      } else {
+        ctx.send(res, 200, await checkConnection(metaConfig(), transport))
+      }
     } catch (err) {
       ctx.send(res, 200, { valid: false, missingScopes: [], error: err instanceof Error ? err.message : String(err) })
     }
     return true
   }
   if (method === "POST" && path === "/api/meta/disconnect") {
-    await clearEnvValues(["META_PAGE_ID", "META_PAGE_TOKEN", "META_PAGE_NAME", "INSTAGRAM_USER_ID", "INSTAGRAM_USERNAME"], envPath)
-    pendingPages = null
+    const body = await ctx.readJson(req, 10_000)
+    if (body.platform === "instagram") await clearEnvValues(["INSTAGRAM_TOKEN", "INSTAGRAM_USER_ID", "INSTAGRAM_USERNAME", "INSTAGRAM_TOKEN_RENEWED_AT"], envPath)
+    else if (body.platform === "facebook") {
+      await clearEnvValues(["META_PAGE_ID", "META_PAGE_TOKEN", "META_PAGE_NAME"], envPath)
+      pendingPages = null
+    } else throw new HttpError(400, "platform must be instagram or facebook")
     ctx.send(res, 200, metaStatus())
     return true
   }
 
   // ---------- library ----------
   if (method === "GET" && path === "/api/library") {
+    void renewInstagram(envPath, transport).catch(() => undefined)
     ctx.send(res, 200, { episodes: await listEpisodes(jobs), connections: { youtube: youtubeStatus(), meta: metaStatus() } })
     return true
   }
@@ -283,6 +324,7 @@ export async function handleSocialRoute(req: IncomingMessage, res: ServerRespons
     const item = m[1]!
     if (!isItem(item)) throw new HttpError(400, "unknown platform item")
     const body = await ctx.readJson(req, 10_000)
+    if (item === "instagram_reel") await renewInstagram(envPath, transport).catch(() => undefined)
     try {
       await preflight(dir, item, { confirm: body.confirm === true, fieldsHash: typeof body.fieldsHash === "string" ? body.fieldsHash : undefined }, deps)
       const lock = item.startsWith("youtube") ? `${folder}:youtube` : jobKey(folder, item)

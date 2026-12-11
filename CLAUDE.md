@@ -35,8 +35,10 @@ full procedure. The split:
   tab per platform (YouTube, Instagram Reel, Facebook Reel, Facebook video) with suggested, editable text (edits are
   saved in `platforms.json`), format checks (ffprobe; a compliant copy is made in `platform/` when needed) and a
   separate upload button per platform. Code: `src/modules/social/*`, `src/ui-library.ts`; plan: `docs/publishing-plan.md`.
-- **Connections**: Connect YouTube, Connect Instagram & Facebook (needs only `META_APP_ID` + `META_APP_SECRET` in
-  `.env`; the button saves the Page token, Page id and Instagram id itself).
+- **Connections**: Connect YouTube; Instagram and Facebook connect separately (the accounts need no linking).
+  Instagram: paste a token from the Meta app's "Generate token" (Instagram Login, `graph.instagram.com`); it is saved
+  to `.env` and renewed weekly. Facebook: `META_APP_ID` + `META_APP_SECRET` in `.env`, then Connect Facebook saves
+  the Page token itself.
 - Records: YouTube `upload.json`, Instagram/Facebook `posts.json` (remote ids are saved before upload, so a second
   press resumes instead of posting twice).
 

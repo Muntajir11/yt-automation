@@ -258,7 +258,7 @@ export const LIBRARY_JS = String.raw`
     if (!c) return;
     var yt = c.youtube.connected ? "on" : "";
     var fb = c.meta.connected ? "on" : (c.meta.configured ? "half" : "");
-    var ig = c.meta.instagramConnected ? "on" : (c.meta.connected ? "half" : "");
+    var ig = c.meta.instagramConnected ? "on" : "";
     $("lx-pills").innerHTML =
       '<a class="lx-pill" href="#/connections"><span class="lx-dot ' + yt + '"></span>YouTube</a>' +
       '<a class="lx-pill" href="#/connections"><span class="lx-dot ' + fb + '"></span>Facebook</a>' +
@@ -427,8 +427,8 @@ export const LIBRARY_JS = String.raw`
     var c = S.detail.connections, st = itemMap(S.detail.summary.items)[item];
     if (!st || st.state === "unavailable" || st.state === "posted" || st.state === "running") return "-";
     if (item.indexOf("youtube") === 0 && !c.youtube.connected) return 'YouTube is not connected. <a href="#/connections">Connect it</a>.';
-    if (item.indexOf("youtube") !== 0 && !c.meta.connected) return 'Instagram & Facebook are not connected. <a href="#/connections">Connect them</a>.';
-    if (item === "instagram_reel" && !c.meta.instagramConnected) return 'No Instagram account is linked to the connected Page. <a href="#/connections">See Connections</a>.';
+    if (item === "instagram_reel" && !c.meta.instagramConnected) return 'Instagram is not connected. <a href="#/connections">Connect it</a>.';
+    if (item.indexOf("facebook") === 0 && !c.meta.connected) return 'Facebook is not connected. <a href="#/connections">Connect it</a>.';
     if ((S.detail.issues[item] || []).some(function (i) { return i.level === "fail"; })) return "Fix the fields marked in red first.";
     var fmt = S.format && S.format[item];
     if (fmt && fmt.checks && fmt.checks.some(function (c2) { return c2.level === "fail" && !c2.fixable; })) return "This video cannot be posted here: see the format checks.";
@@ -615,42 +615,80 @@ export const LIBRARY_JS = String.raw`
     html += '<dl class="lx-kv"><dt>Uploads</dt><dd>Always private</dd>' + (yt.redirectUri ? '<dt>Redirect</dt><dd><span class="lx-code">' + esc(yt.redirectUri) + "</span></dd>" : "") + "</dl>";
     html += '<div class="lx-actions">' + (yt.configured ? '<a class="btn ' + (yt.connected ? "" : "primary") + '" href="/api/youtube/connect">' + (yt.connected ? "Reconnect YouTube" : "Connect YouTube") + "</a>" : "") + "</div></div>";
 
-    html += '<div class="lx-panel"><h2>' + GLYPH.ig.replace("<svg", '<svg width="22" height="22"') + GLYPH.fb.replace("<svg", '<svg width="22" height="22"') + 'Instagram & Facebook <span class="lx-tag ' + (meta.connected ? "ok" : "") + '">' + (meta.connected ? "Connected" : meta.configured ? "Not connected" : "Not set up") + "</span></h2>";
+    // Instagram: its own sign-in (a token from the Meta app), so it never needs linking to the Facebook Page.
+    html += '<div class="lx-panel"><h2>' + GLYPH.ig.replace("<svg", '<svg width="22" height="22"') + 'Instagram <span class="lx-tag ' + (meta.instagramConnected ? "ok" : "") + '">' + (meta.instagramConnected ? "Connected" : "Not connected") + "</span></h2>";
+    var igForm = '<div class="lx-field"><label for="lx-igtoken">Instagram token</label><input type="password" id="lx-igtoken" autocomplete="off" spellcheck="false" placeholder="Paste the token from Generate token"></div>' +
+      '<div class="lx-actions"><button type="button" class="primary" id="lx-igsave">' + (meta.instagramConnected ? "Replace token" : "Connect Instagram") + '</button><span class="lx-hint">Saved to .env and never shown again.</span></div>';
+    if (meta.instagramConnected) {
+      html += '<dl class="lx-kv"><dt>Account</dt><dd>@' + esc(meta.igUsername) + "</dd><dt>Token renewed</dt><dd>" + esc(when(meta.igRenewedAt) || "unknown") + '</dd><dt>Posts</dt><dd>Public, after you confirm each one</dd></dl>' +
+        '<p class="lx-hint" style="margin:0">The token lasts 60 days and renews itself each week you open the dashboard. If you don\'t open it for about two months, paste a new one.</p>' +
+        '<div id="lx-igtestout" class="lx-hint"></div><div class="lx-actions"><button type="button" id="lx-igtest">Test connection</button><button type="button" class="ghost" id="lx-igreplace">Replace token</button><button type="button" class="ghost" id="lx-igdisc">Disconnect</button></div>' +
+        '<div id="lx-igform" hidden style="display:flex;flex-direction:column;gap:10px">' + igForm + "</div>";
+    } else {
+      html += "<ol><li>In the Instagram app: Settings → <b>Account type and tools</b> → switch to a <b>Creator</b> or <b>Business</b> account. No Facebook Page needed.</li>" +
+        "<li>At developers.facebook.com open your app (type <b>Business</b>), add the <b>Instagram</b> product and open <b>API setup with Instagram login</b>.</li>" +
+        "<li>Under <b>Generate access tokens</b> press <b>Add account</b>, sign in to your channel's Instagram, then press <b>Generate token</b> and copy it.</li>" +
+        "<li>Paste it below. Don't paste it anywhere else.</li></ol>" + igForm;
+    }
+    html += "</div>";
+
+    // Facebook: Facebook Login for the Page.
+    html += '<div class="lx-panel"><h2>' + GLYPH.fb.replace("<svg", '<svg width="22" height="22"') + 'Facebook Page <span class="lx-tag ' + (meta.connected ? "ok" : "") + '">' + (meta.connected ? "Connected" : meta.configured ? "Not connected" : "Not set up") + "</span></h2>";
     if (!meta.configured) {
-      html += "<ol><li>Your Instagram is a <b>Creator</b> or <b>Business</b> account, linked to your Facebook Page.</li>" +
-        "<li>At developers.facebook.com create an app (type <b>Business</b>) and add <b>Facebook Login</b> and the <b>Instagram</b> product.</li>" +
+      html += "<ol><li>In the same Meta app, add <b>Facebook Login for Business</b>.</li>" +
         '<li>Under Facebook Login → Settings, add this redirect URI: <span class="lx-code" id="lx-redir">' + esc(meta.redirectUri) + '</span> <button type="button" class="ghost sm" id="lx-copyredir">Copy</button></li>' +
-        "<li>Copy the App ID and App secret into .env as <span class=\"lx-code\">META_APP_ID</span> and <span class=\"lx-code\">META_APP_SECRET</span>.</li>" +
-        "<li>Restart the dashboard (<span class=\"lx-code\">npm.cmd run dev</span>) and press Connect here.</li></ol>";
+        "<li>Copy the App ID and App secret (App settings → Basic) into .env as <span class=\"lx-code\">META_APP_ID</span> and <span class=\"lx-code\">META_APP_SECRET</span>.</li>" +
+        "<li>Restart the dashboard (<span class=\"lx-code\">npm.cmd run dev</span>) and press Connect Facebook here.</li></ol>";
     } else if (meta.pending && meta.pending.length) {
       html += '<p class="lx-hint" style="margin:0">Your account manages several Pages. Pick the channel\'s Page:</p><div style="display:flex;flex-direction:column;gap:8px">' +
-        meta.pending.map(function (p, i) { return '<label class="lx-opt"><input type="radio" name="lx-page" value="' + esc(p.id) + '"' + (i === 0 ? " checked" : "") + "> <b>" + esc(p.name) + "</b> " + (p.hasInstagram ? "· @" + esc(p.igUsername) : '<span class="lx-tag bad">no Instagram linked</span>') + "</label>"; }).join("") +
+        meta.pending.map(function (p, i) { return '<label class="lx-opt"><input type="radio" name="lx-page" value="' + esc(p.id) + '"' + (i === 0 ? " checked" : "") + "> <b>" + esc(p.name) + "</b>" + (p.canPublish ? "" : ' <span class="lx-tag bad">no permission to post</span>') + "</label>"; }).join("") +
         '</div><div class="lx-actions"><button type="button" class="primary" id="lx-usepage">Use this Page</button></div>';
     } else if (meta.connected) {
-      html += '<dl class="lx-kv"><dt>Facebook Page</dt><dd>' + esc(meta.pageName || meta.pageId) + "</dd><dt>Instagram</dt><dd>" + (meta.instagramConnected ? "@" + esc(meta.igUsername) : '<span class="lx-tag bad">Not linked</span> Link a Creator/Business Instagram to the Page, then reconnect') + '</dd><dt>Posts</dt><dd>Public, after you confirm each one</dd></dl><div id="lx-testout" class="lx-hint"></div>' +
-        '<div class="lx-actions"><button type="button" id="lx-test">Test connection</button><a class="btn" href="/api/meta/connect">Reconnect</a><button type="button" class="ghost" id="lx-disc">Disconnect</button></div>' +
-        '<p class="lx-hint" style="margin:0">While your Meta app is in Development mode, check your first post from a logged-out browser: Meta may show it only to people with a role on the app until the app is Live.</p>';
+      html += '<dl class="lx-kv"><dt>Page</dt><dd>' + esc(meta.pageName || meta.pageId) + '</dd><dt>Posts</dt><dd>Public, after you confirm each one</dd></dl><div id="lx-fbtestout" class="lx-hint"></div>' +
+        '<div class="lx-actions"><button type="button" id="lx-fbtest">Test connection</button><a class="btn" href="/api/meta/connect">Reconnect</a><button type="button" class="ghost" id="lx-fbdisc">Disconnect</button></div>';
     } else {
-      html += '<dl class="lx-kv"><dt>Redirect</dt><dd><span class="lx-code">' + esc(meta.redirectUri) + '</span></dd></dl><div class="lx-actions"><a class="btn primary" href="/api/meta/connect">Connect Instagram & Facebook</a></div>' +
-        '<p class="lx-hint" style="margin:0">Facebook will ask which Page and Instagram account to allow; tick your channel\'s Page and allow every permission.</p>';
+      html += '<dl class="lx-kv"><dt>Redirect</dt><dd><span class="lx-code">' + esc(meta.redirectUri) + '</span></dd></dl><div class="lx-actions"><a class="btn primary" href="/api/meta/connect">Connect Facebook</a></div>' +
+        '<p class="lx-hint" style="margin:0">Facebook asks which Page to allow: tick your channel\'s Page and allow every permission.</p>';
     }
     html += "</div></div>";
+    html += '<p class="lx-hint">While your Meta app is in Development mode, check your first Instagram and Facebook posts from a logged-out browser: Meta may show them only to people with a role on the app until the app is Live.</p>';
     v.innerHTML = html;
     if ($("lx-copyredir")) $("lx-copyredir").onclick = function () { navigator.clipboard.writeText(meta.redirectUri).then(function () { toast("Copied"); }); };
     if ($("lx-usepage")) $("lx-usepage").onclick = function () {
       var r = document.querySelector("input[name=lx-page]:checked");
       api("/api/meta/select-page", { method: "POST", body: { pageId: r && r.value } }).then(function () { toast("Page connected"); loadConnections(); }).catch(function (e) { toast(e.message); });
     };
-    if ($("lx-test")) $("lx-test").onclick = function () {
-      var o = $("lx-testout"); o.textContent = "Testing...";
-      api("/api/meta/test", { method: "POST", body: {} }).then(function (j) {
-        o.textContent = j.error ? j.error : j.valid ? "Working." + (j.missingScopes.length ? " Missing permissions: " + j.missingScopes.join(", ") + " (reconnect and allow them)." : "") + (j.quota ? " Instagram posts in the last 24 h: " + j.quota.used + " of " + j.quota.limit + "." : "") : "The saved token is not valid any more. Press Reconnect.";
-      }).catch(function (e) { o.textContent = e.message; });
+    if ($("lx-igreplace")) $("lx-igreplace").onclick = function () { $("lx-igform").hidden = false; $("lx-igtoken").focus(); };
+    if ($("lx-igsave")) $("lx-igsave").onclick = function () {
+      var input = $("lx-igtoken"), btn = $("lx-igsave"), token = input.value.trim();
+      if (!token) { input.focus(); return; }
+      btn.disabled = true; btn.textContent = "Checking...";
+      api("/api/meta/instagram", { method: "POST", body: { token: token } }).then(function (s) {
+        input.value = ""; toast("Instagram connected: @" + s.igUsername); loadConnections();
+      }).catch(function (e) { btn.disabled = false; btn.textContent = "Connect Instagram"; toast(e.message); });
     };
-    if ($("lx-disc")) $("lx-disc").onclick = function () {
-      if (!confirm("Disconnect Instagram & Facebook? Posting stops until you connect again.")) return;
-      api("/api/meta/disconnect", { method: "POST", body: {} }).then(function () { toast("Disconnected"); loadConnections(); }).catch(function (e) { toast(e.message); });
-    };
+    function wireTest(id, platform, outId) {
+      if (!$(id)) return;
+      $(id).onclick = function () {
+        var o = $(outId); o.textContent = "Testing...";
+        api("/api/meta/test", { method: "POST", body: { platform: platform } }).then(function (j) {
+          if (j.error) { o.textContent = j.error; return; }
+          if (!j.valid) { o.textContent = "The saved sign-in is not valid any more. " + (platform === "instagram" ? "Paste a new token." : "Press Reconnect."); return; }
+          o.textContent = "Working." + (j.missingScopes.length ? " Missing permissions: " + j.missingScopes.join(", ") + " (reconnect and allow them)." : "") + (j.quota ? " Posts in the last 24 h: " + j.quota.used + " of " + j.quota.limit + "." : "");
+        }).catch(function (e) { o.textContent = e.message; });
+      };
+    }
+    wireTest("lx-igtest", "instagram", "lx-igtestout");
+    wireTest("lx-fbtest", "facebook", "lx-fbtestout");
+    function wireDisconnect(id, platform, label) {
+      if (!$(id)) return;
+      $(id).onclick = function () {
+        if (!confirm("Disconnect " + label + "? Posting there stops until you connect again.")) return;
+        api("/api/meta/disconnect", { method: "POST", body: { platform: platform } }).then(function () { toast(label + " disconnected"); loadConnections(); }).catch(function (e) { toast(e.message); });
+      };
+    }
+    wireDisconnect("lx-igdisc", "instagram", "Instagram");
+    wireDisconnect("lx-fbdisc", "facebook", "Facebook");
   }
 
   window.addEventListener("hashchange", route);
