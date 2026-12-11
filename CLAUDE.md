@@ -8,8 +8,11 @@ Type `/make-video` (or `/make-video <subject>`) to make one episode; `.claude/sk
 full procedure. The split:
 
 - **Claude** (creative work, from scratch each time): trending topic ideas, fact-checking from real sources, the
-  script and Short script, the film, the Short and 3 thumbnails in **Lemo-Opuscar** (`/lemo-opuscar:lemo-opuscar`),
-  titles, description and tags. **Ask the user which Opuscar style for every video before any film work.**
+  script and Short script, the film, the Short and 3 thumbnails, titles, description and tags. **Ask the user
+  which Lemo-Opuscar style for every video before any film work.** Opuscar (`/lemo-opuscar:lemo-opuscar`) makes
+  the scenes and props in that style; **HyperFrames** (`hyperframes` skills) does the edit only: cuts on the
+  narration, transitions, titles, captions, final render. If a style cannot be edited in HyperFrames, say so
+  straight away and make that video in Opuscar only. Quality is the main priority.
 - **The user**: picks the topic and the style, watches the result, runs the upload.
 - **Narration, for now: the engine's default voice** (`kit voice N` runs the pipeline's own voice stage: Kokoro
   locally, mastered to -14 LUFS, word timings). Recording their own voice is optional, only when the user asks:
@@ -22,7 +25,7 @@ full procedure. The split:
 ## Folders (generated media: never commit)
 
 - `studio/episode-N/`: `script.json` and `youtube.json` (Claude), `audio/` (kit voice), optional `VOICEOVER.md`
-  + `voice/` (the user's recordings), `film/` (Opuscar projects), `final/` (video.mp4,
+  + `voice/` (the user's recordings), `film/` (Opuscar scenes in `main/`, `short/`; HyperFrames edit in `edit/`), `final/` (video.mp4,
   short.mp4, thumbnails), `finish.json`
 - `output/episode-N-<slug>/`: the upload folder (`video.mp4`, `short.mp4`, thumbnails, `UPLOAD.md`, `youtube.json`,
   `description.txt`, `tags.txt`, `narration.srt`, `script.json`, `qc.json`). Earlier episodes here are what the
