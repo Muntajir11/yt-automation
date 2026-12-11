@@ -31,7 +31,8 @@ import { uploadEpisodeFolder, type UploadProgress, type UploadRecord } from "./m
  *   film/              Claude: the Lemo-Opuscar project(s)
  *   final/             Claude: video.mp4, short.mp4, thumbnail.jpg (+ thumbnail-b.jpg, thumbnail-c.jpg)
  *   youtube.json       Claude: { titles, opening, summary, tags, hashtags, pinnedComment, short: { title, description, hashtags },
- *                      thumbnails?: [{ file, text }], alteredOrSyntheticDisclosure? }
+ *                      thumbnails?: [{ file, text }], alteredOrSyntheticDisclosure?, madeWith? (the description's
+ *                      "How this video was made" line, when it differs from the pipeline's usual one) }
  *   finish.json        kit finish: where the upload folder is
  * output/episode-N-<slug>/  kit finish: everything YouTube needs + UPLOAD.md + qc.json (what `kit upload` sends)
  */
@@ -253,6 +254,7 @@ interface YouTubeDraft {
   hashtags?: string[]
   pinnedComment?: string
   alteredOrSyntheticDisclosure?: string
+  madeWith?: string
   short?: { title?: string; description?: string; hashtags?: string[] }
   thumbnails?: { file?: string; text?: string }[]
 }
@@ -274,6 +276,7 @@ export function buildYouTubeMeta(draft: YouTubeDraft, doc: ScriptDoc, sources: {
     sources,
     credits: [],
     hashtags,
+    madeWith: draft.madeWith,
   })
   return {
     titles,

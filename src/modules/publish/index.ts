@@ -85,13 +85,16 @@ export function assembleDescription(args: {
   sources: { title: string; url: string }[]
   credits: string[]
   hashtags: string[]
+  /** How this episode was made, when it differs from the pipeline's usual line (e.g. animation drawn in code). */
+  madeWith?: string
 }): string {
   const parts = [args.opening.trim(), args.summary.trim()]
   if (args.chapters.length) parts.push(["Chapters", ...args.chapters.map((c) => `${c.time} ${c.title}`)].join("\n"))
   if (args.sources.length) parts.push(["Sources", ...args.sources.map((s) => `- ${s.title}: ${s.url}`)].join("\n"))
   parts.push(
     [
-      "How this video was made: researched from the sources above, written and fact-checked for this channel, narrated with a synthetic voice and illustrated with AI-assisted artwork.",
+      args.madeWith?.trim() ||
+        "How this video was made: researched from the sources above, written and fact-checked for this channel, narrated with a synthetic voice and illustrated with AI-assisted artwork.",
       ...(args.credits.length ? ["Photo credits:", ...args.credits.map((c) => `- ${c}`)] : []),
     ].join("\n"),
   )

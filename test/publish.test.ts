@@ -38,6 +38,14 @@ describe("youtube metadata", () => {
     assert.match(d, /#medicine #history #explained$/)
   })
 
+  test("description uses the episode's own how-it-was-made line when given", () => {
+    const base = { opening: "O", summary: "S", chapters: [], sources: [], credits: [], hashtags: [] }
+    assert.match(assembleDescription(base), /AI-assisted artwork/)
+    const d = assembleDescription({ ...base, madeWith: "How this video was made: animated in code." })
+    assert.match(d, /animated in code\.$/)
+    assert.doesNotMatch(d, /AI-assisted/)
+  })
+
   test("upload sheet lists every field to copy", () => {
     const meta: YouTubeMeta = {
       titles: ["T1", "T2", "T3"], description: "DESC", tags: ["a", "b"], hashtags: ["#x"], chapters: [], categoryId: "27", categoryName: "Education",
