@@ -1,0 +1,71 @@
+# Ideas backed by data (step 1)
+
+Goal: 5 ideas the user can trust, each one **proven** (people already watch and search for this) and **open** (nobody
+has told it this way). Never propose an idea you have no numbers for. Never propose a topic already covered in
+`output/` (earlier episodes).
+
+## 1. Collect signals (spend about 15-20 minutes, log every number with its source)
+
+Run these in parallel where you can. Note the date of every number.
+
+| Signal | Tool | What to record |
+|---|---|---|
+| **Outliers**: videos beating their own channel's median, small channels included | vidIQ `vidiq_outliers` (check `vidiq_balance` first, tell the user the credits spent; a call is about 5 credits) | title, channel, subscribers, views, outlier score, published date, length |
+| **Trending in the niche** | vidIQ `vidiq_trending_videos`, `vidiq_trend_categories` | what rose this week and why |
+| **Search demand** | vidIQ `vidiq_keyword_research`; YouTube suggest `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=<seed>` (free, try 5-10 seeds and the "why / what if / how" forms) | search volume, competition, the exact phrases people type |
+| **Long-form proof** | vidIQ `vidiq_youtube_search`, `vidiq_channel_videos` on 3-5 channels in the niche (popular=true) | the 8-15 minute videos in the niche with the most views per subscriber |
+| **Outside YouTube**: what people argue about this week | `agent-reach` skill (Reddit, X, Bilibili, V2EX, GitHub), WebSearch (news, Google Trends, Wikipedia most-read), `vidiq_x_trending_post_search`, `vidiq_instagram_tiktok_outlier_search` | the post, its engagement, the question people keep asking |
+| **Saturation check** | `vidiq_youtube_search` and YouTube search for the idea's own phrasing; `vidiq_similar_thumbnails` for the planned look | how many videos already tell it, their views and age |
+
+Good niches for this channel: space and the universe, deep time, physics at impossible scales, the human body,
+"what if" scenarios, history's strangest true events, engineering marvels and disasters. The format is an
+**8-10 minute story with premium animation**, so prefer subjects that are visual (scale, motion, places, machines).
+
+## 2. Turn signals into ideas
+
+A signal is a topic; an idea is a **story with an angle**. For each strong signal ask:
+- What do the top videos on this all do? Do the opposite or go one level deeper (a different character, a
+  different point of view, real scale instead of a list, the one detail they all skip).
+- What question do commenters keep asking that no video answers? (Read the top comments with
+  `vidiq_video_comments` on 2-3 of the outliers.)
+- Can it be told as a journey, a countdown, a mystery or a person's choice? Lists are not ideas.
+
+Mix the two kinds: **true stories** (a real person, a conflict, a surprising true outcome) and **imagined stories on
+real science** (a "what if" with a character, where the real facts are the plot).
+
+## 3. Score every candidate (keep the scores; the critic checks them)
+
+| Score (1-5) | 5 means |
+|---|---|
+| **Demand** | outliers at 3x+ their channel median and/or real search volume, within the last 12 months |
+| **Gap** | the angle is not in the top 20 search results; existing videos are old, low quality or all the same |
+| **Visual** | it has at least one set piece nobody has animated (a scale, a journey, a cutaway, a simulation) |
+| **Story** | a character who wants something, stakes, a turn in the middle, an ending that lands |
+| **Fit** | 8-10 minutes without padding; facts can be verified; no realistic likeness of a real person needed |
+| **Safety** | not medical, legal or financial advice; no tragedy-bait; no claims that cannot be sourced |
+
+Keep the 5 with the highest total and no score under 3.
+
+## 4. Independent check before the user sees them
+
+Send the 5 ideas (title, angle, scores, evidence table) to the **idea-critic** agent (`.claude/agents/idea-critic.md`).
+Give it the files, not your reasoning. Replace every idea it marks FAIL, then send the new list again (at most 3
+rounds; if one still fails, tell the user why next to it).
+
+## 5. Show the user (gate 1)
+
+For each idea, one block:
+
+```
+1. <working title>  (Demand 5 · Gap 4 · Visual 5 · Story 4)
+   What happens: <one line>
+   The surprise: <the most surprising true fact in it>
+   Proof: <the best evidence, with numbers: "Outlier: <title> - 2.1M views on a 40k channel (52x), Mar 2026";
+           "Search: 'what if the moon disappeared' ~90k/mo, low competition">
+   Gap: <what existing videos miss>
+   Set piece: <the shot nobody has seen>
+```
+
+Recommend one, say why in one line, and ask which. Loop (new ideas, a different niche, the user's own topic) until
+they pick. If the user brings their own topic, still run section 1 on it (2-3 minutes), and say honestly if the
+data is weak, with the angle that would make it stronger.

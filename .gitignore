@@ -13,3 +13,4 @@ references/
 voice-samples/
 images/
 /studio/
+!.claude/skills/make-video/references/
