@@ -14,9 +14,11 @@ full procedure. The split:
   narration, transitions, titles, captions, final render. If a style cannot be edited in HyperFrames, say so
   straight away and make that video in Opuscar only. Quality is the main priority.
 - **The user**: picks the topic and the style, watches the result, runs the upload.
-- **Narration, for now: the engine's default voice** (`kit voice N` runs the pipeline's own voice stage: Kokoro
-  locally, mastered to -14 LUFS, word timings). Recording their own voice is optional, only when the user asks:
-  `kit voiceover N` -> they save `voice/section-NN.wav` + `short.wav` -> `kit voice N --recorded`.
+- **Narration: the channel's narrator**, the VoiceStudio profile `71a4ba00` (a designed voice, not a real person's),
+  **locked** to one generated take so every section is the same voice; never generate from it unlocked. Claude
+  generates `voice/section-NN.wav` + `short.wav`, then `kit voice N --recorded` masters to -14 LUFS and times every
+  word. Fallback when VoiceStudio is not running: the engine's default voice (`kit voice N`, Kokoro). The user's own
+  voice only when they ask: `kit voiceover N` -> they save the files -> `kit voice N --recorded`.
 - **The episode kit** (`npm run kit -- <command> N`, `src/kit.ts`, tests in `test/kit.test.ts`): the repetitive
   steps, on one folder, with no server or database:
   `new` -> `check N` (script rules) -> `voice N` (narration, captions, timings) -> `finish N` (QC + upload
@@ -24,8 +26,8 @@ full procedure. The split:
 
 ## Folders (generated media: never commit)
 
-- `studio/episode-N/`: `script.json` and `youtube.json` (Claude), `audio/` (kit voice), optional `VOICEOVER.md`
-  + `voice/` (the user's recordings), `film/` (Opuscar scenes in `main/`, `short/`; HyperFrames edit in `edit/`), `final/` (video.mp4,
+- `studio/episode-N/`: `script.json` and `youtube.json` (Claude), `audio/` (kit voice), `PACKAGING.md` and `VISUALS.md` (Claude),
+  `voice/` (the narrator's or the user's recordings; optional `VOICEOVER.md`), `film/` (Opuscar scenes in `main/`, `short/`; HyperFrames edit in `edit/`), `final/` (video.mp4,
   short.mp4, thumbnails), `finish.json`
 - `output/episode-N-<slug>/`: the upload folder (`video.mp4`, `short.mp4`, thumbnails, `UPLOAD.md`, `youtube.json`,
   `description.txt`, `tags.txt`, `narration.srt`, `script.json`, `qc.json`). Earlier episodes here are what the
@@ -59,7 +61,7 @@ metadata and upload code. The dashboard is still where the one-time "Connect You
 - Never print, ask for or commit secrets; `.env` is gitignored.
 - The user starts the dev server themselves (`npm.cmd run dev`). Do not start one; stop only processes you started.
 - pglite is single-process: `npm run cli` and `scripts/run-stage.ts` cannot run while the server runs.
-- Free tiers only. Episodes are 2-3 minutes. No voice cloning by the kit; the default voice is the engine's TTS.
+- Free tiers only. Episodes are 2-3 minutes. Never clone a real person's voice; the narrator is a designed voice.
 - YouTube uploads are always private. Instagram/Facebook posts are public and only go out after the user confirms
   them in the dashboard. Every upload or post is started by the user; never upload or post yourself.
 - Commit small and clearly; never commit generated media; do not push without asking.
