@@ -45,7 +45,8 @@ The rest of the episode is voiced after gate 3, so a "change the story" at the p
 ## 4. Check before the user sees it
 
 1. Render `studio/episode-N/film/pilot/pilot.mp4` (1920x1080, 30 fps, H.264 + AAC).
-2. `npm run kit -- film-check studio/episode-N/film/pilot/pilot.mp4 --every 2`. Fix every problem it lists.
+2. `npm run kit -- film-check studio/episode-N/film/pilot/pilot.mp4 --every 2`. Fix every problem it lists. Each
+   `LOOK: almost nothing moves a-b s` line is a stretch to open and judge (`qc.md` section 1): in a pilot, fix it.
 3. Look at the contact sheet yourself against `film.md` section 4 (density, depth, light, text) and section 5
    (the AI tells).
 4. Send it to the **film-critic** agent with: the pilot, the contact sheet, `WORLD.md`, `STORY.md`, the pilot's
@@ -58,7 +59,9 @@ Send the pilot with SendUserFile (display "render"); if that tool is not availab
 three short lines:
 - what it shows (which seconds of the film, which set piece);
 - what the rest of the film adds (the other set pieces, the places it travels to);
-- what you would still improve, honestly, and what the critic said.
+- what you would still improve, honestly, and what the critic said;
+- what nobody has checked by ear: the critic measures loudness and the gap between voice and music, it cannot
+  hear whether the voice sounds right or the score fits. Ask the user to listen with headphones.
 
 Ask: **go ahead with the full film, change the look, or change the story?** Loop until they approve (a change of
 story goes back to step 2; a change of look rebuilds the pilot). Then write `film/pilot/PILOT.md`:

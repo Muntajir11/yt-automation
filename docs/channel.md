@@ -1,0 +1,72 @@
+# The channel: what stays, what changes, what we learned
+
+`/make-video` reads this file before step 1, checks every idea, story and title against it, and adds a row to the
+log when an episode is finished. Sections 1 and 2 belong to the user: Claude proposes changes there and waits.
+
+Why it exists: YouTube judges a channel by watching several of its videos in a row (the newest, the most viewed,
+the About page). **The identity must repeat**, so it is one channel a viewer can subscribe to. **The story must
+not**, so it is not a template. Until 2026-12-11 this channel did the reverse: a new look and a new subject every
+video, on one script shape.
+
+## 1. What stays the same in every episode
+
+- **Lane** (proposed 2026-12-11 from the channel's own audit; the user confirms or changes it): true stories from
+  science, space and engineering, with a real person or team at the centre, one number the viewer can feel, and
+  one common belief that turns out wrong. Outside the lane: news of the week, tech policy, consumer finance,
+  health, legal or money advice.
+- **Narrator**: VoiceStudio profile `71a4ba00`, locked. Every script is written in this character (proposed, same
+  date): a curious friend who has read the original papers. Dry, exact, a little amused. Takes a position at least
+  twice a film ("that is the part I cannot get over"). Says what is unknown or disputed. Never hypes, never
+  explains what the viewer should feel, never asks the viewer about themselves. Turns every big number into
+  something you could hold, walk or wait through.
+- **House look**: not locked. The user is asked the Lemo-Opuscar style for every video (project rule). Claude
+  shows the looks of the last 3 episodes with that question and recommends staying with one style, or one saved
+  custom style (`~/lemo-opuscar/MY-STYLES.md`), for at least 5 episodes in a row. Three different looks in a row
+  read as three channels.
+- **Recurring marks** (small things only this channel does, the same every episode): the closing card names the
+  film's 2-3 main sources. Nothing else yet. A recurring character or place is the strongest mark a channel can
+  have; it is the user's call (see `reports/`).
+
+## 2. What must change from episode to episode
+
+Compared with each of the last 3 rows of the log, a new episode differs in **at least 3 of these 4** (so it may
+share one thing with an earlier episode, never two), and never repeats the opening or the ending of the episode
+before it:
+
+| | Kinds (name the one used; invent a new kind when none fits) |
+|---|---|
+| Story | portrait of a person; a myth traced to its source; how a machine or mission works; a scale made physical; a "what if" on real science; a disaster and its cause; a race between rivals |
+| Opens with | a scene (a person, a place, a year); two facts that cannot both be true; an object; a number; the myth, stated |
+| Ends with | the final image; a callback to the first shot; a name explained; the cost someone paid; what is still unknown (said as a statement) |
+| Title | question (How, Why, Who); a person did a thing (He, She, They); number first; "The X that Y"; a belief denied |
+
+Habits seen in the log, to break: 5 of 7 titles start with How, Why or Who; the first four episodes end on a
+question to the viewer; four looks in four episodes; no 8-10 minute film yet.
+
+## 3. Episode log (one row per episode, added at step 7)
+
+Episodes 5-9 came from the old automatic pipeline (traffic light, a surreal short film, Ever Given, Morandi
+bridge, classroom HEPA filters) and are not models for anything.
+
+| # | Title | Title kind | Story | Opens with | Ends with | Look | Format | Status |
+|---|---|---|---|---|---|---|---|---|
+| 10 | How Belgium Forced Cloudflare to Pull 1.1.1.1 | question (How) | how it works | scene (1989, two napkins) | question to the viewer | paper cards, AI watercolour | main, 3 min | not uploaded |
+| 11 | Who Invents Generic Drug Names? | question (Who) | how it works | scene (two women, Chicago) | question to the viewer | paper cards | main, 2.5 min | not uploaded |
+| 12 | Miss a Phone Payment, Lose Your Camera? Apple's New Test | question | news of the week | "Picture..." (second person) | question to the viewer | paper cards | main, 2.5 min | uploaded |
+| 14 | Why It's Harder to Reach Mercury Than Pluto | question (Why) | portrait (Bepi Colombo) and how it works | a bare fact, then a question | question | Scale Zoom Explainer (flat navy vector) | main 2:14 and Short | uploaded |
+| 15 | He Got $180 for a Nobel Prize Invention | a person did a thing, with a number | portrait (Shuji Nakamura) | two facts that cannot both be true | the cost and the prize (statement) | Neon Tubes | Short only | uploaded |
+| 16 | How They Took a Picture of a Black Hole | question (How) | how it works | two facts that cannot both be true | the final image, with a number | Data Physicalization | Short only | uploaded |
+| 17 | Why They Stopped Digging the Deepest Hole on Earth | question (Why) | a myth traced to its source | a bare fact | the final image (a rusty cap) | Thermal Camera | Short only | uploaded |
+
+## 4. What the numbers taught us (added by "review episode N", step 9)
+
+No public long-form numbers yet (2026-12-11). One entry per review, newest first:
+
+```
+<date>, episode N, <days public>: click-through <x%>, average viewed <x%>, still watching at 0:30 <x%>,
+  biggest drop at <m:ss> (<what was on screen>), main traffic source <...>
+  Lesson: <one line>. Next time: <what changes in ideas, story, opening or packaging>.
+```
+
+Once a month the user watches the 5 newest uploads in a row. If they feel like one video, the story kinds in
+section 2 change before the next upload; the look does not.

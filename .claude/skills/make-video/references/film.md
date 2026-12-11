@@ -8,7 +8,10 @@ everything that moves. Read this whole file before any film work, and again befo
 
 **Ask the user, for every video, which Lemo-Opuscar style** (user rule). Use `/lemo-opuscar:lemo-opuscar` to get the
 library (`~/lemo-opuscar`), list its styles (`$LIB/styles/`), and offer 3-4 that suit this story, one line each on
-why, then accept any other the user names. For each one you offer, check its `STYLE.md` and say straight away if:
+why, then accept any other the user names. **Say what the last 3 episodes used** (`docs/channel.md` log) and put
+continuity first: the house look if `docs/channel.md` names one, otherwise the last episode's style when it can
+carry this story, and say plainly that a new look every episode makes the uploads read as different channels.
+The user still decides. For each one you offer, check its `STYLE.md` and say straight away if:
 - it cannot be edited in HyperFrames (one continuous take, a grade or grain over the finished film, material that
   only composites inside Opuscar): then that film is made in Opuscar only. **Opuscar-only path**: Opuscar's own
   project, timeline, music grid and render (`$LIB/DIRECTOR.md`, `$LIB/TECHNIQUE.md`) replace HyperFrames
@@ -36,7 +39,9 @@ break the user's rules. vidIQ is for research only.
 
 ## 3. The world (write `studio/episode-N/WORLD.md` before the pilot)
 
-One film is one world. Decide it once, write it down, and build every shot from it:
+One film is one world. Decide it once, write it down, and build every shot from it. Start with one line on what
+this film carries over from the channel (the narrator, the recurring marks in `docs/channel.md`, the house look
+if there is one) and what is new for this story. Then:
 - **Palette**: 5-7 hex colours with roles (background, key light, accent for "look here", danger, text). Text
   colours pass 4.5:1 contrast on their background.
 - **Type**: at most two families (one display, one text), with sizes (see section 7). Bundled HyperFrames fonts or
@@ -48,7 +53,8 @@ One film is one world. Decide it once, write it down, and build every shot from 
 - **Camera language**: lens feel (wide for scale, long for intimacy), the default move (slow push, drift, orbit),
   when the camera is allowed to cut hard.
 - **Sound palette**: the score's instruments and mood per act, the ambience of each place, the family of effects.
-- **Signature detail**: one thing only this film has (a recurring counter, a texture, a transition, a light).
+- **Signature detail**: one thing only this film has (a recurring counter, a texture, a transition, a light), and
+  not the signature of the last episode.
 
 ## 4. Density and life: the animation bar
 
@@ -78,13 +84,25 @@ Check every shot against this list; the pilot and every chapter must pass it.
 - **Ease everything**, nothing linear unless it is mechanical; secondary motion quick, the key element slower with
   a longer hold.
 
+**Plan the variety before building** (step 6.2). From `VISUALS.md`, write the shot list: one row per shot with its
+time, shot size, camera move, tool (Opuscar, Blender, three.js, HyperFrames) and the transition into it. Then
+count. No backdrop under more than 2 shots in a row; no layout or transition used for more than a quarter of the
+shots, no camera move for more than a third; at least 3 shot sizes in every minute; every act visits a place the
+act before did not. Fix
+the list, not the finished film. A film where every shot is the same stage with new props on it is a slideshow,
+however much moves.
+
 ## 5. Hand-made, not AI-made: what to avoid
 
 The tells that make animation look generated, and must never appear: purple/blue neon gradients on everything,
 glowing outlines on every object, floating icons with no world around them, text cards that repeat the narration,
 symmetric centred layouts in every shot, stock-looking line icons, a "HUD" with sliders and readouts that mean
 nothing, characters with blank faces, the same transition every cut, everything in the frame moving at one speed,
-perfectly even spacing, glyphs or symbols that mean nothing. Also read the `antislop` skill (it is about UI, but its
+perfectly even spacing, glyphs or symbols that mean nothing. From this channel's own earlier films, also never:
+one backdrop (the same starfield, the same paper) under every shot; a label or widget parked in the same corner
+of every frame ("Diagram, not to scale", a scale bar that measures nothing); the narration's sentence written
+along the bottom of the main film; words on screen where the thing itself should be drawn; a frame where only one
+small thing moves while everything else waits. Also read the `antislop` skill (it is about UI, but its
 list of generated-look tells applies to frames) and the `unslop` skill for thumbnails and title cards.
 
 ## 6. Blender (set pieces and 3D worlds)
@@ -148,7 +166,8 @@ list of generated-look tells applies to frames) and the `unslop` skill for thumb
 ## 9. Ending
 
 The biggest reveal in the last 60-90 s, the final image, then a closing card and a fade of picture and sound
-together (2-5 s). Never stop abruptly. The last 20 s keep the lower right clear for YouTube's end screen and keep
+together (2-5 s). The closing card names the film's 2-3 main sources (short names, in the film's type); it is one
+of the channel's recurring marks and shows the research on screen. Never stop abruptly. The last 20 s keep the lower right clear for YouTube's end screen and keep
 moving (drift, particles, light); only the final card and fade may be still, at most 6 s (`film-check` allows a
 still end of 6 s and no more).
 The Short fades too (about 1.5-2 s).

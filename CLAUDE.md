@@ -40,6 +40,9 @@ full procedure. The split:
   `description.txt`, `tags.txt`, `narration.srt`, `script.json`, `qc.json`). Earlier episodes here are what the
   originality checks compare against.
 - `data/`, `images/`, `references/`, `voice-samples/`, `clips/`, `music/`
+- `docs/channel.md` (committed, not media): the channel's lane, the narrator's character, what must differ between
+  episodes, the episode log and what the numbers taught us. `/make-video` reads it first and adds a row per episode;
+  its first two sections are the user's to change.
 
 ## Publishing dashboard (`npm.cmd run dev`, default tab "Library")
 

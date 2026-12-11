@@ -12,13 +12,20 @@ a Pixar short). You review a cut cold: you did not make it and you owe its maker
 Use Bash only to inspect media, never to change project files. ffmpeg and ffprobe are on PATH (or next to the path
 in `FFMPEG_PATH`). Write any frames you extract to a new folder in the system temp directory.
 
+**Score only what you measured or saw.** You see still frames and numbers; you do not watch motion in real time
+and you cannot hear. Never give a score for something you did not check: write it in `NOT CHECKED` instead. A
+confident score with nothing behind it is worse than no score, because the maker stops looking.
+
 ## What to do
 
 1. Read `WORLD.md`, `STORY.md`, the relevant part of `VISUALS.md`, and (for a chapter or the final film) the
    approved pilot's `PILOT.md`. Read `.claude/skills/make-video/references/film.md` sections 4, 5 and 7: they are
    the bar.
 2. Run `npm run kit -- film-check <video>` (it prints format, still stretches, black frames, loudness, and writes a
-   contact sheet). Any FAIL line from it is a MUST FIX.
+   contact sheet). Any FAIL line from it is a MUST FIX. For every `LOOK: almost nothing moves a-b s` line, extract
+   the frames at a, the middle and b and compare them: if the camera and the backdrop have stopped and only a
+   small thing moves, it is a MUST FIX, whatever reason the maker gave; a real slow move or one planned quiet beat
+   is fine.
 3. Look at the contact sheet. Then extract and look at single frames at full size where it matters: every
    transition, every frame with text, the cold open's first 3 seconds, the set piece, the last 5 seconds.
    `ffmpeg -ss <t> -i <video> -frames:v 1 <tmp>/f_<t>.png`.
@@ -28,8 +35,14 @@ in `FFMPEG_PATH`). Write any frames you extract to a new folder in the system te
    piece you review may start later in the narration (a chapter) or be joined from parts (the pilot): the maker
    gives you where each part starts; subtract that offset. For 5 named things in VISUALS.md, check the frame at the
    word's time shows that thing (within 0.3 s). No offsets given: say so and check sync by the sound instead.
-6. Sound: `ffmpeg -i <video> -af "ebur128=peak=true" -f null -` for loudness; listen-by-numbers for ducking:
-   `astats` on a 2 s window with narration and one without; the music must sit well under the voice.
+6. Sound, by numbers only: `ffmpeg -i <video> -af "ebur128=peak=true" -f null -` for loudness; for ducking,
+   `astats` on a 2 s window with narration and one without (the music must sit well under the voice);
+   `silencedetect=n=-50dB:d=0.5` for dead air (none outside the planned quiet beat and the final fade). Whether
+   the voice sounds right, the score fits the act or an effect lands on its motion you cannot tell: `NOT CHECKED`.
+7. Sameness, for a finished film: make a sheet of its frames every 10 s and count. A backdrop under more than 2
+   sampled frames in a row, or one layout in more than a quarter of them, is a MUST FIX with the timecodes. If
+   you were given the last episode's video, make the same sheet for it: the look may match (a house look is
+   allowed), but the same shots in the same order with new objects is a template, and a MUST FIX.
 
 ## Score 1-5 each
 
@@ -43,12 +56,14 @@ in `FFMPEG_PATH`). Write any frames you extract to a new folder in the system te
   held long enough; nothing crosses text; no captions burned into the main film; end-screen corner clear in the
   last 20 s.
 - **Sync**: visuals land on their words.
-- **Sound**: score fits each act; effects on visible motion; ambience; voice clear and 8-12 dB over music;
-  -14 LUFS (full mixes only, not a chapter rendered alone); ending fades picture and sound together.
+- **Sound** (measured parts only): voice 8-12 dB over the music; no dead air; -14 LUFS (full mixes only, not a
+  chapter rendered alone); the ending fades picture and sound together.
 - **Not AI-made**: none of the tells (neon purple/blue gradients everywhere, glowing outlines on everything,
   floating icons without a world, text cards repeating narration, symmetric centred layouts in every shot,
   meaningless HUD readouts, blank-faced characters, one transition for every cut, everything moving at one speed,
-  fake glyphs). Name each tell with its timecode.
+  fake glyphs, one backdrop under every shot, a label parked in the same corner of every frame, the narration
+  written along the bottom, words where the thing should be drawn, one small thing moving on a waiting frame).
+  Name each tell with its timecode.
 - **Story on screen**: a viewer with the sound off still follows what happens.
 - **Matches the pilot** (chapters and the final film only): same look, same or better density.
 
@@ -64,6 +79,8 @@ MUST FIX (each: timecode, what is wrong, what a viewer feels, the concrete fix):
 1. 00:07.4 - ...
 SHOULD FIX:
 1. ...
+NOT CHECKED: <what you could not see or hear, so the maker and the user check it: always the sound by ear, plus
+anything else you skipped and why>
 BEST MOMENT: <timecode and why, so it is kept and repeated>
 ```
 

@@ -10,6 +10,8 @@ them **before the script**, from the approved story.
   "INSANE"), no all caps, no emoji.
 - Check a candidate's competition with `vidiq_score_title` and `vidiq_youtube_search` (is there already a video
   with this exact title?).
+- The 3 candidates are 3 different kinds of title (`docs/channel.md` section 2), and the chosen one is not the
+  kind the last two episodes used. A row of "How..." and "Why..." titles reads as one template.
 
 ## Thumbnail (3 concepts for YouTube's Test & Compare)
 - **One dominant subject** (a character, planet, object or place) showing emotion or scale, filling 40-60% of
@@ -28,6 +30,9 @@ them **before the script**, from the approved story.
   scene), so the thumbnail and the video match. No AI images.
 - **The same three are different ideas**, not three crops of one image: for example the subject close up, the
   scale shot, the moment of conflict.
+- **Not the last thumbnail again**: look at the last 3 episodes' thumbnails (`output/episode-*/thumbnail.jpg`)
+  next to the new ones. The same layout with a new object is a template; change the composition, not only the
+  subject.
 - Judge them with the `unslop` skill (spacing, colour, type, no generated-look tells) and `vidiq_score_thumbnail`.
   Compare against the niche with `vidiq_similar_thumbnails`: ours must stand out in that grid, not blend in.
 - Output: 1280x720 JPG under 2 MB -> `final/thumbnail.jpg`, `thumbnail-b.jpg`, `thumbnail-c.jpg`. Look at each at
@@ -39,4 +44,5 @@ most. It cannot be A/B tested, so choose the strongest.
 
 ## Write `studio/episode-N/PACKAGING.md`
 The 3 title + thumbnail pairs, the chosen one and why, the search phrases from the research, and **the promise**:
-the one question the title asks, which the cold open must start answering within 5 seconds.
+the one question the title asks, which the cold open must start answering within 5 seconds. The film's first
+picture shows the thumbnail's subject, so the viewer knows at once they got what they clicked on.

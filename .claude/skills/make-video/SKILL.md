@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Makes one finished 8-10 minute YouTube episode with three approval gates - Claude researches 5 data-backed ideas (vidIQ outliers, search demand, trends) and the user picks one; the user approves a one-screen story Claude invents from it and its Lemo-Opuscar style; then approves a 20-30 second pilot at final quality (made in under an hour) before Claude makes the full film (Opuscar scenes, Blender set pieces, HyperFrames edit), Short and thumbnails. Independent critic agents check the idea, story, script and film for AI slop. The channel's locked narrator voices it; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "next episode", or "continue episode 12" / "voice is in".
+description: Makes one finished 8-10 minute YouTube episode with three approval gates - Claude researches 5 data-backed ideas (vidIQ outliers, search demand, trends) and the user picks one; the user approves a one-screen story Claude invents from it and its Lemo-Opuscar style; then approves a 20-30 second pilot at final quality (made in under an hour) before Claude makes the full film (Opuscar scenes, Blender set pieces, HyperFrames edit), Short and thumbnails. Independent critic agents check the idea, story, script and film for AI slop. The channel's locked narrator voices it; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "next episode", "continue episode 12" / "voice is in", or "review episode 12" / "how did episode 12 do".
 ---
 
 # /make-video: one 8-10 minute episode
@@ -12,15 +12,23 @@ pilot, watches the result and uploads it themselves.
 **House rule: tell the user in one line what you are about to do, then do it.** At every gate, say exactly what you
 need from them and stop.
 
-**The bar.** YouTube does not monetise "inauthentic content": videos that feel interchangeable, templated,
-mass-produced. Every episode is its own story, proven by data, told by a recognisable narrator, with a film made
-for that story that looks like a studio spent weeks on it. **Quality beats speed at every step**, except the pilot,
-which must be fast (under 1 hour).
+**The bar.** YouTube stops paying channels whose videos look made from a template or feel the same when several are
+watched in a row (its "inauthentic content" rule: generic, repetitive, mass-produced). A reviewer looks at the
+newest uploads, the most viewed ones and the About page. Two things follow, and they pull in opposite directions:
+
+- **The identity repeats.** The lane, the narrator and the recurring marks in `docs/channel.md` are the same in
+  every episode, so a viewer knows whose video this is and has a reason to subscribe.
+- **The story never repeats.** Its angle, its shape, its opening, its ending and its set pieces are made for this
+  one story, proven by data, and built on at least one true detail no other video on the subject uses.
+
+The film looks like a studio spent weeks on it. **Quality beats speed at every step**, except the pilot, which must
+be fast (under 1 hour).
 
 ## The guides (read each one at its step; they are part of this skill)
 
 | Step | Read |
 |---|---|
+| Every episode, first | `docs/channel.md` (the lane, the narrator's character, what must differ, the episode log, lessons from the numbers) |
 | 1 Ideas | `references/ideas.md` |
 | 2 Story, 3 Script | `references/story.md` |
 | 3 Packaging, 6 Thumbnails | `references/packaging.md` |
@@ -38,23 +46,27 @@ Use these; do not improvise with generic defaults.
 | Step | Tools and skills |
 |---|---|
 | 1 Ideas | vidIQ (`vidiq_outliers`, `vidiq_keyword_research`, `vidiq_trending_videos`, `vidiq_youtube_search`, `vidiq_channel_videos`, `vidiq_video_comments`, `vidiq_similar_thumbnails`); YouTube suggest URL; `agent-reach` (Reddit, X, YouTube subtitles); WebSearch; critic **idea-critic** |
-| 2 Story | WebSearch / web-fetch for sources; `/lemo-opuscar:lemo-opuscar` to list styles; critic **idea-critic** |
+| 2 Story | WebSearch / web-fetch for sources; `vidiq_video_transcript` or `agent-reach` subtitles (what the top videos already say); `/lemo-opuscar:lemo-opuscar` to list styles; critic **idea-critic** |
 | 3 Packaging + script | `write-script` (sections 2-4), `youtube-scriptwriting` (`references/hooks.md`, `retention.md`), `antislop-copywriting`; vidIQ `vidiq_score_title`; `npm run kit -- check N`; critic **idea-critic** |
 | 4 Voice | VoiceStudio (MCP `voicestudio` or HTTP on `127.0.0.1:3900`), profile `71a4ba00` locked; `npm run kit -- voice N --recorded` |
 | 5-6 Film | `/lemo-opuscar:lemo-opuscar` (scenes in the style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-core`, `gsap-timeline`, `gsap-plugins`, `motion-design` (motion); `threejs-*`, `r3f-postprocessing` (3D in the edit); `dataviz` (charts); `librosa-audio` (beats); `opus-video-prompts`, `.agent/skills/motion-craft/SKILL.md` (technique ideas); `web-design-guidelines`, `design-taste-frontend`, `antislop` (layout, type, tells); `ffmpeg`; `npm run kit -- film-check`; critic **film-critic** |
 | 6 Thumbnails | the film's own scenes (Blender Cycles or HyperFrames still); `unslop`; vidIQ `vidiq_score_thumbnail`, `vidiq_similar_thumbnails` |
 | 7 Finish | `npm run kit -- finish N` |
+| 9 Review | vidIQ `vidiq_user_channels`, `vidiq_channel_analytics` (the channel's own numbers) |
 
 **Never** use AI video, image or voice generators for the film (vidIQ `vidiq_generate_*`, `vidiq_image_generate`,
 `vidiq_voiceover_generate`, Blender MCP `generate_*`, any paid generator). vidIQ is for research and scoring only.
 
-## 0. Start or resume
+## 0. Start, resume or review
 
+Read `docs/channel.md` first, every time.
+
+- **Review** when the user says "review episode N" or asks how one did: step 9, nothing else.
 - **Resume** when the user names an episode: continue from the first missing piece in `studio/episode-N/`:
   no `IDEAS.md` with a `Picked:` line -> 1; no `STORY.md` with an `Approved:` line -> 2; no `PACKAGING.md`,
-  `script.json` or `VISUALS.md`, or `kit check` fails -> 3; no `film/pilot/PILOT.md` with an `Approved:` line ->
-  4 (the pilot's voice) then 5; no `audio/` -> 4 (the rest of the voice); no `final/video.mp4` -> 6; no
-  `finish.json` -> 7.
+  `FACTS.md`, `script.json` or `VISUALS.md`, or `kit check` fails -> 3; no `film/pilot/PILOT.md` with an
+  `Approved:` line -> 4 (the pilot's voice) then 5; no `audio/` -> 4 (the rest of the voice); no
+  `final/video.mp4` -> 6; no `finish.json` -> 7.
 - **New**: `npm run kit -- new` (prints the episode number and folder).
 
 **Three gates where you stop and wait**: the idea (1), the story and style (2), the pilot (5). Nothing after a gate
@@ -63,26 +75,35 @@ starts before the user says yes. Each gate loops as long as the user wants.
 ## 1. Ideas backed by data (gate 1)
 
 Follow `references/ideas.md`: collect signals (outliers, search demand, trends on and off YouTube, saturation),
-turn them into 5 story ideas, score them, have **idea-critic** check them ("ideas" mode), then show them with
-their numbers and recommend one. Save the evidence table and the 5 ideas to `studio/episode-N/IDEAS.md`; add
-`Picked: <idea>` when the user picks. If the user gave a topic, still check its data (briefly) and go to step 2.
+turn them into 5 story ideas inside the channel's lane, score them, have **idea-critic** check them ("ideas" mode),
+then show them with their numbers and recommend one. Save the evidence table and the 5 ideas to
+`studio/episode-N/IDEAS.md`; add `Picked: <idea>` when the user picks. If the user gave a topic, still check its
+data (briefly) and go to step 2.
 
 ## 2. The story and the style (gate 2)
 
-Follow `references/story.md` Part A: research, three private drafts, ending first, facts as plot, 3-4 set pieces,
-the 8-10 minute shape (cold open, acts with open loops, a re-hook every 60-90 s, a midpoint turn, the biggest reveal
-at the end). Write `STORY.md`, have **idea-critic** check it ("story" mode), then show it **and ask which
-Lemo-Opuscar style** (`references/film.md` section 1; say straight away if a style cannot be edited in HyperFrames
-or cannot carry the set pieces). Loop until approved; add `Approved: <date>` and the style.
+Follow `references/story.md` Part A: research, what the top videos on it already say, **the find** (a true detail
+none of them use), three private drafts, ending first, facts as plot, 3-4 set pieces, the 8-10 minute shape (cold
+open, acts with open loops, a re-hook every 60-90 s, a midpoint turn, the biggest reveal at the end), and a check
+against the last 3 episodes in `docs/channel.md`. Write `STORY.md`, have **idea-critic** check it ("story" mode),
+then show it and ask, in the same message:
+
+1. **Which Lemo-Opuscar style** (`references/film.md` section 1): say what the last 3 episodes used and what you
+   recommend, and say straight away if a style cannot be edited in HyperFrames or cannot carry the set pieces.
+2. **Anything of their own**: an opinion, a doubt, a detail they care about, a line they would say. Whatever they
+   give goes into the script in their words. It is the one thing no other channel can have, and the creator's own
+   view is what the policy looks for. No answer is fine; go on.
+
+Loop until approved; add `Approved: <date>`, the style and the user's own input to `STORY.md`.
 
 ## 3. Packaging and script
 
 1. Packaging first (`references/packaging.md`): 3 title + thumbnail pairs, the chosen one, the promise ->
    `PACKAGING.md`.
-2. The script (`references/story.md` Part B): verified facts, `write-script` sections 2-4 with the long-form
-   changes (`targetDurationSec` 570, 1,300-1,450 words, 10-18 sections, re-hooks), `script.json`,
-   `VISUALS.md` (a picture for every sentence, the pilot's lines marked `PILOT`), `kit check` until OK,
-   **idea-critic** ("script" mode) until PASS.
+2. The script (`references/story.md` Part B): every fact in `FACTS.md` with its source, `write-script` sections
+   2-4 with the long-form changes (`targetDurationSec` 570, 1,300-1,450 words, 10-18 sections, re-hooks), written
+   in the narrator's character, `script.json`, `VISUALS.md` (a picture for every sentence, the pilot's lines marked
+   `PILOT`), `kit check` until OK, **idea-critic** ("script" mode) until PASS.
 
 ## 4. Voice: the channel's narrator
 
@@ -92,11 +113,12 @@ not a real person's), **locked** to one generated take.
 1. Check VoiceStudio is running (`http://127.0.0.1:3900`, header `X-OmniVoice-Client-Id: claude-code`) and
    `GET /profiles/71a4ba00` has `"is_locked": 1`. **Never generate from an unlocked designed profile** (each call is
    a different person). If it is not locked, stop and tell the user.
-2. Write `studio/episode-N/film/main/narrate.py` (or reuse the last episode's): one `POST /generate` per section
-   and one for the Short, `profile_id=71a4ba00`, `language=English`, `num_step=32`, `trim_engine_silence=false`,
-   writing `voice/section-NN.wav` and `short.wav`. Pacing marks that work: `[pause 300ms]`, `[slow]...[/slow]`,
-   `[fast]...[/fast]`. **Never `[emphasis]`** (it drops words). These marks live only in `narrate.py`, never in
-   `script.json`.
+2. Write `studio/episode-N/film/main/narrate.py` (model: `studio/episode-14/film/main/narrate.py`, without its
+   fixed `duration` values): one `POST /generate` per section and one for the Short, `profile_id=71a4ba00`,
+   `language=English`, `num_step=32`, `trim_engine_silence=false`, writing `voice/section-NN.wav` and `short.wav`.
+   Pacing marks that work: `[pause 300ms]`, `[slow]...[/slow]`, `[fast]...[/fast]`. **Never `[emphasis]`** (it
+   drops words). These marks live only in `narrate.py`, never in `script.json`. Pace like a person telling it:
+   slow on the reveal, a pause before it, quicker through the set-up; never one speed for the whole film.
 3. **3 takes per section** (different seeds); keep the best: every word matches the script (transcribe the take with
    the VoiceStudio MCP `transcribe` tool, local, and compare), no extra words, 150-165 words a minute, the same voice as the other sections
    (median pitch within about 10%). Redo any section where all three fail.
@@ -106,9 +128,9 @@ not a real person's), **locked** to one generated take.
    the film), then `npm run kit -- voice N --recorded`: assembles everything, masters to -14 LUFS, times every word
    into `audio/voice.json`.
 
-No VoiceStudio: tell the user and offer the engine's default voice (`npm run kit -- voice N`, Kokoro; flat, say so).
-The user's own voice only when they ask: `npm run kit -- voiceover N`, they save the files, then
-`voice N --recorded`.
+No VoiceStudio: tell the user and offer the engine's default voice (`npm run kit -- voice N`, Kokoro; flat, and a
+different voice from every other episode: say both). The user's own voice only when they ask:
+`npm run kit -- voiceover N`, they save the files, then `voice N --recorded`.
 
 ## 5. The pilot (gate 3)
 
@@ -125,16 +147,18 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
 
 1. **Re-read `references/film.md`** (all of it).
 2. **Plan the chapters**: one HyperFrames sub-composition per script section (`film/edit/compositions/`), scenes in
-   `film/main/`, Blender shots in `film/blender/`. Estimate the Blender render time (`references/qc.md` section 4);
-   start Blender renders in the background first and build the HyperFrames layers meanwhile.
-3. **Build chapter by chapter.** After each chapter: render it, `kit film-check` it, look at the contact sheet. Every
-   third chapter (and every chapter with a set piece), send it to **film-critic**. Fix before moving on; do not
-   leave fixes to the end.
+   `film/main/`, Blender shots in `film/blender/`. Write the shot list and count it for variety before building
+   (`references/film.md` section 4, "Plan the variety"). Estimate the Blender render time (`references/qc.md`
+   section 4); start Blender renders in the background first and build the HyperFrames layers meanwhile.
+3. **Build chapter by chapter.** After each chapter: render it, `kit film-check` it (fix every FAIL, look at every
+   `LOOK:` stretch), look at the contact sheet. Every third chapter (and every chapter with a set piece), send it
+   to **film-critic**. Fix before moving on; do not leave fixes to the end.
 4. **The whole film**: render `final/video.mp4` (16:9, 1920x1080, the narration's length plus the ending), then
-   `kit film-check final/video.mp4` and **film-critic** on the whole film until PASS. Keep it 16:9.
+   `npm run kit -- film-check studio/episode-N/final/video.mp4` and **film-critic** on the whole film until PASS.
+   Keep it 16:9.
 5. **Short**: the same world, 9:16 1080x1920, soundtrack `audio/short.mp3` (or `.wav`), timings and big captions
    from `voice.json` `shortWords` (`references/film.md` section 7), 15-60 s, a complete mini-story ->
-   `final/short.mp4`; `kit film-check final/short.mp4 --vertical`; **film-critic**.
+   `final/short.mp4`; `kit film-check <path to short.mp4> --vertical`; **film-critic**.
 6. **Thumbnails** (`references/packaging.md`): 3 different concepts from the film's own world ->
    `final/thumbnail.jpg`, `thumbnail-b.jpg`, `thumbnail-c.jpg`; check at 320 px wide.
 7. Confirm the narration is really in the mix (its envelope matches `audio/narration.mp3`, or `.wav`).
@@ -147,24 +171,42 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
      "opening": "the promise, with the search phrase, as the first sentence of the description",
      "summary": "2-3 sentences that use the other search phrases naturally", "tags": ["search phrases first"],
      "hashtags": ["#2-3"], "pinnedComment": "an easy question viewers can answer in one word",
-     "madeWith": "How this video was made: ... (true for this episode: e.g. animated in code and Blender, synthetic narrator)",
-     "alteredOrSyntheticDisclosure": "Narrated by a designed synthetic voice (not a real person's); visuals are animated, not real footage.",
+     "madeWith": "How this video was made: ... (true for this episode: e.g. researched from the sources below, animated in code and Blender, narrated by a designed synthetic voice)",
      "short": { "title": "...", "description": "one line", "hashtags": ["#shorts"] },
      "thumbnails": [{ "file": "thumbnail.jpg", "text": "its words" }] }
    ```
-   Always set `alteredOrSyntheticDisclosure` (the kit's default text is wrong for this channel). The kit adds chapters (from the section headings and timings), the sources and the channel settings. Put the
-   credits from `licences.json` (CC-BY assets, music) at the end of `summary`.
+   The kit adds chapters (from the section headings and timings), the sources, the channel settings and the
+   altered-content note (animated films need no label). Set `alteredOrSyntheticDisclosure` yourself only when a
+   scene could pass for real footage of a real place or event: say which scene, so the user ticks YouTube's label.
+   Put the credits from `licences.json` (CC-BY assets, music) at the end of `summary`.
 2. `npm run kit -- finish N`. It runs QC and builds `output/episode-N-<slug>/`. If QC fails, fix and run it again.
+3. Add this episode's row to the log in `docs/channel.md` (title kind, story, opening, ending, look, format).
 
 ## 8. Hand back
 
-Tell the user the folder path, the QC result, what the critics said in one line, and:
-> Watch it first. To upload it as private, run: `npm run kit -- upload N`
-> When you make it public in YouTube Studio: start **Test & Compare** with the three thumbnails, pin the comment,
-> add the end screen (last 5-20 s), and set the Short's **Related video** to this episode.
+Tell the user the folder path, the QC result, what the critics said in one line (and anything they could not
+check), and:
+> Watch it first, with sound. To upload it as private, run: `npm run kit -- upload N`
+> When you make it public in YouTube Studio: start **Test & Compare** with the three thumbnails (and the three
+> titles, if Studio offers title tests), pin the comment, add the end screen (last 5-20 s) pointing at the closest
+> earlier episode, and set the Short's **Related video** to this episode.
+> One or two episodes a week is plenty; a flood of uploads is itself a mass-production signal.
+> About a week after it goes public, say "review episode N" and I will read its numbers into the next one.
 
 **Never run `kit upload` yourself.** If upload says YouTube is not connected, the one-time sign-in is the
 dashboard's Connect YouTube button (`npm.cmd run dev`, which the user starts).
+
+## 9. Review: learn from the numbers ("review episode N")
+
+Only for an episode that is public. Tell the user the credits first (each vidIQ call is about 5).
+1. `vidiq_user_channels` for the channel id, then `vidiq_channel_analytics` for that video (`filters`
+   `video==<id>`): views (use `engagedViews`), average percentage viewed, and `report: "audience_retention"` for
+   the curve. Click-through rate is only in YouTube Studio: ask the user for it and for the Test & Compare winner.
+2. Find where the retention curve drops fastest; open `VISUALS.md` and `script.json` at those times and say what
+   was on screen and being said. Compare the first 30 seconds with earlier episodes.
+3. Write one entry in `docs/channel.md` section 4 (the numbers, one lesson, what changes next time). Judge against
+   the channel's own earlier episodes, not outside benchmarks. Under a few hundred views, say the numbers are too
+   small to conclude from, and record them anyway.
 
 ## Rules that always hold
 - Episodes are 8-10 minutes unless the user asks for another length. Free tiers only (vidIQ credits: say what you
@@ -172,8 +214,11 @@ dashboard's Connect YouTube button (`npm.cmd run dev`, which the user starts).
 - Never commit `studio/`, `output/`, `images/`, `data/`, the top-level `references/`, `voice-samples/`.
 - Stop at the three gates and never start what comes after a gate before the user says yes.
 - Ask the Opuscar style for every video (with the story), and never start film work before the answer.
+- Sections 1 and 2 of `docs/channel.md` are the user's: propose a change, never make it alone.
 - Never generate narration from an unlocked designed voice. Never clone a real person's voice. Never a realistic
   likeness of a real person on screen.
 - No AI video, image or voice generators for the film. Only assets and music whose licence allows a monetised video,
   recorded in `licences.json`.
-- The critics' FAIL items are fixed or shown to the user; never hidden.
+- Every number, name, date and quote in the script has a row in `FACTS.md` with its source. No row, no line.
+- The critics' FAIL items are fixed or shown to the user; never hidden. What a critic could not check (it cannot
+  hear) is said to the user, not passed over.

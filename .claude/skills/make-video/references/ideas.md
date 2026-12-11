@@ -1,8 +1,13 @@
 # Ideas backed by data (step 1)
 
 Goal: 5 ideas the user can trust, each one **proven** (people already watch and search for this) and **open** (nobody
-has told it this way). Never propose an idea you have no numbers for. Never propose a topic already covered in
-`output/` (earlier episodes).
+has told it this way), and each one **inside the channel's lane** (`docs/channel.md` section 1). Never propose an
+idea you have no numbers for. Never propose a subject already in the episode log (`docs/channel.md` section 3).
+
+Read `docs/channel.md` first: the lane, the log, and section 4 (what the channel's own numbers taught us). A lesson
+there outranks any outside signal: if viewers left at slow openings, or a kind of title won its test, the ideas
+show it. A channel that jumps subjects gives a viewer no reason to subscribe and YouTube no audience to learn, so
+an idea outside the lane is shown only when the user asks for one, and marked as such.
 
 ## 1. Collect signals (spend about 15-20 minutes, log every number with its source)
 
@@ -10,16 +15,15 @@ Run these in parallel where you can. Note the date of every number.
 
 | Signal | Tool | What to record |
 |---|---|---|
-| **Outliers**: videos beating their own channel's median, small channels included | vidIQ `vidiq_outliers` (check `vidiq_balance` first, tell the user the credits spent; a call is about 5 credits) | title, channel, subscribers, views, outlier score, published date, length |
+| **Outliers**: videos beating their own channel's median, small channels included | vidIQ `vidiq_outliers` (check `vidiq_balance` first, tell the user the credits spent; a call is about 5 credits) | title, channel, subscribers, views, outlier score, published date, length. One outlier is luck; the same subject as an outlier on two or more channels, at least one of them small, is demand |
 | **Trending in the niche** | vidIQ `vidiq_trending_videos`, `vidiq_trend_categories` | what rose this week and why |
 | **Search demand** | vidIQ `vidiq_keyword_research`; YouTube suggest `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=<seed>` (free, try 5-10 seeds and the "why / what if / how" forms) | search volume, competition, the exact phrases people type |
 | **Long-form proof** | vidIQ `vidiq_youtube_search`, `vidiq_channel_videos` on 3-5 channels in the niche (popular=true) | the 8-15 minute videos in the niche with the most views per subscriber |
 | **Outside YouTube**: what people argue about this week | `agent-reach` skill (Reddit, X, Bilibili, V2EX, GitHub), WebSearch (news, Google Trends, Wikipedia most-read), `vidiq_x_trending_post_search`, `vidiq_instagram_tiktok_outlier_search` | the post, its engagement, the question people keep asking |
 | **Saturation check** | `vidiq_youtube_search` and YouTube search for the idea's own phrasing; `vidiq_similar_thumbnails` for the planned look | how many videos already tell it, their views and age |
 
-Good niches for this channel: space and the universe, deep time, physics at impossible scales, the human body,
-"what if" scenarios, history's strangest true events, engineering marvels and disasters. The format is an
-**8-10 minute story with premium animation**, so prefer subjects that are visual (scale, motion, places, machines).
+The lane in `docs/channel.md` decides the subjects. The format is an **8-10 minute story with premium animation**,
+so prefer subjects that are visual (scale, motion, places, machines) and that have a person in them.
 
 ## 2. Turn signals into ideas
 
@@ -41,7 +45,8 @@ real science** (a "what if" with a character, where the real facts are the plot)
 | **Gap** | the angle is not in the top 20 search results; existing videos are old, low quality or all the same |
 | **Visual** | it has at least one set piece nobody has animated (a scale, a journey, a cutaway, a simulation) |
 | **Story** | a character who wants something, stakes, a turn in the middle, an ending that lands |
-| **Fit** | 8-10 minutes without padding; facts can be verified; no realistic likeness of a real person needed |
+| **Fit** | 8-10 minutes without padding; facts can be verified from primary sources; no realistic likeness of a real person needed |
+| **Lane** | inside the channel's lane, and a viewer who liked the best earlier episode would click this one too; a different story kind and title kind from the last 3 in the log |
 | **Safety** | not medical, legal or financial advice; no tragedy-bait; no claims that cannot be sourced |
 
 Keep the 5 with the highest total and no score under 3.
@@ -57,7 +62,7 @@ rounds; if one still fails, tell the user why next to it).
 For each idea, one block:
 
 ```
-1. <working title>  (Demand 5 · Gap 4 · Visual 5 · Story 4)
+1. <working title>  (Demand 5 · Gap 4 · Visual 5 · Story 4 · Lane 5)
    What happens: <one line>
    The surprise: <the most surprising true fact in it>
    Proof: <the best evidence, with numbers: "Outlier: <title> - 2.1M views on a 40k channel (52x), Mar 2026";
