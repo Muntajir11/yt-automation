@@ -1,0 +1,124 @@
+import { describe, test } from "node:test"
+import assert from "node:assert/strict"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import type { AddressInfo } from "node:net"
+import type { AppConfig } from "../src/config.js"
+import { createApiServer } from "../src/server.js"
+import { demoModule } from "../src/modules/demo/index.js"
+import type { PublishDeps } from "../src/modules/social/publish.js"
+import { testKernel } from "./helpers.js"
+
+const AUTH = "Basic " + Buffer.from("admin@example.com:super-secret-pass").toString("base64")
+const EP = "episode-14-mercury"
+
+async function withLibrary(fn: (base: string, root: string, calls: string[]) => Promise<void>) {
+  const root = await mkdtemp(join(tmpdir(), "yf-lib-"))
+  const env = join(root, ".env")
+  await writeFile(env, "")
+  const ep = join(root, EP)
+  await mkdir(ep)
+  await writeFile(join(ep, "video.mp4"), Buffer.alloc(5000, 1))
+  await writeFile(join(ep, "short.mp4"), Buffer.alloc(3000, 2))
+  await writeFile(join(ep, "thumbnail.jpg"), "jpg")
+  await writeFile(
+    join(ep, "youtube.json"),
+    JSON.stringify({ titles: ["Mercury"], description: "About Mercury. It is hard.\n\n#space", tags: ["a"], hashtags: ["#space"], chapters: [], categoryId: "27", short: { title: "Short", description: "Why Mercury?", hashtags: [] } }),
+  )
+  await mkdir(join(root, "episode-3-older"))
+
+  const calls: string[] = []
+  const deps: PublishDeps = {
+    youtube: async (folder, onProgress, opts) => {
+      calls.push(`youtube:${opts?.only}`)
+      onProgress({ phase: "video", percent: 50, message: "half" })
+      const rec = { video: { id: "v1", url: "https://studio.youtube.com/video/v1/edit", uploadedAt: "now" } }
+      await writeFile(join(folder, "upload.json"), JSON.stringify(rec))
+      return rec
+    },
+    instagram: async () => {
+      calls.push("instagram")
+      return { mediaId: "m1", permalink: "https://www.instagram.com/reel/x/" }
+    },
+    facebookReel: async () => ({ videoId: "v", permalink: "p", processing: false }),
+    facebookVideo: async () => ({ videoId: "v", permalink: "p", processing: false }),
+    config: () => ({ appId: "a", appSecret: "s", pageId: "p", pageToken: "SECRET_PAGE_TOKEN", igUserId: "ig", pageName: "Curious", igUsername: "curious", redirectUri: "" }),
+  }
+
+  const old = { ...process.env }
+  Object.assign(process.env, { OUTPUT_DIR: root, YOUTUBE_REFRESH_TOKEN: "yt", META_PAGE_TOKEN: "SECRET_PAGE_TOKEN", META_PAGE_ID: "p" })
+  const { kernel, cleanup } = await testKernel([demoModule])
+  const config: AppConfig = {
+    port: 0, host: "127.0.0.1", databaseUrl: "pglite:memory", storage: { driver: "local", dir: "./data/files" }, workspace: "owner",
+    admin: { email: "admin@example.com", password: "super-secret-pass" }, runServer: true, runWorker: false, workerConcurrency: 1, workerId: "test",
+  }
+  const server = createApiServer(kernel, config, { deps, envPath: env })
+  await new Promise<void>((r) => server.listen(0, "127.0.0.1", r))
+  const { port } = server.address() as AddressInfo
+  try {
+    await fn(`http://127.0.0.1:${port}`, root, calls)
+  } finally {
+    await new Promise<void>((r) => server.close(() => r()))
+    await cleanup()
+    process.env = old
+    await rm(root, { recursive: true, force: true })
+  }
+}
+
+const get = (url: string, headers: Record<string, string> = {}) => fetch(url, { headers: { authorization: AUTH, ...headers } })
+const send = (url: string, method: string, body: unknown, headers: Record<string, string> = {}) =>
+  fetch(url, { method, headers: { authorization: AUTH, "content-type": "application/json", ...headers }, body: JSON.stringify(body) })
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
+
+describe("library and publishing API", () => {
+  test("lists episodes, streams media with ranges, refuses unsafe paths and missing auth", async () => {
+    await withLibrary(async (base) => {
+      assert.equal((await fetch(`${base}/api/library`)).status, 401)
+      const list = (await (await get(`${base}/api/library`)).json()) as { episodes: { folder: string }[] }
+      assert.deepEqual(list.episodes.map((e) => e.folder), [EP, "episode-3-older"])
+
+      const part = await get(`${base}/api/library/${EP}/media/short.mp4`, { range: "bytes=10-19" })
+      assert.equal(part.status, 206)
+      assert.equal(part.headers.get("content-range"), "bytes 10-19/3000")
+      assert.equal((await part.arrayBuffer()).byteLength, 10)
+      assert.equal((await get(`${base}/api/library/${EP}/media/short.mp4`, { range: "bytes=9000-" })).status, 416)
+      assert.equal((await get(`${base}/api/library/${EP}/media/youtube.json`)).status, 404)
+      for (const bad of ["..", "%2E%2E", `${EP}%2F..`, "episode-99-nope"]) assert.equal((await get(`${base}/api/library/${bad}`)).status, 404, bad)
+    })
+  })
+
+  test("detail never exposes the Meta token; edits save to platforms.json", async () => {
+    await withLibrary(async (base, root) => {
+      const detail = await (await get(`${base}/api/library/${EP}`)).text()
+      assert.doesNotMatch(detail, /SECRET_PAGE_TOKEN/)
+      assert.doesNotMatch(await (await get(`${base}/api/meta/status`)).text(), /SECRET_PAGE_TOKEN/)
+      const res = await send(`${base}/api/library/${EP}/fields`, "PUT", { group: "instagram_reel", fields: { caption: "Mine #space" } })
+      assert.equal(res.status, 200)
+      const body = (await res.json()) as { fields: { instagram_reel: { caption: string } } }
+      assert.equal(body.fields.instagram_reel.caption, "Mine #space")
+      assert.match(await readFile(join(root, EP, "platforms.json"), "utf8"), /Mine #space/)
+      assert.equal((await send(`${base}/api/library/${EP}/fields`, "PUT", { group: "nope", fields: {} })).status, 400)
+      assert.equal((await send(`${base}/api/library/${EP}/fields`, "PUT", { group: "youtube", fields: { title: "x" } }, { origin: "https://evil.example" })).status, 403)
+    })
+  })
+
+  test("Instagram needs confirmation and the exact text; YouTube runs as a job and is not repeated", async () => {
+    await withLibrary(async (base, _root, calls) => {
+      const d = (await (await get(`${base}/api/library/${EP}`)).json()) as { hashes: Record<string, string> }
+      assert.equal((await send(`${base}/api/library/${EP}/post/instagram_reel`, "POST", {})).status, 400)
+      assert.equal((await send(`${base}/api/library/${EP}/post/instagram_reel`, "POST", { confirm: true, fieldsHash: "stale" })).status, 409)
+      assert.equal((await send(`${base}/api/library/${EP}/post/instagram_reel`, "POST", { confirm: true, fieldsHash: "x" }, { "sec-fetch-site": "cross-site" })).status, 403)
+      assert.equal((await send(`${base}/api/library/${EP}/post/bogus`, "POST", {})).status, 400)
+
+      const yt = await send(`${base}/api/library/${EP}/post/youtube_video`, "POST", {})
+      assert.equal(yt.status, 202)
+      await wait(50)
+      const status = (await (await get(`${base}/api/library/${EP}/status`)).json()) as { items: { item: string; state: string }[] }
+      assert.equal(status.items.find((i) => i.item === "youtube_video")!.state, "posted")
+      assert.deepEqual(calls, ["youtube:video"])
+      assert.equal((await send(`${base}/api/library/${EP}/post/youtube_video`, "POST", {})).status, 409)
+      assert.equal(d.hashes.instagram_reel!.length, 16)
+    })
+  })
+})

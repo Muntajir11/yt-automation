@@ -12,6 +12,7 @@ import { errorMessage } from "./kernel/errors.js"
 import { Kernel, KernelError } from "./kernel/kernel.js"
 import { loadPipelineSkills } from "./kernel/skills.js"
 import { DASHBOARD_HTML } from "./ui.js"
+import { handleSocialRoute, HttpError, type SocialContext } from "./modules/social/routes.js"
 
 /**
  * Admin API. Reached only through the Cloudflare Tunnel (+ Cloudflare Access).
@@ -30,6 +31,7 @@ import { DASHBOARD_HTML } from "./ui.js"
  *   GET  /api/settings                   workspace switches
  *   PUT  /api/settings/:key              {value}  e.g. providers.llm = ["openrouter","groq"]
  *   DELETE /api/settings/:key
+ *   /api/library/*, /api/meta/*         video library and posting (src/modules/social/routes.ts)
  */
 
 type Json = Record<string, unknown> | unknown[]
@@ -110,7 +112,7 @@ async function exportFolder(kernel: Kernel, episodeId: number): Promise<string> 
   return doc.folder
 }
 
-export function createApiServer(kernel: Kernel, config: AppConfig) {
+export function createApiServer(kernel: Kernel, config: AppConfig, social: Partial<SocialContext> = {}) {
   const admin = config.admin
   if (!admin) throw new Error("admin credentials are required to start the API server")
 
@@ -140,9 +142,14 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
           "content-type": "text/html; charset=utf-8",
           "cache-control": "no-store",
           "x-content-type-options": "nosniff",
+          "content-security-policy":
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'",
         })
         return res.end(DASHBOARD_HTML)
       }
+
+      // Library + publishing (YouTube / Instagram / Facebook), see src/modules/social/routes.ts.
+      if (await handleSocialRoute(req, res, url, path, method, { send, readJson, ...social })) return
 
       const wsId = await kernel.workspaceId()
       let m: RegExpMatchArray | null
@@ -324,7 +331,7 @@ export function createApiServer(kernel: Kernel, config: AppConfig) {
 
       return send(res, 404, { ok: false, error: "not found" })
     } catch (err) {
-      if (err instanceof KernelError) return send(res, err.status, { ok: false, error: err.message })
+      if (err instanceof KernelError || err instanceof HttpError) return send(res, err.status, { ok: false, error: err.message })
       if (err instanceof Error && err.message.startsWith("unknown provider")) return send(res, 400, { ok: false, error: err.message })
       console.error(`[api] ${method} ${path} failed:`, err)
       return send(res, 500, { ok: false, error: "internal error" })
