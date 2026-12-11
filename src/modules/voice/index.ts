@@ -3,7 +3,7 @@ import { MsEdgeTTS, OUTPUT_FORMAT } from "msedge-tts"
 import { StageError } from "../../kernel/errors.js"
 import type { FactoryModule } from "../../kernel/types.js"
 import type { ScriptDoc } from "../script/index.js"
-import { masterVoiceAudio, stitchAudioBeatsWithFfmpeg } from "./audio.js"
+import { detectPauses, masterVoiceAudio, stitchAudioBeatsWithFfmpeg } from "./audio.js"
 
 export {
   ensureAmbientDrone,
@@ -318,22 +318,71 @@ export function normalizeForSpeech(text: string): string {
 export function alignOriginalWords(original: string, spoken: WordTiming[] | undefined, start: number, end: number): WordTiming[] {
   const tokens = original.split(/\s+/).filter(Boolean)
   if (tokens.length === 0) return []
-  if (spoken && spoken.length === tokens.length) {
-    return tokens.map((t, i) => ({ text: t, startSec: spoken[i]!.startSec, endSec: spoken[i]!.endSec }))
+  const spread = (ts: string[], s0: number, s1: number): WordTiming[] => {
+    const weights = ts.map((t) => t.length + 2)
+    const total = weights.reduce((a, b) => a + b, 0)
+    let cursor = s0
+    return ts.map((t, i) => {
+      const dur = ((s1 - s0) * weights[i]!) / total
+      const w = { text: t, startSec: Number(cursor.toFixed(3)), endSec: Number((cursor + dur).toFixed(3)) }
+      cursor += dur
+      return w
+    })
   }
-  const s0 = spoken && spoken.length ? spoken[0]!.startSec : start
-  const s1 = spoken && spoken.length ? spoken[spoken.length - 1]!.endSec : end
-  const weights = tokens.map((t) => t.length + 2)
-  const total = weights.reduce((a, b) => a + b, 0)
-  let cursor = s0
-  return tokens.map((t, i) => {
-    const dur = ((s1 - s0) * weights[i]!) / total
-    const w = { text: t, startSec: Number(cursor.toFixed(3)), endSec: Number((cursor + dur).toFixed(3)) }
-    cursor += dur
-    return w
-  })
+  if (!spoken || spoken.length === 0) return spread(tokens, start, end)
+
+  // Whisper's words rarely match the script one to one ("nineteen ninety-three" comes back as "1993", "colour" as
+  // "color"), so anchor on the words that do match (longest common subsequence) and spread only the unmatched
+  // script words over the time their spoken counterparts took. A uniform spread would ignore every pause and drift.
+  const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9']+/g, "")
+  const a = tokens.map(norm), b = spoken.map((w) => norm(w.text))
+  const n = a.length, m = b.length
+  const L = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0))
+  for (let i = n - 1; i >= 0; i--) for (let j = m - 1; j >= 0; j--) L[i]![j] = a[i] && a[i] === b[j] ? L[i + 1]![j + 1]! + 1 : Math.max(L[i + 1]![j]!, L[i]![j + 1]!)
+  const anchors: [number, number][] = []
+  for (let i = 0, j = 0; i < n && j < m; ) {
+    if (a[i] && a[i] === b[j]) anchors.push([i++, j++])
+    else if (L[i + 1]![j]! >= L[i]![j + 1]!) i++
+    else j++
+  }
+  anchors.push([n, m]) // sentinel after the last word
+
+  const out: WordTiming[] = []
+  let pi = -1, pj = -1
+  for (const [i, j] of anchors) {
+    const gap = tokens.slice(pi + 1, i)
+    const s0 = pj + 1 < j ? spoken[pj + 1]!.startSec : pj >= 0 ? spoken[pj]!.endSec : spoken[0]!.startSec
+    const s1 = pj + 1 < j ? spoken[j - 1]!.endSec : j < m ? spoken[j]!.startSec : spoken[m - 1]!.endSec
+    if (gap.length) out.push(...spread(gap, s0, Math.max(s0, s1)))
+    else if (pj + 1 < j && out.length) out[out.length - 1]!.endSec = spoken[j - 1]!.endSec // "93%" heard as "93 percent"
+    if (i < n) out.push({ text: tokens[i]!, startSec: spoken[j]!.startSec, endSec: spoken[j]!.endSec })
+    pi = i; pj = j
+  }
+  return out
 }
 
+/**
+ * Whisper's word times run end to end, so the word after a pause starts inside the silence and captions and cuts come
+ * early. Moves each word off the measured pauses (from `detectPauses`): a word starting in a pause starts where it
+ * ends, a word ending in one ends where it begins. A whole pause inside one word's span is taken to come before the
+ * word (Whisper glues it to the next word's start), unless that word ends a phrase ("ice," then a pause).
+ */
+export function snapWordsToPauses(words: WordTiming[], pauses: [number, number][]): WordTiming[] {
+  const out = words.map((w) => ({ ...w }))
+  const endsPhrase = (t: string) => /[.,;:!?…"”)]$/.test(t)
+  out.forEach((w, i) => {
+    const prev = out[i - 1]
+    for (const [s, e] of pauses) {
+      if (w.endSec <= s || w.startSec >= e) continue
+      if (w.startSec >= s - 0.02 && w.endSec > e) w.startSec = e
+      else if (w.startSec < s && w.endSec > e) {
+        const pauseFirst = !prev || endsPhrase(prev.text) || !endsPhrase(w.text)
+        if (pauseFirst) { w.startSec = e; if (prev) prev.endSec = Math.max(prev.endSec, s) } else w.endSec = s
+      } else if (w.startSec < s && w.endSec <= e + 0.02) w.endSec = s
+    }
+  })
+  return out.map((w) => ({ ...w, startSec: Number(w.startSec.toFixed(3)), endSec: Number(w.endSec.toFixed(3)) }))
+}
 
 /** Groups ElevenLabs character alignment into word timings. Pure and unit-tested. */
 export function wordsFromCharAlignment(chars: string[], starts: number[], ends: number[]): WordTiming[] {
@@ -798,6 +847,8 @@ export async function assembleRecordedVoice(args: {
 
   const mainMaster = await masterVoiceAudio(joined.audio, workDir, "recorded-main", signal, { loudnessOnly: true })
   const shortMaster = await masterVoiceAudio(shortJoined.audio, workDir, "recorded-short", signal, { loudnessOnly: true })
+  const mainTimed = snapWordsToPauses(mainWords, await detectPauses(mainMaster.audio, workDir, "recorded-main", signal))
+  const shortTimed = snapWordsToPauses(shortWords, await detectPauses(shortMaster.audio, workDir, "recorded-short", signal))
   args.log?.(
     `recorded voice: main=${mainDurationSec.toFixed(1)}s in ${sections.length} sections, short=${shortDurationSec.toFixed(1)}s; word timings from ${heard ? `Whisper (${heard}/${sections.length} sections)` : "word length (no GROQ_API_KEY or Whisper unavailable)"}; loudness ${mainMaster.mastered ? "normalized to -14 LUFS" : "NOT normalized (ffmpeg missing)"}`,
   )
@@ -806,14 +857,14 @@ export async function assembleRecordedVoice(args: {
     mainDurationSec: Number(mainDurationSec.toFixed(2)),
     shortDurationSec: Number(shortDurationSec.toFixed(2)),
     voice: "recorded",
-    mainWords,
-    shortWords,
+    mainWords: mainTimed,
+    shortWords: shortTimed,
     beatTimings,
   }
   return {
     main: { audio: mainMaster.audio, contentType: mainMaster.mastered ? mainMaster.contentType : "audio/wav", durationSec: mainDurationSec },
     short: { audio: shortMaster.audio, contentType: shortMaster.mastered ? shortMaster.contentType : "audio/wav", durationSec: shortDurationSec },
-    srt: buildSrt(script, mainDurationSec, mainWords),
+    srt: buildSrt(script, mainDurationSec, mainTimed),
     manifest,
   }
 }

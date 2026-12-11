@@ -8,7 +8,7 @@ import type { BeatsDoc } from "../src/modules/director/index.js"
 import { groupCaptionPhrases } from "../src/remotion/paper.js"
 import { extractArticleText, fetchArticleText } from "../src/modules/research/providers.js"
 import { findRepetitions } from "../src/modules/script/index.js"
-import { alignOriginalWords, breathAfter, createElevenLabsProvider, normalizeForSpeech, splitSpokenSentences, wordsFromCharAlignment } from "../src/modules/voice/index.js"
+import { alignOriginalWords, snapWordsToPauses, breathAfter, createElevenLabsProvider, normalizeForSpeech, splitSpokenSentences, wordsFromCharAlignment } from "../src/modules/voice/index.js"
 import { testKernel } from "./helpers.js"
 
 describe("script repetition lint", () => {
@@ -51,6 +51,37 @@ describe("speech preparation", () => {
     assert.deepEqual(spread.map((w) => w.text), ["BGP", "is", "93%"])
     assert.equal(spread[0]!.startSec, 0)
     assert.ok(Math.abs(spread[2]!.endSec - 2.2) < 0.01)
+  })
+  test("words spelled out in the script stay on their spoken time across a pause", () => {
+    // Whisper writes "1993" for "nineteen ninety-three"; the long pause before "it" must not drift the later words
+    const heard = [
+      { text: "In", startSec: 0, endSec: 0.2 }, { text: "1993,", startSec: 0.2, endSec: 1.4 },
+      { text: "it", startSec: 3.0, endSec: 3.2 }, { text: "lit", startSec: 3.2, endSec: 3.5 }, { text: "up.", startSec: 3.5, endSec: 3.8 },
+    ]
+    const w = alignOriginalWords("In nineteen ninety-three, it lit up.", heard, 0, 4)
+    assert.deepEqual(w.map((x) => x.text), ["In", "nineteen", "ninety-three,", "it", "lit", "up."])
+    assert.equal(w[1]!.startSec, 0.2)
+    assert.ok(Math.abs(w[2]!.endSec - 1.4) < 0.01)
+    assert.equal(w[3]!.startSec, 3.0)
+    assert.equal(w[5]!.endSec, 3.8)
+  })
+
+  test("words move off measured pauses (Whisper's times run end to end)", () => {
+    const pauses: [number, number][] = [[1.0, 1.6], [3.0, 3.5], [5.0, 5.4]]
+    const w = snapWordsToPauses([
+      { text: "drift.", startSec: 0.5, endSec: 1.0 }, { text: "So", startSec: 1.2, endSec: 1.9 }, // starts in the pause
+      { text: "Earth.", startSec: 2.5, endSec: 3.0 }, { text: "More", startSec: 3.0, endSec: 3.8 }, // ends at it, starts at it
+      { text: "the", startSec: 4.6, endSec: 4.8 }, { text: "ice,", startSec: 4.8, endSec: 5.6 }, // pause inside, after a phrase end
+      { text: "then", startSec: 5.6, endSec: 5.9 },
+    ], pauses)
+    assert.equal(w[1]!.startSec, 1.6)
+    assert.equal(w[3]!.startSec, 3.5)
+    assert.equal(w[5]!.endSec, 5.0) // "ice," was said before the pause
+    assert.equal(w[6]!.startSec, 5.6)
+    const glued = snapWordsToPauses([{ text: "petabytes.", startSec: 18.6, endSec: 19.1 }, { text: "More", startSec: 19.1, endSec: 20.2 }], [[19.5, 19.95]])
+    assert.deepEqual([glued[0]!.endSec, glued[1]!.startSec], [19.5, 19.95]) // the speech before the pause was "petabytes."
+    const mid = snapWordsToPauses([{ text: "dollars", startSec: 3.27, endSec: 3.48 }, { text: "for", startSec: 3.48, endSec: 4.88 }], [[4.11, 4.58]])
+    assert.deepEqual([mid[0]!.endSec, mid[1]!.startSec], [4.11, 4.58]) // no punctuation: the pause still comes before "for"
   })
 })
 

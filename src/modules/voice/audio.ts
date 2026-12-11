@@ -51,6 +51,18 @@ export async function masterVoiceAudio(
   }
 }
 
+/** The pauses in a narration ([start, end] in seconds; at least 0.2 s under -35 dB), or [] when ffmpeg is missing. */
+export async function detectPauses(audio: Buffer, workDir: string, tag: string, signal?: AbortSignal): Promise<[number, number][]> {
+  const inPath = join(workDir, `${tag}-pauses.audio`)
+  await writeFile(inPath, audio)
+  try {
+    const { stderr } = await execFileAsync(ffmpegBin(), ["-hide_banner", "-nostats", "-i", inPath, "-af", "silencedetect=n=-35dB:d=0.2", "-f", "null", "-"], { signal, maxBuffer: 15 * 1024 * 1024 })
+    return [...stderr.matchAll(/silence_start: (-?[\d.]+)[\s\S]*?silence_end: ([\d.]+)/g)].map((m) => [Math.max(0, Number(m[1])), Number(m[2])])
+  } catch {
+    return []
+  }
+}
+
 /**
  * Concatenate non-WAV (e.g. MP3 from Edge TTS) per-beat audio buffers with exact `pauseSec` silent gaps via FFmpeg.
  */
