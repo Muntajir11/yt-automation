@@ -1,3 +1,5 @@
+import { LIBRARY_CSS, LIBRARY_HTML, LIBRARY_JS } from "./ui-library.js"
+
 /**
  * Simple, zero-dependency monitoring UI served at GET / (behind Basic Auth).
  * Plain developer-tool layout: no frameworks, no build step, no visual clutter.
@@ -7,7 +9,7 @@ export const DASHBOARD_HTML = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>YouTube Factory — Monitor</title>
+<title>YouTube Factory</title>
 <style>
   :root {
     --bg: #f7f7f5;
@@ -88,9 +90,12 @@ export const DASHBOARD_HTML = `<!doctype html>
   .preview audio { width: 100%; }
   .empty { color: var(--muted); padding: 24px 0; }
   .muted { color: var(--muted); font-size: 12px; }
+${LIBRARY_CSS}
 </style>
 </head>
-<body>
+<body class="lx-body">
+${LIBRARY_HTML}
+<section id="view-runs" hidden>
 <header>
   <h1>YouTube Factory</h1>
   <div class="meta">
@@ -147,6 +152,7 @@ export const DASHBOARD_HTML = `<!doctype html>
   </main>
 </div>
 
+</section>
 <script>
 const $ = (id) => document.getElementById(id);
 let selectedId = null;
@@ -728,9 +734,11 @@ async function refreshAll() {
   }
 }
 
-refreshAll();
-setInterval(() => { if ($("autoRefresh").checked) refreshAll(); }, 3000);
+// The pipeline Runs view only refreshes while it is the visible tab.
+window.__runsRefresh = refreshAll;
+setInterval(() => { if (window.__dashView === "runs" && $("autoRefresh").checked) refreshAll(); }, 3000);
 </script>
+<script>${LIBRARY_JS}</script>
 </body>
 </html>
 `

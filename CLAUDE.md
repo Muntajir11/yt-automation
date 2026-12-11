@@ -29,6 +29,17 @@ full procedure. The split:
   originality checks compare against.
 - `data/`, `images/`, `references/`, `voice-samples/`, `clips/`, `music/`
 
+## Publishing dashboard (`npm.cmd run dev`, default tab "Library")
+
+- **Library**: every `output/episode-N-*` folder (read straight from disk, no database), players, thumbnails, and one
+  tab per platform (YouTube, Instagram Reel, Facebook Reel, Facebook video) with suggested, editable text (edits are
+  saved in `platforms.json`), format checks (ffprobe; a compliant copy is made in `platform/` when needed) and a
+  separate upload button per platform. Code: `src/modules/social/*`, `src/ui-library.ts`; plan: `docs/publishing-plan.md`.
+- **Connections**: Connect YouTube, Connect Instagram & Facebook (needs only `META_APP_ID` + `META_APP_SECRET` in
+  `.env`; the button saves the Page token, Page id and Instagram id itself).
+- Records: YouTube `upload.json`, Instagram/Facebook `posts.json` (remote ids are saved before upload, so a second
+  press resumes instead of posting twice).
+
 ## The older automatic pipeline (not used by /make-video)
 
 `src/modules/*`, the dashboard (`npm.cmd run dev`) and its pipelines (`episode`, `episode-studio`,
@@ -42,6 +53,7 @@ metadata and upload code. The dashboard is still where the one-time "Connect You
 - The user starts the dev server themselves (`npm.cmd run dev`). Do not start one; stop only processes you started.
 - pglite is single-process: `npm run cli` and `scripts/run-stage.ts` cannot run while the server runs.
 - Free tiers only. Episodes are 2-3 minutes. No voice cloning by the kit; the default voice is the engine's TTS.
-- Uploads are always private and only ever started by the user. Never upload yourself.
+- YouTube uploads are always private. Instagram/Facebook posts are public and only go out after the user confirms
+  them in the dashboard. Every upload or post is started by the user; never upload or post yourself.
 - Commit small and clearly; never commit generated media; do not push without asking.
 - In template-literal UI code (`src/ui.ts`), a JS newline inside the page script must be written `"\\n"`.
