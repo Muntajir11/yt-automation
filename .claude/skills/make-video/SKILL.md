@@ -1,13 +1,13 @@
 ---
 name: make-video
-description: Makes one finished YouTube episode - Claude finds a story worth clicking, fixes the title and thumbnail first, verifies the facts, writes a script that sounds like a person, asks which Lemo-Opuscar style to use, makes the film (Opuscar scenes, HyperFrames edit), Short and thumbnails to a written quality bar; the channel's locked narrator voices it; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "next episode", or "continue episode 12" / "voice is in".
+description: Makes one finished YouTube episode with three approval gates - the user picks a topic (or gives one), approves a one-screen story Claude invents from it (true or imagined on real science, written to not feel AI-made) and its Lemo-Opuscar style, then approves a 15-30 second pilot at final quality before Claude makes the full film (Opuscar scenes, Blender set piece, HyperFrames edit), Short and thumbnails; the channel's locked narrator voices it; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "next episode", or "continue episode 12" / "voice is in".
 ---
 
 # /make-video: one episode
 
 You do the creative work and the film. The episode kit (`npm run kit -- <command> N`, code in `src/kit.ts`) does the
-repetitive steps on the folder `studio/episode-N/`. The user picks the topic and the Opuscar style, then watches the
-result and uploads it themselves.
+repetitive steps on the folder `studio/episode-N/`. The user picks the topic, approves the story and the Opuscar
+style, approves the pilot, then watches the result and uploads it themselves.
 
 **House rule: tell the user in one line what you are about to do, then do it.** At every pause, say exactly what you
 need from them and stop.
@@ -19,40 +19,95 @@ by a recognisable narrator, with visuals made for that story. Quality beats spee
 ## 0. Start or resume
 
 - **Resume** when the user names an episode: look at `studio/episode-N/` and continue from the first missing piece:
-  no `PACKAGING.md` and no `script.json` -> 1b, no `script.json` -> 2, no `"style"` in it -> 3, no `audio/` -> 4, no `final/` -> 5,
-  no `finish.json` -> 6.
+  no `STORY.md` -> 1, `STORY.md` without an `Approved:` line -> 2 (show it again), no `script.json` -> 3, no `audio/`
+  -> 4, no `film/pilot/PILOT.md` with an `Approved:` line -> 5, no `final/` -> 6, no `finish.json` -> 7.
 - **New**: `npm run kit -- new` (prints the episode number and folder).
 
-## 1. Topic (pause: the user picks)
+The flow has **three gates where you stop and wait for the user**: the topic (1), the story (2) and the pilot (5).
+Nothing after a gate starts before the user says yes. Each gate can loop as many times as the user wants.
 
-Find what people want: WebSearch (news, Google Trends, Wikipedia most-read), YouTube's own search suggestions
-(`https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=<seed>`, free), and, when the vidIQ
-connector is on, `vidiq_outliers` (videos beating their channel's median: 5 credits a call; check `vidiq_balance`
-first and tell the user what you spent). Propose **5 real, well-documented stories**, each with a person who wants
-something, a conflict or mystery, and a surprising true outcome, and each **with its working title**. If the user
-gave a subject, all 5 fit it. Avoid anything in `output/` (earlier episodes). Show a short numbered list: working
-title, the hook (most surprising true claim), the evidence that people want it (a breakout video or a search
-suggestion), why a viewer will not skip. Recommend one. Ask which.
+## 1. Topic (gate 1)
+
+**If the user gave a topic** (with or without a brief), skip the list: go straight to step 2 with it.
+
+**If not**, find what people want: WebSearch (news, Google Trends, Wikipedia most-read), YouTube's own search
+suggestions (`https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=<seed>`, free), and, when the
+vidIQ connector is on, `vidiq_outliers` (videos beating their channel's median: 5 credits a call; check
+`vidiq_balance` first and tell the user what you spent). Propose **5 ideas**, mixing two kinds:
+- **True stories**: a real person who wants something, a conflict or mystery, a surprising true outcome.
+- **Imagined stories on real science**: a "what if" with a character, where the real facts are the plot ("are we
+  alone?" told as a journey; "if the Sun went out" told as the 8 minutes before anyone knew).
+
+For each: a working title, one line on what happens, the most surprising true fact in it, and the evidence that
+people want it (a breakout video or a search suggestion). Avoid anything in `output/` (earlier episodes).
+Recommend one. Ask which, or whether to look again. Loop until the user picks or gives their own.
 
 What breaks out in science and space: a claim that flips what the viewer believes ("Jupiter Destroyed The First
 Solar System"), a near-impossible journey ("That's Why It's IMPOSSIBLE to reach Mars"), "what if / what's beyond".
 
-## 1b. Packaging, before any script
+## 2. The story, in short (gate 2)
 
-The title and thumbnail set what the viewer expects; the opening must deliver exactly that. Decide them first.
+The user judges here whether this will feel like a real story or AI slop, **before any script exists**. Your job is
+to turn one topic into a story nobody has told this way. Work like a writers' room, in a scratch note:
+
+1. **Research first** (enough to build on): the key facts from real sources (Wikipedia plus at least one other
+   reputable source per key claim, WebFetch the pages). Never invent numbers, names, dates or quotes. If a true
+   story does not hold up, say so and offer another.
+2. **Draft three different stories privately**, each from a different angle: a different character (a person, an
+   object, a probe, a photon, the planet itself), a different point in time, or a different "what if". Never start
+   from a list of facts about the topic; start from **a character who wants something** and **a situation**.
+3. **Write the ending first** for each: the one feeling the viewer leaves with (awe, dread, a laugh, a lump in the
+   throat) and the final image. Then build the road to it.
+4. **The facts are the plot.** Every real fact is something that happens to the character: an obstacle, a twist, a
+   cost, a clock ticking. A fact that only gets recited is cut or turned into an event.
+5. **One set piece nobody has seen**: the shot viewers will screenshot and share (a real-scale journey, a cutaway,
+   a simulation, time passing at an impossible speed). Name it and how it will be made.
+6. **Kill the AI tells in the story itself**: no "imagine a world where", no question-hook-then-question-ending, no
+   list of facts in disguise, no moral at the end, no generic everyman. Specific beats vague: a year, a place, a
+   number the viewer can feel.
+7. **Pick the strongest** of the three by these checks: would a friend retell it? Does it surprise in the middle,
+   not only at the end? Is it obviously not interchangeable with another video?
+
+Write `studio/episode-N/STORY.md` and show it to the user (keep it to one screen):
+- **Logline**: one sentence, the character, what they want, what stands in the way.
+- **What happens**: 6-10 short lines, beginning to end, each what is on screen and what the viewer learns.
+- **The twist / ending**: the final image and the feeling.
+- **The set piece**: what it is, how it will be made.
+- **The facts it stands on**: 4-6 key facts, each with its source.
+- **The other two angles**: one line each, so the user can switch.
+
+Then ask, in the same message, **which Lemo-Opuscar style** the film should be in: use `/lemo-opuscar:lemo-opuscar`
+to fetch the library, offer 3-4 styles that suit this story (one line each on why), and accept any other the user
+names. If a style cannot carry the set piece or cannot be edited in HyperFrames, say so.
+
+Loop on the user's notes (rewrite, switch angle, new story) until they approve. Then add `Approved: <date>` and
+the style to `STORY.md`.
+
+## 3. Packaging, research and script
+
+**Packaging first.** The title and thumbnail set what the viewer expects; the opening must deliver exactly that.
 
 1. Write 3 title + thumbnail pairs. Title: under 60 characters, the search phrase people actually type near the
    front, a curiosity gap the video truly pays off (never a reveal the video does not deliver). Thumbnail: one
    dominant subject (a character, planet or object with clear emotion or scale), 2-4 huge words that do NOT repeat
    the title, high contrast, no YouTube red/white/black as the main colours.
+   **Thumbnail text** (0-4 words; a number counts as one; no text beats weak text). The title asks the question,
+   the picture shows the strange part, the words add what neither says: the conflict ("THEY SAID STOP"), the
+   surprise ("INTERNET TOO SLOW") or a concrete number with stakes ("180°C DOWN THERE"). Check each candidate:
+   - it does not repeat or paraphrase the title ("$180 FOR A NOBEL?" under "He Got $180 for a Nobel..." fails);
+   - it does not give the answer away ("TOO BIG TO EMAIL" fails), and it is true to the sources;
+   - it is not a bare fact without stakes ("12 KM DOWN" fails), and a viewer reading it thinks "wait, what?";
+   - it reads at 320 px wide, sits clear of the subject, and points at it when it names it.
+   The picture is a moment with tension or scale, not an object on a plain background. Never a realistic likeness
+   of a real person. A Short's cover is 9:16 1080x1920 and cannot be A/B tested, so choose it well the first time.
 2. Pick the strongest pair and write `studio/episode-N/PACKAGING.md`: the 3 pairs, the chosen one, the search
    phrases found in step 1, and **the promise**: the one question the title asks and the opening must start
    answering within 5 seconds.
 
-## 2. Research + script
+**Then the script:**
 
-1. Verify the facts from real sources (Wikipedia plus at least one other reputable source per key claim, WebFetch the
-   pages). Never invent numbers, names, dates or quotes. If the story does not hold up, say so and offer another.
+1. Verify every fact the script will use, as in step 2. The approved `STORY.md` is the plan: the script tells that
+   story, beat for beat. If research breaks a beat, tell the user before changing the story.
 2. Write the script with `.claude/skills/write-script/SKILL.md`, sections 2-4 (the plan, the voice, the three
    passes and the cold read). Format of `studio/episode-N/script.json`:
    ```json
@@ -63,21 +118,12 @@ The title and thumbnail set what the viewer expects; the opening must deliver ex
      "description": "2-3 plain sentences",
      "sources": [{ "title": "page title", "url": "https://..." }] }
    ```
-   2-3 minutes: 6-10 sections, about 300-450 words. `style` stays empty until step 3. Headings become the video's
+   2-3 minutes: 6-10 sections, about 300-450 words. `style` is the one approved in `STORY.md`. Headings become the video's
    chapters: make them specific and searchable ("Gravity Assist as a Brake", not "The Answer").
    Write numbers, years and abbreviations the way they should be spoken by a TTS voice.
 3. Keep a picture note for every sentence (what is on screen as it is said) in `studio/episode-N/VISUALS.md`.
    The film is built from it.
 4. `npm run kit -- check N` until it prints OK.
-
-## 3. Style (pause: the user picks)
-
-Tell the user the title, the hook line and the word count. Then **ask, every time, for every video: which
-Lemo-Opuscar style this film should be in.** Use `/lemo-opuscar:lemo-opuscar` to fetch its library and list the
-styles; offer 3-4 that suit this story (one line each on why), and accept any other style the user names. Do not
-start any film work until the user has chosen. Write the chosen style into `script.json` (`"style"`).
-
-While they choose, run step 4 (it does not depend on the style).
 
 ## 4. Voice: the channel's narrator
 
@@ -106,13 +152,37 @@ If VoiceStudio is not available, tell the user and offer the engine's default vo
 Kokoro) as a fallback; it is flat, so say so. **The user's own voice** (only when they ask): `npm run kit --
 voiceover N`, they save `voice/section-NN.wav` + `short.wav`, then `npm run kit -- voice N --recorded`.
 
-## 5. Film, Short, thumbnails
+## 5. The pilot (gate 3)
 
-State the style in one line ("Making the film in Lemo-Opuscar, <style>; edit in HyperFrames."). One style per film.
+Before the full film, make **one 15-30 second piece at final quality**: the opening hook, plus the set piece if it
+fits (otherwise the set piece alone). It uses the real narration from step 4, the chosen style, the score and sound,
+and every rule of the animation bar in step 6. It is the quality test for the whole film, so it gets the same care
+as the finished video: no placeholders, no "the final will look better".
+
+1. Build it in `studio/episode-N/film/pilot/` and render `film/pilot/pilot.mp4` (16:9, 1920x1080).
+2. Look at it yourself first: a contact sheet of stills every 2 s against the bar. Fix what fails, render again.
+3. Send it to the user (SendUserFile, display "render") with three lines: what it shows, what the rest of the film
+   will add, and what you would still improve.
+4. Ask: go ahead with the full film, change the look, or change the story? Loop until they approve (a change of
+   story goes back to step 2). Then write `film/pilot/PILOT.md` with `Approved: <date>` and the notes that set the
+   bar for the full film.
+
+## 6. Film, Short, thumbnails
+
+The approved pilot is the standard: every shot must match it or beat it. State the style in one line ("Making the
+film in Lemo-Opuscar, <style>; edit in HyperFrames."). One style per film.
 **Opuscar** (`/lemo-opuscar:lemo-opuscar`) makes the scenes and props in the style; **HyperFrames** (`hyperframes`
 skills) does the edit: cuts on the narration, transitions, titles, captions, the final render. If a style cannot be
 edited in HyperFrames, say so straight away and make the film in Opuscar only. Projects: scenes in
 `studio/episode-N/film/main/` and `film/short/`, the edit in `film/edit/`.
+
+**The set piece** gets the most time of any shot. When it needs real 3D (true scale, a cutaway, a simulation, a
+camera flying through space) and Blender is installed, build it in **Blender** with a script run headless
+(`blender -b --python-exit-code 1 --python shot.py`), saved in `film/main/blender/`, rendered with EEVEE as
+transparent PNGs with the **Standard** view transform (so colours match HyperFrames), then composited in the edit.
+Use real data where it exists (NASA textures and 3D models, real star positions, real measurements). Only assets
+whose licence allows a monetised video (CC0, public domain, or CC-BY with credit in the description); never NC or
+ND. If Blender is not installed, say so and build the set piece in the chosen style instead.
 
 **The animation bar** (from Mayer's multimedia research and premium explainer studios; check every one):
 - **Show it as it is said.** Each visual lands on the word that names it (word timings in `audio/voice.json`).
@@ -147,7 +217,7 @@ JPG under 2 MB, rendered from the film project in the same style -> `final/thumb
 **Check with ffmpeg** (the `ffmpeg` skill): both videos have the narration audio, H.264 + AAC, the right size and
 length, -14 LUFS; the narration really is in the mix (its envelope matches `audio/narration.mp3`).
 
-## 6. Finish
+## 7. Finish
 
 1. Write `studio/episode-N/youtube.json`:
    ```json
@@ -163,7 +233,7 @@ length, -14 LUFS; the narration really is in the mix (its envelope matches `audi
 2. `npm run kit -- finish N`. It runs QC (length, Short length, stock phrases, sources, originality vs earlier
    episodes) and builds `output/episode-N-<slug>/`. If QC fails, fix and run it again.
 
-## 7. Hand back
+## 8. Hand back
 
 Tell the user the folder path, the QC result, and:
 > Watch it first. To upload it as private, run: `npm run kit -- upload N`
@@ -178,7 +248,8 @@ dashboard's Connect YouTube button (`npm.cmd run dev`, which the user starts).
 - Episodes are 2-3 minutes unless the user asks for another length. Free tiers only. Never print, ask for or commit
   secrets (`.env`).
 - Never commit `studio/`, `output/`, `images/`, `data/`, `references/`, `voice-samples/`.
-- Ask the Opuscar style for every video, and never start film work before the answer.
+- Stop at the three gates (topic, story, pilot) and never start what comes after a gate before the user says yes.
+- Ask the Opuscar style for every video (with the story, step 2), and never start film work before the answer.
 - Never generate narration from an unlocked designed voice. Never clone a real person's voice.
 - No AI video or AI voice generators from vidIQ or elsewhere for the film itself: they make the channel look
   templated. vidIQ is for research (outliers, keywords).

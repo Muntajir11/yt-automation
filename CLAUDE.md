@@ -7,13 +7,17 @@ Node 22 + TypeScript, Windows / PowerShell. Build and test: `npm test`, `npx tsc
 Type `/make-video` (or `/make-video <subject>`) to make one episode; `.claude/skills/make-video/SKILL.md` is the
 full procedure. The split:
 
-- **Claude** (creative work, from scratch each time): trending topic ideas, fact-checking from real sources, the
+- **Three gates, where Claude stops and waits for the user:** (1) the topic: Claude proposes 5, or the user gives
+  one; (2) the story in one screen (`STORY.md`), invented from the topic so it does not feel AI-made, plus the
+  Opuscar style; (3) a 15-30 s pilot at final quality (`film/pilot/pilot.mp4`). Each gate loops until the user
+  approves; nothing after a gate starts before that.
+- **Claude** (creative work, from scratch each time): topic ideas, the story, fact-checking from real sources, the
   script and Short script, the film, the Short and 3 thumbnails, titles, description and tags. **Ask the user
   which Lemo-Opuscar style for every video before any film work.** Opuscar (`/lemo-opuscar:lemo-opuscar`) makes
   the scenes and props in that style; **HyperFrames** (`hyperframes` skills) does the edit only: cuts on the
   narration, transitions, titles, captions, final render. If a style cannot be edited in HyperFrames, say so
   straight away and make that video in Opuscar only. Quality is the main priority.
-- **The user**: picks the topic and the style, watches the result, runs the upload.
+- **The user**: picks the topic, approves the story, the style and the pilot, watches the result, runs the upload.
 - **Narration: the channel's narrator**, the VoiceStudio profile `71a4ba00` (a designed voice, not a real person's),
   **locked** to one generated take so every section is the same voice; never generate from it unlocked. Claude
   generates `voice/section-NN.wav` + `short.wav`, then `kit voice N --recorded` masters to -14 LUFS and times every
