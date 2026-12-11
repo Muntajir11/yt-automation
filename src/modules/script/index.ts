@@ -479,7 +479,9 @@ export function findRepetitions(text: string): string[] {
     const key = g.join(" ")
     grams.set(key, (grams.get(key) ?? 0) + 1)
   }
-  for (const [g, n] of grams) if (n >= 2) findings.push(`the phrase "${g}" appears ${n} times`)
+  // Long stories (8-10 minutes) may echo a phrase once on purpose; limits grow with length.
+  const long = words.length > 600
+  for (const [g, n] of grams) if (n >= (long ? 3 : 2)) findings.push(`the phrase "${g}" appears ${n} times`)
 
   const ids = new Map<string, number>()
   for (const w of words) if (/\d/.test(w) && /[.-]/.test(w) && w.length >= 5) ids.set(w, (ids.get(w) ?? 0) + 1)
@@ -487,7 +489,11 @@ export function findRepetitions(text: string): string[] {
 
   const freq = new Map<string, number>()
   for (const w of words) if (w.length >= 6 && !STOP.has(w)) freq.set(w, (freq.get(w) ?? 0) + 1)
-  for (const [w, n] of freq) if (n >= 5) findings.push(`the word "${w}" is used ${n} times: vary it or cut some`)
+  // A name (always capitalised, e.g. the story's character) is not overuse.
+  const caps = new Map<string, number>()
+  for (const m of text.matchAll(/\b[A-Z][a-z]{5,}\b/g)) caps.set(m[0].toLowerCase(), (caps.get(m[0].toLowerCase()) ?? 0) + 1)
+  const maxUses = Math.max(5, Math.round(words.length / 150))
+  for (const [w, n] of freq) if (n >= maxUses && caps.get(w) !== n) findings.push(`the word "${w}" is used ${n} times: vary it or cut some`)
   return findings.slice(0, 8)
 }
 const VALID_FOLEY = new Set<BeatFoleyCue>(["whoosh", "impact", "chime", "riser", "mapPing", "click"])

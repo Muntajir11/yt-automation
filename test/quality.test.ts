@@ -27,6 +27,13 @@ describe("script repetition lint", () => {
     const found = findRepetitions("Between the mid eighties and the nineties it grew. Between the mid eighties and the nineties it shrank.")
     assert.ok(found.some((f) => f.includes("mid eighties")))
   })
+  test("a long story may name its character often and echo a phrase once", () => {
+    const filler = Array.from({ length: 170 }, (_, i) => `w${i}a w${i}b w${i}c w${i}d.`).join(" ")
+    const text = `${filler} Voyager turned. Voyager slept. Voyager woke. Voyager called home. Voyager waited. Voyager listened. ` +
+      "Beyond the last planet it drifted. Beyond the last planet it waited."
+    assert.deepEqual(findRepetitions(text), [])
+    assert.ok(findRepetitions(`${filler} the signal signal signal signal signal signal signal signal signal signal`).some((f) => f.includes("signal")))
+  })
 })
 
 describe("speech preparation", () => {

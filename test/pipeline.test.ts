@@ -121,6 +121,42 @@ describe("full local episode pipeline", () => {
     assert.ok(failedNames.includes("sources_attributed"))
   })
 
+  test("qc lets a 9-minute story pass the length check when it targets 9 minutes", () => {
+    const bad = runQcChecks({
+      topic: {
+        title: "t",
+        subject: "s",
+        angle: "a",
+        structure: "case-study",
+        visualStyle: "v",
+        musicMood: "m",
+        targetDurationSec: 540,
+        shortAngle: "sa",
+        whyUnique: "u",
+        searchQueries: ["q1", "q2"],
+      },
+      script: {
+        title: "t",
+        structure: "case-study",
+        visualStyle: "v",
+        musicMood: "m",
+        beats: [],
+        fullNarration: "In this video we will explore concrete ships. Buckle up!",
+        wordCount: 10,
+        estimatedDurationSec: 320,
+        shortScript: { title: "s", narration: "n", visualCue: "v", estimatedDurationSec: 30 },
+        description: "No sources here",
+      },
+      video: { width: 1920, height: 1080, durationSec: 560, sceneCount: 3 },
+      short: { title: "s", width: 1080, height: 1920, durationSec: 30 },
+      videoBytes: 1000,
+      shortBytes: 500,
+      thumbBytes: 200,
+    })
+    const length = bad.checks.find((c) => c.name === "main_video_duration")!
+    assert.equal(length.passed, true, length.detail)
+  })
+
   test("validateSceneCode accepts clean SVG/React scene with primitives + lucide and rejects unsafe imports", () => {
     const good = `import React from 'react'
 import { interpolate } from 'remotion'

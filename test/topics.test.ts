@@ -75,9 +75,10 @@ describe("topics module", () => {
     }
   })
 
-  test("parseTopicSpec clamps duration to 90-180s and rejects invalid structures", () => {
+  test("parseTopicSpec clamps duration to 90-600s and rejects invalid structures", () => {
     const clamped = parseTopicSpec({ ...SAMPLE_TOPIC, targetDurationSec: 900 })
-    assert.equal(clamped.targetDurationSec, 180)
+    assert.equal(clamped.targetDurationSec, 600)
+    assert.equal(parseTopicSpec({ ...SAMPLE_TOPIC, targetDurationSec: 540 }).targetDurationSec, 540)
 
     const clampedLow = parseTopicSpec({ ...SAMPLE_TOPIC, targetDurationSec: 30 })
     assert.equal(clampedLow.targetDurationSec, 90)

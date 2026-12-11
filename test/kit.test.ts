@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
+import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
 import type { YouTubeMeta } from "../src/modules/publish/index.js"
 import type { TtsProvider } from "../src/modules/voice/index.js"
 import { existsSync } from "node:fs"
@@ -75,6 +75,14 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.match(await readFile(vo.sheet, "utf8"), /## section-05\.wav/)
 
       await assert.rejects(buildVoice(ep.id, { kind: "recorded" }), /missing recordings.*section-01\.wav/)
+      // The pilot needs only its own sections, before the rest is voiced.
+      await writeFile(join(vo.voiceDir, "section-01.wav"), silentWav(12))
+      await writeFile(join(vo.voiceDir, "section-03.wav"), silentWav(12))
+      await assert.rejects(buildPilotVoice(ep.id, [1, 9]), /pilot sections must be numbers 1-5/)
+      const pilot = await buildPilotVoice(ep.id, [1, 3])
+      assert.equal(pilot.manifest.beatTimings?.length, 2)
+      assert.equal(pilot.manifest.mainWords.map((w) => w.text).join(" "), [sections[0]!, sections[2]!].map((s) => s.narration).join(" "))
+      assert.ok(existsSync(join(pilot.dir, "voice.json")))
       for (const f of vo.files.slice(0, 5)) await writeFile(join(vo.voiceDir, f), silentWav(12))
       await writeFile(join(vo.voiceDir, "short.wav"), silentWav(20))
       const voice = await buildVoice(ep.id, { kind: "recorded" })

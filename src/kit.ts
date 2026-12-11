@@ -202,6 +202,36 @@ async function recordedVoice(doc: ScriptDoc, id: number, workDir: string, log: (
 }
 
 /**
+ * The pilot's narration before the whole episode is voiced: only the given sections (1-based) from voice/, joined,
+ * mastered and word-timed exactly as `voice --recorded` does, into studio/episode-N/film/pilot/audio/.
+ */
+export async function buildPilotVoice(id: number, sectionNumbers: number[], log: (m: string) => void = () => {}): Promise<{ dir: string; manifest: VoiceManifest }> {
+  const { doc } = await loadEpisodeScript(id)
+  const bad = sectionNumbers.filter((n) => !Number.isInteger(n) || n < 1 || n > doc.beats.length)
+  if (!sectionNumbers.length || bad.length) throw new KitError(`pilot sections must be numbers 1-${doc.beats.length} (got ${bad.join(", ") || "none"})`)
+  const voiceDir = join(studioDir(id), "voice")
+  const all = voiceoverFileNames(doc.beats.length).sections
+  const names = sectionNumbers.map((n) => all[n - 1]!)
+  const { found, missing } = await findRecordings(voiceDir, names)
+  if (missing.length) throw new KitError(`missing recordings in ${voiceDir}: ${missing.map((n) => `${n}.wav`).join(", ")}`)
+  const sections = await Promise.all(names.map(async (n): Promise<RecordedFile> => ({ file: basename(found.get(n)!), audio: await readFile(found.get(n)!) })))
+  const pilotDoc = { ...doc, beats: sectionNumbers.map((n) => doc.beats[n - 1]!) }
+  const workDir = await mkdtemp(join(tmpdir(), "yf-kit-pilot-"))
+  try {
+    // shortcut: assembleRecordedVoice needs a Short take; the first pilot section stands in and its output is dropped.
+    const r = await assembleRecordedVoice({ script: pilotDoc, sections, short: sections[0]!, workDir, log })
+    const dir = join(studioDir(id), "film", "pilot", "audio")
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, r.main.contentType === "audio/mpeg" ? "narration.mp3" : "narration.wav"), r.main.audio)
+    const manifest = { mainDurationSec: r.manifest.mainDurationSec, voice: r.manifest.voice, mainWords: r.manifest.mainWords, beatTimings: r.manifest.beatTimings, sections: sectionNumbers }
+    await writeFile(join(dir, "voice.json"), JSON.stringify(manifest, null, 2), "utf8")
+    return { dir, manifest: r.manifest }
+  } finally {
+    await rm(workDir, { recursive: true, force: true })
+  }
+}
+
+/**
  * Makes the narration and writes studio/episode-N/audio/: narration + Short audio (-14 LUFS), captions, and
  * voice.json with every word's and every section's timing. Source: the engine's default voice, or the user's
  * recordings in voice/ (`{ kind: "recorded" }`).
@@ -291,7 +321,7 @@ export function buildYouTubeMeta(draft: YouTubeDraft, doc: ScriptDoc, sources: {
     language: "en",
     alteredOrSyntheticDisclosure:
       draft.alteredOrSyntheticDisclosure ??
-      "Narrated with the creator's own cloned voice; visuals are animated, not realistic footage. Check YouTube's altered-content rules if a scene could be mistaken for real footage.",
+      "Narrated by a designed synthetic voice (not a real person's); visuals are animated, not realistic footage. Check YouTube's altered-content rules if a scene could be mistaken for real footage.",
     short: {
       title: (draft.short?.title ?? doc.shortScript.title).slice(0, 100),
       description: draft.short?.description ?? doc.shortScript.narration.split(/(?<=[.!?])\s/)[0] ?? "",

@@ -34,9 +34,9 @@ export interface TopicSpec {
   stakes?: string
 }
 
-/** Hard ceiling for episode length (seconds). Short, dense videos beat padded ones. */
+/** Episode length bounds (seconds). /make-video episodes are 8-10 minute stories; the default stays short for the older pipelines. */
 export const MIN_EPISODE_SEC = 90
-export const MAX_EPISODE_SEC = 180
+export const MAX_EPISODE_SEC = 600
 export const DEFAULT_EPISODE_SEC = 150
 
 const DEFAULT_NICHE =

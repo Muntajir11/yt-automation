@@ -3,7 +3,7 @@ import type { FactoryModule } from "../../kernel/types.js"
 import { loadEpisodeHistory, mostSimilar, outputRoot } from "../history/index.js"
 import { findSlopPhrases, type ScriptDoc } from "../script/index.js"
 import type { ShortManifest } from "../shorts/index.js"
-import type { TopicSpec } from "../topics/index.js"
+import { MAX_EPISODE_SEC, type TopicSpec } from "../topics/index.js"
 import type { VideoManifest } from "../video/index.js"
 
 export interface QcCheck {
@@ -31,8 +31,8 @@ export function runQcChecks(input: {
 }): QcReport {
   const foundCliches = findSlopPhrases(`${input.script.fullNarration}\n${input.script.shortScript.narration}`)
 
-  // Channel rule: 2-3 minute videos. Never allow more than 3m30s even if the target drifted.
-  const maxMainDur = Math.min(210, Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3)))
+  // The video may run up to 30% over its target (closing card, pauses), never past 30% over the longest episode.
+  const maxMainDur = Math.min(Math.round(MAX_EPISODE_SEC * 1.3), Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3)))
 
   const checks: QcCheck[] = [
     {

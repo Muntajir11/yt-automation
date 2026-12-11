@@ -6,13 +6,18 @@
 //   npm run kit -- voice N             narrate with the engine's default voice -> audio/ (narration, short, srt, voice.json)
 //   npm run kit -- voiceover N         (recording instead) write VOICEOVER.md: one numbered block per file to record
 //   npm run kit -- voice N --recorded  (recording instead) join the user's recordings in voice/, -14 LUFS, word timings
+//   npm run kit -- pilot-voice N 1,2,7 (before the full voice) the pilot's sections from voice/ -> film/pilot/audio/
+//   npm run kit -- film-check <video> [--every 2] [--vertical]   still/black/loudness/format checks + a contact sheet
 //   npm run kit -- finish N            QC the finished media and build output/episode-N-<slug>/ with UPLOAD.md
 //   npm run kit -- upload N            upload to YouTube as PRIVATE. Only the user runs this.
-import { buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
+import { filmCheck } from "../src/film-check.js"
+import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
 
 const args = process.argv.slice(2)
 const recorded = args.includes("--recorded")
-const [cmd, arg] = args.filter((a) => !a.startsWith("--"))
+const everyAt = args.indexOf("--every")
+const every = everyAt >= 0 ? Number(args[everyAt + 1]) : undefined
+const [cmd, arg] = args.filter((a, i) => !a.startsWith("--") && !(everyAt >= 0 && i === everyAt + 1))
 const id = Number(arg)
 const needId = () => {
   if (!Number.isInteger(id) || id < 1) throw new KitError(`usage: npm run kit -- ${cmd} <episode number>`)
@@ -58,6 +63,25 @@ try {
       if (!r.qc.passed) process.exitCode = 1
       break
     }
+    case "pilot-voice": {
+      needId()
+      const list = args.filter((a) => !a.startsWith("--"))[2] ?? ""
+      const v = await buildPilotVoice(id, list.split(",").filter(Boolean).map(Number), console.log)
+      console.log(`pilot narration ${v.manifest.mainDurationSec}s, ${v.manifest.mainWords?.length ?? 0} words timed -> ${v.dir}`)
+      break
+    }
+    case "film-check": {
+      if (!arg) throw new KitError("usage: npm run kit -- film-check <video file> [--every 2] [--vertical]")
+      const c = await filmCheck(arg, { every, vertical: args.includes("--vertical") })
+      console.log(`${c.width}x${c.height} ${c.fps} fps, ${c.durationSec}s, ${c.videoCodec}/${c.audioCodec}, ${c.loudnessLufs ?? "?"} LUFS, peak ${c.truePeakDb ?? "?"} dBFS`)
+      console.log(`contact sheet: ${c.sheet}`)
+      if (c.problems.length) {
+        console.log("FAIL:")
+        for (const p of c.problems) console.log(`- ${p}`)
+        process.exitCode = 1
+      } else console.log("OK")
+      break
+    }
     case "upload": {
       needId()
       let last = ""
@@ -72,7 +96,7 @@ try {
       break
     }
     default:
-      console.log("usage: npm run kit -- <new | check N | voice N [--recorded] | voiceover N | finish N | upload N>")
+      console.log("usage: npm run kit -- <new | check N | voice N [--recorded] | voiceover N | pilot-voice N 1,2 | film-check <video> | finish N | upload N>")
       if (cmd) process.exitCode = 2
   }
 } catch (err) {
