@@ -1,7 +1,9 @@
 import { existsSync } from "node:fs"
 import { open, readFile, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
+import { saveEnvValues } from "../../env-file.js"
 import type { YouTubeMeta } from "../publish/index.js"
+import { readPlatforms, THUMBNAILS } from "../social/fields.js"
 
 /**
  * Manual, click-to-start upload of a finished episode folder (the one export writes): main video with every field,
@@ -156,11 +158,15 @@ export async function insertCaptions(token: string, videoId: string, srtPath: st
   return json.id ?? ""
 }
 
-/** Uploads one exported episode folder. Parts already in upload.json are skipped, so retrying resumes safely. */
+/**
+ * Uploads one exported episode folder. Parts already in upload.json are skipped, so retrying resumes safely.
+ * Fields the user edited in the dashboard (platforms.json) override youtube.json. `only` limits the run to the main
+ * video (with its thumbnail and captions) or the Short.
+ */
 export async function uploadEpisodeFolder(
   folder: string,
   onProgress: (p: UploadProgress) => void,
-  opts: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
+  opts: { fetchImpl?: typeof fetch; signal?: AbortSignal; only?: "video" | "short" } = {},
 ): Promise<UploadRecord> {
   const fetchImpl = opts.fetchImpl ?? fetch
   const recordPath = join(folder, "upload.json")
@@ -169,16 +175,26 @@ export async function uploadEpisodeFolder(
   if (!existsSync(join(folder, "youtube.json"))) {
     throw new Error("This episode was exported before the YouTube fields step existed, so it has no title/description/tags to upload. Use an episode made with the current pipeline.")
   }
-  if (!existsSync(join(folder, "video.mp4"))) throw new Error("video.mp4 is missing from the episode folder")
+  const doVideo = opts.only !== "short"
+  const doShort = opts.only !== "video"
+  if (doVideo && !existsSync(join(folder, "video.mp4"))) throw new Error("video.mp4 is missing from the episode folder")
+  if (opts.only === "short" && !existsSync(join(folder, "short.mp4"))) throw new Error("short.mp4 is missing from the episode folder")
   const meta = JSON.parse(await readFile(join(folder, "youtube.json"), "utf8")) as YouTubeMeta
+  const edits = (await readPlatforms(folder)).youtube ?? {}
+  const title = edits.title ?? meta.titles[0] ?? "Untitled"
+  const description = edits.description ?? meta.description
+  const tags = edits.tags ?? meta.tags
+  const thumbnail = edits.thumbnail && (THUMBNAILS as readonly string[]).includes(edits.thumbnail) && existsSync(join(folder, edits.thumbnail)) ? edits.thumbnail : "thumbnail.jpg"
+  const shortTitle = edits.shortTitle ?? meta.short.title
+  const shortDescription = edits.shortDescription ?? meta.short.description
 
   onProgress({ phase: "starting", percent: 1, message: "Signing in to YouTube" })
   const token = await googleAccessToken(fetchImpl, opts.signal)
 
-  if (!record.video) {
+  if (doVideo && !record.video) {
     const id = await resumableUpload({
       token,
-      resource: videoResource(meta.titles[0] ?? "Untitled", meta.description, meta.tags, meta.categoryId),
+      resource: videoResource(title, description, tags, meta.categoryId),
       filePath: join(folder, "video.mp4"),
       onBytes: (s, t) => onProgress({ phase: "video", percent: Math.round(2 + (s / t) * 70), message: `Uploading video ${Math.round((s / t) * 100)}%` }),
       fetchImpl,
@@ -187,12 +203,12 @@ export async function uploadEpisodeFolder(
     record.video = { id, url: `https://studio.youtube.com/video/${id}/edit`, uploadedAt: new Date().toISOString() }
     await save()
   }
-  const videoId = record.video.id
+  const videoId = record.video?.id ?? ""
 
-  if (!record.thumbnail || "error" in record.thumbnail) {
+  if (doVideo && videoId && (!record.thumbnail || "error" in record.thumbnail)) {
     onProgress({ phase: "thumbnail", percent: 74, message: "Setting the thumbnail" })
     try {
-      await setThumbnail(token, videoId, join(folder, "thumbnail.jpg"), fetchImpl)
+      await setThumbnail(token, videoId, join(folder, thumbnail), fetchImpl)
       record.thumbnail = { setAt: new Date().toISOString() }
     } catch (err) {
       record.thumbnail = { error: err instanceof Error ? err.message : String(err) }
@@ -200,7 +216,7 @@ export async function uploadEpisodeFolder(
     await save()
   }
 
-  if ((!record.captions || "error" in record.captions) && existsSync(join(folder, "narration.srt"))) {
+  if (doVideo && videoId && (!record.captions || "error" in record.captions) && existsSync(join(folder, "narration.srt"))) {
     onProgress({ phase: "captions", percent: 77, message: "Adding English captions" })
     try {
       record.captions = { id: await insertCaptions(token, videoId, join(folder, "narration.srt"), fetchImpl) }
@@ -210,10 +226,10 @@ export async function uploadEpisodeFolder(
     await save()
   }
 
-  if (!record.short && existsSync(join(folder, "short.mp4"))) {
+  if (doShort && !record.short && existsSync(join(folder, "short.mp4"))) {
     const id = await resumableUpload({
       token,
-      resource: videoResource(meta.short.title, meta.short.description, [...meta.tags.slice(0, 15), "shorts"], meta.categoryId),
+      resource: videoResource(shortTitle, shortDescription, [...tags.slice(0, 15), "shorts"], meta.categoryId),
       filePath: join(folder, "short.mp4"),
       onBytes: (s, t) => onProgress({ phase: "short", percent: Math.round(80 + (s / t) * 19), message: `Uploading Short ${Math.round((s / t) * 100)}%` }),
       fetchImpl,
@@ -264,10 +280,6 @@ export async function exchangeCode(code: string, fetchImpl: typeof fetch = fetch
 }
 
 /** Writes or replaces YOUTUBE_REFRESH_TOKEN in the .env file and the running process. */
-export async function saveRefreshToken(token: string, envPath = ".env"): Promise<void> {
-  const text = existsSync(envPath) ? await readFile(envPath, "utf8") : ""
-  const line = `YOUTUBE_REFRESH_TOKEN=${token}`
-  const next = /^YOUTUBE_REFRESH_TOKEN=.*$/m.test(text) ? text.replace(/^YOUTUBE_REFRESH_TOKEN=.*$/m, line) : `${text.replace(/\s*$/, "")}\n${line}\n`
-  await writeFile(envPath, next, "utf8")
-  process.env.YOUTUBE_REFRESH_TOKEN = token
+export function saveRefreshToken(token: string, envPath = ".env"): Promise<void> {
+  return saveEnvValues({ YOUTUBE_REFRESH_TOKEN: token }, envPath)
 }
