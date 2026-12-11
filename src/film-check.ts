@@ -19,6 +19,8 @@ export interface FilmCheck {
   videoCodec: string
   audioCodec: string
   freezes: Span[]
+  /** Stretches where almost nothing moves (a held picture under grain, or one tiny moving part). Listed to look at, not a failure. */
+  lowMotion: Span[]
   blacks: Span[]
   loudnessLufs: number | null
   truePeakDb: number | null
@@ -47,6 +49,18 @@ export function parseSpans(log: string, kind: "freeze" | "black"): Span[] {
   return spans
 }
 
+/** Joins spans that touch or nearly touch, and drops any that start at or after `until`. */
+export function mergeSpans(spans: Span[], until = Number.POSITIVE_INFINITY, gapSec = 0.5): Span[] {
+  const out: Span[] = []
+  for (const s of spans) {
+    if (s.start >= until) continue
+    const last = out.at(-1)
+    if (last && s.start - last.end <= gapSec) last.end = Math.max(last.end, s.end)
+    else out.push({ ...s })
+  }
+  return out
+}
+
 /** Integrated loudness and true peak from the ebur128 summary at the end of ffmpeg's log. */
 export function parseLoudness(log: string): { lufs: number | null; peak: number | null } {
   const summary = log.slice(log.lastIndexOf("Summary:"))
@@ -56,7 +70,7 @@ export function parseLoudness(log: string): { lufs: number | null; peak: number 
 }
 
 /** The rules a film must pass. A still or black stretch is allowed only in the last `endHoldSec` (the closing hold). */
-export function judge(c: Omit<FilmCheck, "problems" | "sheet" | "file">, opts: { vertical?: boolean; endHoldSec?: number } = {}): string[] {
+export function judge(c: Omit<FilmCheck, "problems" | "sheet" | "file" | "lowMotion">, opts: { vertical?: boolean; endHoldSec?: number } = {}): string[] {
   const problems: string[] = []
   const [w, h] = opts.vertical ? [1080, 1920] : [1920, 1080]
   if (c.width !== w || c.height !== h) problems.push(`size ${c.width}x${c.height}, expected ${w}x${h}`)
@@ -87,7 +101,11 @@ export async function filmCheck(file: string, opts: { every?: number; vertical?:
   // One decoding pass for still, black and loudness checks.
   const graph = a ? "[0:v]freezedetect=n=0.002:d=1.5,blackdetect=d=0.4:pix_th=0.06[v];[0:a]ebur128=peak=true[a]" : "[0:v]freezedetect=n=0.002:d=1.5,blackdetect=d=0.4:pix_th=0.06[v]"
   const maps = a ? ["-map", "[v]", "-map", "[a]"] : ["-map", "[v]"]
-  const r = await run(ffmpegBin(), ["-hide_banner", "-nostats", "-i", file, "-filter_complex", graph, ...maps, "-f", "null", "-"], { maxBuffer: 256 * 1024 * 1024 }).catch((e: { stderr?: string }) => ({ stderr: e.stderr ?? "" }))
+  const quiet = (args: string[]) => run(ffmpegBin(), ["-hide_banner", "-nostats", "-i", file, ...args, "-f", "null", "-"], { maxBuffer: 256 * 1024 * 1024 }).catch((e: { stderr?: string }) => ({ stderr: e.stderr ?? "" }))
+  // Film grain changes every pixel of every frame, so the exact freeze check above never fires on a graded film.
+  // Sampled at 3 fps and shrunk, grain averages out while real motion adds up; measured on a still with grain.
+  // shortcut: one fixed threshold; a slow move across a dark, sparse scene can land here too, so these are listed, not failed.
+  const [r, slow] = await Promise.all([quiet(["-filter_complex", graph, ...maps]), quiet(["-an", "-vf", "fps=3,scale=320:-2,freezedetect=n=0.003:d=1.5"])])
   const log = r.stderr
   const loud = parseLoudness(log)
 
@@ -111,5 +129,6 @@ export async function filmCheck(file: string, opts: { every?: number; vertical?:
     loudnessLufs: loud.lufs,
     truePeakDb: loud.peak,
   }
-  return { file, ...base, sheet, problems: judge(base, { vertical: opts.vertical }) }
+  const lowMotion = mergeSpans(parseSpans(slow.stderr, "freeze"), durationSec - 6).map((s) => ({ start: s.start, end: Math.min(s.end, durationSec) }))
+  return { file, ...base, lowMotion, sheet, problems: judge(base, { vertical: opts.vertical }) }
 }

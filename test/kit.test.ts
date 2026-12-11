@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeVoiceover } from "../src/kit.js"
+import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, scriptHabits, uploadEpisode, writeVoiceover } from "../src/kit.js"
 import type { YouTubeMeta } from "../src/modules/publish/index.js"
 import type { TtsProvider } from "../src/modules/voice/index.js"
 import { existsSync } from "node:fs"
@@ -159,5 +159,22 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       }
       await rm(root, { recursive: true, force: true })
     }
+  })
+})
+
+describe("script habits", () => {
+  const doc = (beats: string[], short = "A short of its own.") => ({ beats: beats.map((narration) => ({ narration })), fullNarration: beats.join("\n\n"), wordCount: beats.join(" ").split(/\s+/).length, shortScript: { narration: short } }) as never
+
+  test("a plain story passes", () => {
+    assert.deepEqual(scriptHabits(doc(["He drilled for nineteen years.", "Why stop? The rock answered.", "Today a rusty cap sits on it."]), 150), [])
+  })
+
+  test("flags question habits, marks the narrator reads badly and too few sections for a long film", () => {
+    const p = scriptHabits(doc(["So why did they stop? Why?", "It was hot \u2014 very hot. Could anything survive?", "What will they find?"], "Note: one [pause 300ms] thing."), 570).join(" | ")
+    assert.match(p, /4 questions in \d+ words \(at most 2\)/)
+    assert.match(p, /3 of 3 sections end on a question/)
+    assert.match(p, /the script ends on a question/)
+    assert.match(p, /marks the narrator reads badly/)
+    assert.match(p, /only 3 sections for 570 s \(need at least 10/)
   })
 })

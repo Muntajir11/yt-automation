@@ -109,11 +109,32 @@ export async function loadEpisodeScript(id: number): Promise<{ doc: ScriptDoc; t
   }
 }
 
-/** All script problems (empty = fine): the pipeline's length / stock phrase / repetition / originality rules, plus sources. */
+/**
+ * Habits that made earlier episodes read as one template, which the pipeline's own checks do not catch: a question
+ * in every paragraph, sections and the film ending on a question, and marks the narrator reads badly.
+ */
+export function scriptHabits(doc: ScriptDoc, targetSec: number): string[] {
+  const problems: string[] = []
+  const endsOnQuestion = (t: string) => /\?["'\u201d\u2019]?$/.test(t.trim())
+  const questions = (doc.fullNarration.match(/\?/g) ?? []).length
+  const maxQuestions = Math.max(2, Math.floor(doc.wordCount / 120))
+  if (questions > maxQuestions) problems.push(`${questions} questions in ${doc.wordCount} words (at most ${maxQuestions}): turn most into statements or events`)
+  const asking = doc.beats.filter((b) => endsOnQuestion(b.narration)).length
+  if (asking > Math.max(1, Math.floor(doc.beats.length / 4))) problems.push(`${asking} of ${doc.beats.length} sections end on a question: end most on an event or an image`)
+  if (endsOnQuestion(doc.beats.at(-1)!.narration)) problems.push("the script ends on a question: end on the final image")
+  const marks = [...new Set(`${doc.fullNarration}\n${doc.shortScript.narration}`.match(/[\u2014\u2013:;()[\]]| - /g) ?? [])]
+  if (marks.length) problems.push(`marks the narrator reads badly or that break captions (${marks.map((m) => m.trim()).join(" ")}): use full stops and commas; pacing marks belong in narrate.py`)
+  // Long films: one section per 30-60 s, so chapters, takes and the pilot's sections stay short.
+  const minSections = Math.ceil(targetSec / 60)
+  if (targetSec >= 300 && doc.beats.length < minSections) problems.push(`only ${doc.beats.length} sections for ${targetSec} s (need at least ${minSections}, one per 30-60 s)`)
+  return problems
+}
+
+/** All script problems (empty = fine): the pipeline's length / stock phrase / repetition / originality rules, the habits above, plus sources. */
 export async function checkEpisode(id: number): Promise<{ doc: ScriptDoc; problems: string[] }> {
   const { doc, topic, raw } = await loadEpisodeScript(id)
   const history = await loadEpisodeHistory(outputRoot({}), `episode-${id}-`)
-  const problems = checkScript(doc, topic.targetDurationSec, history)
+  const problems = [...checkScript(doc, topic.targetDurationSec, history), ...scriptHabits(doc, topic.targetDurationSec)]
   const sourceCount = (raw.sources ?? []).filter((s) => s.title && s.url).length
   if (sourceCount < 2) problems.push(`only ${sourceCount} source(s) in "sources" (need at least 2 real pages the facts came from)`)
   return { doc, problems }

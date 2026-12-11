@@ -7,7 +7,7 @@
 //   npm run kit -- voiceover N         (recording instead) write VOICEOVER.md: one numbered block per file to record
 //   npm run kit -- voice N --recorded  (recording instead) join the user's recordings in voice/, -14 LUFS, word timings
 //   npm run kit -- pilot-voice N 1,2,7 (before the full voice) the pilot's sections from voice/ -> film/pilot/audio/
-//   npm run kit -- film-check <video> [--every 2] [--vertical]   still/black/loudness/format checks + a contact sheet
+//   npm run kit -- film-check <video> [--every 2] [--vertical]   still/black/loudness/format checks, near-still stretches to look at, a contact sheet
 //   npm run kit -- finish N            QC the finished media and build output/episode-N-<slug>/ with UPLOAD.md
 //   npm run kit -- upload N            upload to YouTube as PRIVATE. Only the user runs this.
 import { filmCheck } from "../src/film-check.js"
@@ -75,6 +75,8 @@ try {
       const c = await filmCheck(arg, { every, vertical: args.includes("--vertical") })
       console.log(`${c.width}x${c.height} ${c.fps} fps, ${c.durationSec}s, ${c.videoCodec}/${c.audioCodec}, ${c.loudnessLufs ?? "?"} LUFS, peak ${c.truePeakDb ?? "?"} dBFS`)
       console.log(`contact sheet: ${c.sheet}`)
+      // Not failures: each one is looked at, then fixed or justified (a held picture under grain looks like this).
+      for (const s of c.lowMotion) console.log(`LOOK: almost nothing moves ${s.start.toFixed(1)}-${s.end.toFixed(1)}s`)
       if (c.problems.length) {
         console.log("FAIL:")
         for (const p of c.problems) console.log(`- ${p}`)

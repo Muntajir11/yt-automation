@@ -453,6 +453,17 @@ export const SLOP_PHRASES = [
   "in conclusion",
   "at the end of the day",
   "stay tuned",
+  "here's the kicker",
+  "here's where it gets",
+  "might surprise you",
+  "will surprise you",
+  "what if i told you",
+  "little did",
+  "let that sink in",
+  "the rest is history",
+  "believe it or not",
+  "mind-blowing",
+  "mind blowing",
 ]
 
 /** Returns the slop phrases present in `text` (case-insensitive, curly apostrophes normalised). */

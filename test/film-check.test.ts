@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { describe, test } from "node:test"
-import { judge, parseLoudness, parseSpans } from "../src/film-check.js"
+import { judge, mergeSpans, parseLoudness, parseSpans } from "../src/film-check.js"
 
 describe("film-check", () => {
   test("reads still and black stretches and the loudness summary from ffmpeg's log", () => {
@@ -27,5 +27,10 @@ describe("film-check", () => {
     assert.equal(bad.length, 6, bad.join("; "))
     assert.match(bad.join("; "), /still picture 5\.0-7\.5s/)
     assert.deepEqual(judge({ ...ok, width: 1080, height: 1920 }, { vertical: true }), [])
+  })
+
+  test("near-still stretches that touch are joined, and the closing hold is left out", () => {
+    const spans = [{ start: 54.3, end: 56 }, { start: 56, end: 57.7 }, { start: 66, end: 68 }, { start: 595, end: 600 }]
+    assert.deepEqual(mergeSpans(spans, 594), [{ start: 54.3, end: 57.7 }, { start: 66, end: 68 }])
   })
 })
