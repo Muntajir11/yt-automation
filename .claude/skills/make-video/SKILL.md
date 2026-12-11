@@ -177,8 +177,10 @@ edited in HyperFrames, say so straight away and make the film in Opuscar only. P
 `studio/episode-N/film/main/` and `film/short/`, the edit in `film/edit/`.
 
 **The set piece** gets the most time of any shot. When it needs real 3D (true scale, a cutaway, a simulation, a
-camera flying through space) and Blender is installed, build it in **Blender** with a script run headless
-(`blender -b --python-exit-code 1 --python shot.py`), saved in `film/main/blender/`, rendered with EEVEE as
+camera flying through space), build it in **Blender** with a script run headless
+(`"C:\Program Files\Blender Foundation\Blender 5.2\blender.exe" -b --factory-startup --python-exit-code 1 --python
+shot.py -- <args>`; Blender 5.2.5 LTS, RTX 3060 via OptiX; a simple scene renders in about 2 s a frame in EEVEE
+after the first frame, about 12 s in Cycles at 64 samples), saved in `film/main/blender/`, rendered with EEVEE as
 transparent PNGs with the **Standard** view transform (so colours match HyperFrames), then composited in the edit.
 Use real data where it exists (NASA textures and 3D models, real star positions, real measurements). Only assets
 whose licence allows a monetised video (CC0, public domain, or CC-BY with credit in the description); never NC or
