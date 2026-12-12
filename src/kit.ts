@@ -9,7 +9,7 @@ import { loadEpisodeHistory, mostSimilar, outputRoot } from "./modules/history/i
 import { assembleDescription, buildChapters, fitTags, renderUploadSheet, type YouTubeMeta } from "./modules/publish/index.js"
 import { runQcChecks, type QcReport } from "./modules/qc/index.js"
 import type { ResearchBrief } from "./modules/research/index.js"
-import { parseScriptDoc, type ScriptDoc } from "./modules/script/index.js"
+import { countWords, findSlopPhrases, parseScriptDoc, type ScriptDoc } from "./modules/script/index.js"
 import { checkScript, findRecordings, renderVoiceoverSheet, studioDir, studioRoot, voiceoverFileNames } from "./modules/studio/index.js"
 import { DEFAULT_EPISODE_SEC, type TopicSpec } from "./modules/topics/index.js"
 import { assembleRecordedVoice, buildSrtFromWords, voiceModule, type RecordedFile, type TtsProvider, type VoiceManifest } from "./modules/voice/index.js"
@@ -24,6 +24,8 @@ import { uploadEpisodeFolder, type UploadProgress, type UploadRecord } from "./m
  * studio/episode-N/
  *   script.json        Claude: { title, style, structure, musicMood, targetDurationSec, beats: [{ heading, narration }],
  *                      shortScript: { title, narration, visualCue }, description, sources: [{ title, url }] }
+ *                      A Short-only episode: "format": "short" and no beats; only shortScript is voiced, checked and
+ *                      finished (final/short.mp4; voice/short.wav when recorded).
  *   VOICEOVER.md       kit voiceover (only when the user records): one numbered block per file to record
  *   voice/             the user's recordings, if any: section-01.wav ... section-NN.wav + short.wav
  *   audio/             kit voice: narration.mp3, short.mp3, narration.srt, short.srt, voice.json (word + section timings)
@@ -43,6 +45,8 @@ export class KitError extends Error {}
 
 /** The script file Claude writes, plus what the kit needs beyond the pipeline's ScriptDoc. */
 interface ScriptFile {
+  /** "short" for a Short-only episode (no long video). */
+  format?: string
   title?: string
   style?: string
   structure?: string
@@ -86,8 +90,14 @@ export async function newEpisode(): Promise<{ id: number; dir: string }> {
 }
 
 /** Reads script.json into the pipeline's ScriptDoc (sources become the description's Sources block). */
-export async function loadEpisodeScript(id: number): Promise<{ doc: ScriptDoc; topic: TopicSpec; raw: ScriptFile }> {
-  const raw = await readJson<ScriptFile & Record<string, unknown>>(join(studioDir(id), "script.json"), "script.json")
+export async function loadEpisodeScript(id: number): Promise<{ doc: ScriptDoc; topic: TopicSpec; raw: ScriptFile; shortOnly: boolean }> {
+  const file = await readJson<ScriptFile & Record<string, unknown>>(join(studioDir(id), "script.json"), "script.json")
+  const shortOnly = file.format === "short"
+  // A Short-only episode has no long script: its one section is the Short, so the shared voice and QC code works unchanged.
+  const short = (file.shortScript ?? {}) as { title?: unknown; narration?: unknown }
+  const shortBeat = { heading: String(short.title ?? file.title ?? ""), narration: String(short.narration ?? "") }
+  // The parser wants 3+ sections; a Short is parsed with its one section three times, then cut back to one.
+  const raw = shortOnly ? { ...file, beats: [shortBeat, shortBeat, shortBeat] } : file
   const sources = (raw.sources ?? []).filter((s) => s.title && s.url).map((s) => ({ title: s.title!, url: s.url!, source: "claude" }))
   const topic = {
     title: String(raw.title ?? ""),
@@ -96,14 +106,18 @@ export async function loadEpisodeScript(id: number): Promise<{ doc: ScriptDoc; t
     structure: raw.structure ?? "story",
     visualStyle: raw.style ?? "",
     musicMood: raw.musicMood ?? "",
-    targetDurationSec: Number(raw.targetDurationSec) || DEFAULT_EPISODE_SEC,
+    targetDurationSec: Number(raw.targetDurationSec) || (shortOnly ? 30 : DEFAULT_EPISODE_SEC),
     shortAngle: "",
     whyUnique: "",
     searchQueries: [],
   } as unknown as TopicSpec
   const research = { sources, keyFacts: [] } as unknown as ResearchBrief
   try {
-    return { doc: parseScriptDoc(raw, topic, research), topic, raw }
+    const doc = parseScriptDoc(raw, topic, research)
+    if (!shortOnly) return { doc, topic, raw, shortOnly }
+    const beats = doc.beats.slice(0, 1)
+    const wordCount = countWords(beats[0]!.narration)
+    return { doc: { ...doc, beats, fullNarration: beats[0]!.narration, wordCount, estimatedDurationSec: Math.round(wordCount / 2.5) }, topic, raw, shortOnly }
   } catch (err) {
     throw new KitError(`script.json: ${err instanceof Error ? err.message : String(err)}`)
   }
@@ -130,11 +144,24 @@ export function scriptHabits(doc: ScriptDoc, targetSec: number): string[] {
   return problems
 }
 
+/** A Short-only script: about 20-40 s of narration (shorts.md Rule 5), no stock phrases, not a rerun of an earlier episode. */
+export function checkShortScript(doc: ScriptDoc, history: { title: string; narration: string; folder: string }[]): string[] {
+  const problems: string[] = []
+  const words = countWords(doc.shortScript.narration)
+  if (words < 50 || words > 105) problems.push(`the Short is ${words} words (aim for 55-90, about 20-35 s; at most 105, about 40 s)`)
+  const slop = findSlopPhrases(doc.shortScript.narration)
+  if (slop.length) problems.push(`banned stock phrases: ${slop.join(", ")}`)
+  const sim = mostSimilar(doc.shortScript.narration, history)
+  if (sim.score > 0.12) problems.push(`${Math.round(sim.score * 100)}% similar to the earlier episode "${sim.title}"`)
+  return problems
+}
+
 /** All script problems (empty = fine): the pipeline's length / stock phrase / repetition / originality rules, the habits above, plus sources. */
 export async function checkEpisode(id: number): Promise<{ doc: ScriptDoc; problems: string[] }> {
-  const { doc, topic, raw } = await loadEpisodeScript(id)
+  const { doc, topic, raw, shortOnly } = await loadEpisodeScript(id)
   const history = await loadEpisodeHistory(outputRoot({}), `episode-${id}-`)
-  const problems = [...checkScript(doc, topic.targetDurationSec, history), ...scriptHabits(doc, topic.targetDurationSec)]
+  const rules = shortOnly ? checkShortScript(doc, history) : checkScript(doc, topic.targetDurationSec, history)
+  const problems = [...rules, ...scriptHabits(doc, topic.targetDurationSec)]
   const sourceCount = (raw.sources ?? []).filter((s) => s.title && s.url).length
   if (sourceCount < 2) problems.push(`only ${sourceCount} source(s) in "sources" (need at least 2 real pages the facts came from)`)
   return { doc, problems }
@@ -213,13 +240,14 @@ async function engineVoice(doc: ScriptDoc, id: number, workDir: string, log: (m:
   }
 }
 
-async function recordedVoice(doc: ScriptDoc, id: number, workDir: string, log: (m: string) => void): Promise<VoiceAudio> {
+async function recordedVoice(doc: ScriptDoc, id: number, workDir: string, log: (m: string) => void, shortOnly = false): Promise<VoiceAudio> {
   const voiceDir = join(studioDir(id), "voice")
   const names = voiceoverFileNames(doc.beats.length)
-  const { found, missing } = await findRecordings(voiceDir, [...names.sections, names.short])
+  const sectionNames = shortOnly ? [names.short] : names.sections
+  const { found, missing } = await findRecordings(voiceDir, [...new Set([...sectionNames, names.short])])
   if (missing.length) throw new KitError(`missing recordings in ${voiceDir}: ${missing.map((n) => `${n}.wav`).join(", ")} (see VOICEOVER.md)`)
   const load = async (n: string): Promise<RecordedFile> => ({ file: basename(found.get(n)!), audio: await readFile(found.get(n)!) })
-  return assembleRecordedVoice({ script: doc, sections: await Promise.all(names.sections.map(load)), short: await load(names.short), workDir, log })
+  return assembleRecordedVoice({ script: doc, sections: await Promise.all(sectionNames.map(load)), short: await load(names.short), workDir, log })
 }
 
 /**
@@ -262,10 +290,10 @@ export async function buildVoice(
   source: VoiceSource = { kind: "engine" },
   log: (m: string) => void = () => {},
 ): Promise<{ dir: string; manifest: VoiceManifest; files: string[] }> {
-  const { doc } = await loadEpisodeScript(id)
+  const { doc, shortOnly } = await loadEpisodeScript(id)
   const workDir = await mkdtemp(join(tmpdir(), "yf-kit-voice-"))
   try {
-    const r = source.kind === "recorded" ? await recordedVoice(doc, id, workDir, log) : await engineVoice(doc, id, workDir, log, source.providers)
+    const r = source.kind === "recorded" ? await recordedVoice(doc, id, workDir, log, shortOnly) : await engineVoice(doc, id, workDir, log, source.providers)
     const dir = join(studioDir(id), "audio")
     await rm(dir, { recursive: true, force: true })
     await mkdir(dir, { recursive: true })
@@ -315,7 +343,10 @@ export function buildYouTubeMeta(draft: YouTubeDraft, doc: ScriptDoc, sources: {
   if (!titles.length) throw new KitError('youtube.json needs "titles" (1-3, the first is used)')
   const tooLong = titles.filter((t) => t.length > 100)
   if (tooLong.length) throw new KitError(`titles must be at most 100 characters: ${tooLong.join(" | ")}`)
-  const hashtags = (draft.hashtags ?? []).map((h) => `#${h.replace(/^#+/, "").replace(/[^A-Za-z0-9]/g, "")}`).filter((h) => h.length > 1).slice(0, 3)
+  const clean = (tags: string[] | undefined) => (tags ?? []).map((h) => `#${h.replace(/^#+/, "").replace(/[^A-Za-z0-9]/g, "")}`).filter((h) => h.length > 1)
+  const hashtags = clean(draft.hashtags).slice(0, 3)
+  // shorts.md Rule 6: at most 2, both about the topic; they go in the Short's own description.
+  const shortHashtags = clean(draft.short?.hashtags).slice(0, 2)
   const chapters = buildChapters(
     doc.beats.map((b, i) => ({ title: b.heading, start: voice.beatTimings?.[i]?.startSec ?? 0 })),
     voice.mainDurationSec,
@@ -345,8 +376,16 @@ export function buildYouTubeMeta(draft: YouTubeDraft, doc: ScriptDoc, sources: {
       "Narrated by a designed synthetic voice (not a real person's); visuals are animated, not realistic footage. Check YouTube's altered-content rules if a scene could be mistaken for real footage.",
     short: {
       title: (draft.short?.title ?? doc.shortScript.title).slice(0, 100),
-      description: draft.short?.description ?? doc.shortScript.narration.split(/(?<=[.!?])\s/)[0] ?? "",
-      hashtags: draft.short?.hashtags ?? ["#shorts"],
+      description: assembleDescription({
+        opening: draft.short?.description ?? doc.shortScript.narration.split(/(?<=[.!?])\s/)[0] ?? "",
+        summary: "",
+        chapters: [],
+        sources,
+        credits: [],
+        hashtags: shortHashtags,
+        madeWith: draft.madeWith,
+      }),
+      hashtags: shortHashtags,
     },
   }
 }
@@ -364,19 +403,23 @@ export interface FinishResult {
 export async function finishEpisode(id: number): Promise<FinishResult> {
   const dir = studioDir(id)
   const final = join(dir, "final")
-  const { doc, topic, raw } = await loadEpisodeScript(id)
+  const { doc, topic, raw, shortOnly } = await loadEpisodeScript(id)
   if (!topic.visualStyle) throw new KitError('script.json needs "style": the Lemo-Opuscar style the film was made in')
   const voice = await readJson<VoiceManifest>(join(dir, "audio", "voice.json"), "audio/voice.json (run: kit voice)")
   const draft = await readJson<YouTubeDraft>(join(dir, "youtube.json"), "youtube.json")
-  for (const f of ["video.mp4", "short.mp4", "thumbnail.jpg"]) if (!existsSync(join(final, f))) throw new KitError(`final/${f} is missing`)
+  if (shortOnly && !draft.titles?.length) draft.titles = [draft.short?.title ?? doc.shortScript.title]
+  for (const f of shortOnly ? ["short.mp4"] : ["video.mp4", "short.mp4", "thumbnail.jpg"]) if (!existsSync(join(final, f))) throw new KitError(`final/${f} is missing`)
   const thumbFiles = ["thumbnail.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg"].filter((f) => existsSync(join(final, f)))
 
   const sources = (raw.sources ?? []).filter((s) => s.title && s.url).map((s) => ({ title: s.title!, url: s.url! }))
   const meta = buildYouTubeMeta(draft, doc, sources, voice)
-  const [videoSec, shortSec] = await Promise.all([mediaDurationSec(join(final, "video.mp4")), mediaDurationSec(join(final, "short.mp4"))])
   const size = async (f: string) => (await stat(join(final, f))).size
-  const [videoBytes, shortBytes, thumbBytes] = await Promise.all([size("video.mp4"), size("short.mp4"), size("thumbnail.jpg")])
+  const shortSec = await mediaDurationSec(join(final, "short.mp4"))
+  const shortBytes = await size("short.mp4")
   const history = await loadEpisodeHistory(outputRoot({}), `episode-${id}-`)
+  if (shortOnly) return finishShort({ id, dir, final, doc, topic, meta, shortSec, shortBytes, thumbFiles, pastSimilarity: mostSimilar(doc.fullNarration, history) })
+  const videoSec = await mediaDurationSec(join(final, "video.mp4"))
+  const [videoBytes, thumbBytes] = await Promise.all([size("video.mp4"), size("thumbnail.jpg")])
   const qc = runQcChecks({
     topic,
     script: doc,
@@ -406,10 +449,74 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
   return { folder, qc, files }
 }
 
+/** finish for a Short-only episode: the Short's QC checks, and an upload folder with short.mp4 and its own sheet. */
+async function finishShort(a: {
+  id: number
+  dir: string
+  final: string
+  doc: ScriptDoc
+  topic: TopicSpec
+  meta: YouTubeMeta
+  shortSec: number
+  shortBytes: number
+  thumbFiles: string[]
+  pastSimilarity: { score: number; title?: string }
+}): Promise<FinishResult> {
+  const report = runQcChecks({
+    topic: a.topic,
+    script: a.doc,
+    video: { width: 1080, height: 1920, durationSec: a.shortSec, sceneCount: 0 },
+    short: { title: a.meta.short.title, width: 1080, height: 1920, durationSec: a.shortSec },
+    videoBytes: a.shortBytes,
+    shortBytes: a.shortBytes,
+    thumbBytes: a.shortBytes,
+    pastSimilarity: a.pastSimilarity,
+  })
+  const checks = [
+    ...report.checks.filter((c) => c.name !== "main_video_duration" && c.name !== "non_empty_media"),
+    { name: "non_empty_media", passed: a.shortBytes > 0, detail: `short=${a.shortBytes}B` },
+  ]
+  const qc: QcReport = { ...report, checks, passed: checks.every((c) => c.passed) }
+  const folder = join(outputRoot({}), `episode-${a.id}-${slugify(a.meta.short.title || a.doc.title)}`)
+  await mkdir(folder, { recursive: true })
+  const sheet = [
+    "# Upload sheet: Short",
+    "",
+    `Upload \`short.mp4\` (${Math.round(a.shortSec)} s) as a Short. Copy each field below into YouTube Studio.`,
+    "",
+    "## Title",
+    a.meta.short.title,
+    "",
+    "## Description",
+    "```",
+    a.meta.short.description,
+    "```",
+    "",
+    "## Settings",
+    "- Audience: No, it's not made for kids. Comments on.",
+    "- Cover: pick a frame with the subject clear in the middle third, not the first frame (shorts.md Rule 4).",
+    `- Altered or synthetic content: ${a.meta.alteredOrSyntheticDisclosure}`,
+    "",
+    `QC: ${qc.passed ? "passed" : "FAILED (see qc.json)"}`,
+    "",
+  ].join("\n")
+  await Promise.all([
+    ...["short.mp4", ...a.thumbFiles].map((f) => copyFile(join(a.final, f), join(folder, f))),
+    writeFile(join(folder, "youtube.json"), JSON.stringify(a.meta, null, 2), "utf8"),
+    writeFile(join(folder, "description.txt"), a.meta.short.description, "utf8"),
+    writeFile(join(folder, "script.json"), JSON.stringify(a.doc, null, 2), "utf8"),
+    writeFile(join(folder, "qc.json"), JSON.stringify(qc, null, 2), "utf8"),
+    writeFile(join(folder, "UPLOAD.md"), sheet, "utf8"),
+  ])
+  await writeFile(join(a.dir, "finish.json"), JSON.stringify({ folder, qcPassed: qc.passed, finishedAt: new Date().toISOString() }, null, 2), "utf8")
+  return { folder, qc, files: ["UPLOAD.md", "short.mp4", ...a.thumbFiles, "description.txt", "youtube.json", "script.json", "qc.json"] }
+}
+
 /** Uploads the finished folder to YouTube as PRIVATE (the user runs this; Claude never does). Resumes if retried. */
 export async function uploadEpisode(id: number, onProgress: (p: UploadProgress) => void): Promise<UploadRecord> {
   const done = await readJson<{ folder: string }>(join(studioDir(id), "finish.json"), "finish.json (run: kit finish)")
   const qc = await readJson<QcReport>(join(done.folder, "qc.json"), "qc.json")
   if (!qc.passed) throw new KitError(`QC failed for this episode (see ${join(done.folder, "qc.json")}); fix it and run kit finish again first`)
-  return uploadEpisodeFolder(done.folder, onProgress)
+  // A Short-only episode has no video.mp4: upload just the Short.
+  return uploadEpisodeFolder(done.folder, onProgress, existsSync(join(done.folder, "video.mp4")) ? {} : { only: "short" })
 }

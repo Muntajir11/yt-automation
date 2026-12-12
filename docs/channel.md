@@ -70,3 +70,16 @@ No public long-form numbers yet (2026-12-11). One entry per review, newest first
 
 Once a month the user watches the 5 newest uploads in a row. If they feel like one video, the story kinds in
 section 2 change before the next upload; the look does not.
+
+## 5. Posting plan (the user's decision, 2026-12-12)
+
+- **Week 1 (from 2026-12-12)**: one Short a day, each made in full (`make-video`, "A Short on its own"). No long
+  episode published; the first one is built in this week.
+- **From week 2**: one long episode a week (8-10 minutes) plus one Short a day; 2-3 of the week's Shorts come from
+  that week's episode, each with its Related video set to it.
+- **Why** (research, `reports/Next steps for quality script and speed.md`): from 1 Feb 2027 new channels need 8,000
+  long-form watch hours (or 20M Shorts views in 90 days) to join the Partner Program, and Shorts earn nothing below
+  10M views in 90 days. Shorts bring reach; long episodes earn the watch hours and the money.
+- **Check on 2027-01-12** (one month): subscribers and views from Shorts versus long episodes, which hook patterns
+  win, whether Shorts viewers click through to the long episode, and the real hours each Short and episode took.
+  Then the user decides the next month's plan.

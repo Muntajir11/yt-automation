@@ -160,6 +160,61 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  test("a Short-only episode: check, voice (recorded), finish with just short.mp4", async () => {
+    const root = await mkdtemp(join(tmpdir(), "yf-kit-short-"))
+    const old = { studio: process.env.STUDIO_DIR, output: process.env.OUTPUT_DIR }
+    process.env.STUDIO_DIR = join(root, "studio")
+    process.env.OUTPUT_DIR = join(root, "output")
+    try {
+      const ep = await newEpisode()
+      const script = {
+        format: "short",
+        title: "One light, forty years",
+        style: "Watercolor Brush",
+        structure: "single-moment",
+        musicMood: "quiet strings",
+        shortScript: { title: "One light, forty years", narration: `${sentence(50, 30)} ${sentence(51, 30)}`, visualCue: "lighthouse" },
+        description: "A keeper and a light that stayed on.",
+        sources: [
+          { title: "Lighthouse - Wikipedia", url: "https://en.wikipedia.org/wiki/Lighthouse" },
+          { title: "Lighthouse keeper - Wikipedia", url: "https://en.wikipedia.org/wiki/Lighthouse_keeper" },
+        ],
+      }
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify(script))
+      assert.deepEqual((await checkEpisode(ep.id)).problems, [])
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: sentence(52, 20) } }))
+      assert.match((await checkEpisode(ep.id)).problems.join("\n"), /the Short is 20 words/)
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify(script))
+
+      // Only short.wav is needed.
+      await writeFile(join(ep.dir, "voice", "short.wav"), silentWav(25))
+      const voice = await buildVoice(ep.id, { kind: "recorded" })
+      assert.equal(voice.manifest.beatTimings?.length, 1)
+
+      await writeFile(
+        join(ep.dir, "youtube.json"),
+        JSON.stringify({ short: { title: "One light, forty years", description: "The rule one keeper never broke.", hashtags: ["lighthouse", "history", "maritime"] } }),
+      )
+      await assert.rejects(finishEpisode(ep.id), /final\/short\.mp4 is missing/)
+      execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=black:s=36x64:r=1", "-t", "25", "-c:v", "libx264", "-pix_fmt", "yuv420p", join(ep.dir, "final", "short.mp4")])
+      const r = await finishEpisode(ep.id)
+      assert.equal(r.qc.passed, true, JSON.stringify(r.qc.checks.filter((c) => !c.passed)))
+      assert.ok(!r.qc.checks.some((c) => c.name === "main_video_duration"))
+      assert.ok(existsSync(join(r.folder, "short.mp4")) && !existsSync(join(r.folder, "video.mp4")))
+      const meta = JSON.parse(await readFile(join(r.folder, "youtube.json"), "utf8")) as YouTubeMeta
+      assert.deepEqual(meta.short.hashtags, ["#lighthouse", "#history"])
+      assert.match(meta.short.description, /^The rule one keeper never broke\.\n\nSources\n- Lighthouse - Wikipedia/)
+      assert.match(meta.short.description, /#lighthouse #history$/)
+      assert.match(await readFile(join(r.folder, "UPLOAD.md"), "utf8"), /Upload `short\.mp4` \(25 s\)/)
+    } finally {
+      for (const [k, v] of [["STUDIO_DIR", old.studio], ["OUTPUT_DIR", old.output]] as const) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("script habits", () => {
