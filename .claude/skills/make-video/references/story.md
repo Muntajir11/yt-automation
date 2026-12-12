@@ -101,10 +101,17 @@ they approve; then add `Approved: <date>`, the style and their input to `STORY.m
    { "title": "the packaging title", "style": "<the approved Opuscar style>", "structure": "story",
      "musicMood": "...", "targetDurationSec": 570,
      "beats": [{ "heading": "chapter title people would search", "narration": "the section" }],
-     "shortScript": { "title": "...", "narration": "65-110 words, its own mini-story", "visualCue": "..." },
+     "shortScript": { "title": "...", "hookPattern": "<number and name from shorts.md Rule 3, e.g. 12 Not X, it's Y>",
+       "narration": "55-90 words (20-35 s), its own mini-story", "visualCue": "..." },
      "description": "2-3 plain sentences",
      "sources": [{ "title": "page title", "url": "https://..." }] }
    ```
+   **The Short's script** follows `shorts.md` Rules 3-5: exactly one hook pattern from Rule 3, named in
+   `hookPattern`; across any 5 Shorts in a row at least 3 different patterns (check the log in `docs/channel.md`);
+   the spoken hook is the first words, 5-8 words said in under 2 seconds, and the viewer knows within 3 seconds what
+   question gets answered; shape hook (0-2 s) -> surprising fact or setup (2-8 s) -> 2-3 fast beats -> the answer
+   -> a last line that leads back into the first; 20-35 s, never past 40 s without a written reason in
+   `VISUALS.md`; no "subscribe", "follow for more" or "did you know", no outro card.
 4. **`VISUALS.md`**: a picture note for every sentence (what is on screen as it is said, which layer moves, which
    sound plays). The film is built from it. Mark the pilot's 20-30 seconds (see `pilot.md`).
 5. `npm run kit -- check N` until it prints OK.

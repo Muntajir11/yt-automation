@@ -21,6 +21,8 @@ newest uploads, the most viewed ones and the About page. Two things follow, and 
 - **The story never repeats.** Its angle, its shape, its opening, its ending and its set pieces are made for this
   one story, proven by data, and built on at least one true detail no other video on the subject uses.
 
+For Shorts, `references/shorts.md` overrides the long-form defaults where they differ.
+
 The film looks like a studio spent weeks on it. **Quality beats speed at every step**, except the pilot, which must
 be fast (under 1 hour).
 
@@ -29,12 +31,13 @@ be fast (under 1 hour).
 | Step | Read |
 |---|---|
 | Every episode, first | `docs/channel.md` (the lane, the narrator's character, what must differ, the episode log, lessons from the numbers) |
-| 1 Ideas | `references/ideas.md` |
-| 2 Story, 3 Script | `references/story.md` |
-| 3 Packaging, 6 Thumbnails | `references/packaging.md` |
+| 1 Ideas | `references/ideas.md`; for the Short, also `references/shorts.md` (Rules 1-2) |
+| 2 Story, 3 Script | `references/story.md`; for the Short's script, also `references/shorts.md` (Rules 3-5) |
+| 3 Packaging, 6 Thumbnails | `references/packaging.md`; for the Short, also `references/shorts.md` (Rules 4, 6) |
+| Any Short (idea, script, packaging, QC, results) | `references/shorts.md` |
 | 5 Pilot | `references/pilot.md` |
 | 5-6 Film (look, world, animation bar, text, sound, Blender) | `references/film.md` |
-| Every check | `references/qc.md` |
+| Every check | `references/qc.md`; for the Short, also `references/shorts.md` (Rules 4-6) |
 | Critics | `.claude/agents/idea-critic.md`, `.claude/agents/film-critic.md` (run them with the Agent tool, `subagent_type` = `idea-critic` / `film-critic`; if those types are not offered, use `general-purpose` and tell it to read and follow that file) |
 
 Paths in `references/` are inside `.claude/skills/make-video/`.
@@ -156,9 +159,11 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
 4. **The whole film**: render `final/video.mp4` (16:9, 1920x1080, the narration's length plus the ending), then
    `npm run kit -- film-check studio/episode-N/final/video.mp4` and **film-critic** on the whole film until PASS.
    Keep it 16:9.
-5. **Short**: the same world, 9:16 1080x1920, soundtrack `audio/short.mp3` (or `.wav`), timings and big captions
-   from `voice.json` `shortWords` (`references/film.md` section 7), 15-60 s, a complete mini-story ->
-   `final/short.mp4`; `kit film-check <path to short.mp4> --vertical`; **film-critic**.
+5. **Short** (read `references/shorts.md` first): the same world, 9:16 1080x1920, soundtrack `audio/short.mp3`
+   (or `.wav`), timings and big captions from `voice.json` `shortWords` (`references/film.md` section 7), 20-35 s
+   (40 s ceiling unless a written reason), frame 1 already moving and the spoken hook at 0.0 s (Rule 4), a
+   complete mini-story whose last line loops into the first -> `final/short.mp4`;
+   `kit film-check <path to short.mp4> --vertical`; **film-critic** (Short mode).
 6. **Thumbnails** (`references/packaging.md`): 3 different concepts from the film's own world ->
    `final/thumbnail.jpg`, `thumbnail-b.jpg`, `thumbnail-c.jpg`; check at 320 px wide.
 7. Confirm the narration is really in the mix (its envelope matches `audio/narration.mp3`, or `.wav`).
@@ -172,7 +177,7 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
      "summary": "2-3 sentences that use the other search phrases naturally", "tags": ["search phrases first"],
      "hashtags": ["#2-3"], "pinnedComment": "an easy question viewers can answer in one word",
      "madeWith": "How this video was made: ... (true for this episode: e.g. researched from the sources below, animated in code and Blender, narrated by a designed synthetic voice)",
-     "short": { "title": "...", "description": "one line", "hashtags": ["#shorts"] },
+     "short": { "title": "the hook in plain words, under 60 characters", "description": "one or two sentences plus sources", "hashtags": ["at most 2, both about the topic"] },
      "thumbnails": [{ "file": "thumbnail.jpg", "text": "its words" }] }
    ```
    The kit adds chapters (from the section headings and timings), the sources, the channel settings and the
@@ -180,7 +185,10 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
    scene could pass for real footage of a real place or event: say which scene, so the user ticks YouTube's label.
    Put the credits from `licences.json` (CC-BY assets, music) at the end of `summary`.
 2. `npm run kit -- finish N`. It runs QC and builds `output/episode-N-<slug>/`. If QC fails, fix and run it again.
-3. Add this episode's row to the log in `docs/channel.md` (title kind, story, opening, ending, look, format).
+3. Add this episode's row to the log in `docs/channel.md` (title kind, story, opening, ending, look, format, and
+   the Short's hook pattern number and crowding count).
+4. Start `studio/episode-N/RESULTS.md` for the Short (`references/shorts.md` Rule 8): hook pattern, length,
+   crowding count at publish time, and empty rows for the 48-hour and 7-day numbers.
 
 ## 8. Hand back
 
@@ -190,6 +198,7 @@ check), and:
 > When you make it public in YouTube Studio: start **Test & Compare** with the three thumbnails (and the three
 > titles, if Studio offers title tests), pin the comment, add the end screen (last 5-20 s) pointing at the closest
 > earlier episode, and set the Short's **Related video** to this episode.
+> Both uploads are set to Made for Kids = No; keep comments on.
 > One or two episodes a week is plenty; a flood of uploads is itself a mass-production signal.
 > About a week after it goes public, say "review episode N" and I will read its numbers into the next one.
 
@@ -207,6 +216,9 @@ Only for an episode that is public. Tell the user the credits first (each vidIQ 
 3. Write one entry in `docs/channel.md` section 4 (the numbers, one lesson, what changes next time). Judge against
    the channel's own earlier episodes, not outside benchmarks. Under a few hundred views, say the numbers are too
    small to conclude from, and record them anyway.
+4. **The Short** (48 hours and 7 days after it goes public): fill `studio/episode-N/RESULTS.md` as
+   `references/shorts.md` Rule 8 says (views, engaged views, average view percentage, viewed vs swiped away from
+   Studio, hook pattern, length, crowding count) and apply its thresholds to the next Short.
 
 ## Rules that always hold
 - Episodes are 8-10 minutes unless the user asks for another length. Free tiers only (vidIQ credits: say what you

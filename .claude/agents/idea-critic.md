@@ -36,6 +36,15 @@ Score each idea 1-5 on:
 
 An idea passes when every score is 3 or more and Evidence and Story are 4 or more.
 
+**Short rules** (every episode has a Short on the same story; `.claude/skills/make-video/references/shorts.md`).
+FAIL an idea, whatever its scores, if:
+- its crowding count (Shorts on the same story in the last 30 days) is 5 or more, or the card has no count; spot-
+  check one count with WebSearch;
+- it is off the channel promise (science "why" / "how": space, physics, the body, everyday objects, odd history of
+  science), e.g. consumer tech, finance or phone policy;
+- its Short's hook pattern (when given) repeats the pattern of 3 of the last 4 Shorts in `docs/channel.md`'s log.
+An amber count (3-4) passes only with an angle none of the rivals uses, named in the card.
+
 ## Mode "story" (STORY.md)
 
 Check, quoting the exact line for each problem:

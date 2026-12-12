@@ -38,9 +38,14 @@ them **before the script**, from the approved story.
 - Output: 1280x720 JPG under 2 MB -> `final/thumbnail.jpg`, `thumbnail-b.jpg`, `thumbnail-c.jpg`. Look at each at
   320 px wide before delivering.
 
-## Short cover
+## Short cover, title and hashtags (`shorts.md` Rules 4 and 6)
 9:16, 1080x1920, the subject in the middle third (the top and bottom are covered by the app), 2-3 huge words at
-most. It cannot be A/B tested, so choose the strongest.
+most. It cannot be A/B tested, so choose the strongest. **The cover is set separately and is never the Short's
+first frame** (frame 1 is already moving, `shorts.md` Rule 4).
+- Title: the hook question or claim in plain words, under 60 characters, no hashtags in it.
+- **At most 2 hashtags**, both directly about the topic (`#space #mercury`); never unrelated tags. `#shorts` is
+  optional.
+- Description: one or two sentences plus sources; keep the kit's disclosure text.
 
 ## Write `studio/episode-N/PACKAGING.md`
 The 3 title + thumbnail pairs, the chosen one and why, the search phrases from the research, and **the promise**:

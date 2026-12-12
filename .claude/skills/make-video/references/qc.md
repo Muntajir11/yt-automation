@@ -12,6 +12,11 @@ Three kinds of check. All three must pass before anything goes to the user.
 | Pilot, each chapter, the full film, the Short | `npm run kit -- film-check <video> [--every 2] [--vertical]` | prints OK: 1920x1080 (or 1080x1920 with `--vertical`), H.264 + AAC, no still stretch over 1.5 s except in the last 6 s, no black frames mid-film, -14 LUFS ±1, true peak under -1 dBFS. For a chapter rendered on its own, ignore the loudness line (only the full mix is mastered) |
 | Finish | `npm run kit -- finish N` | QC passed (lengths, Short length, stock phrases, sources, originality) |
 
+**For the Short, also fail** (`shorts.md` Rules 4-6; check yourself, then the film-critic checks again): frame 1 is
+a title card or a still image (extract it: `ffmpeg -i short.mp4 -frames:v 1 f1.png`, and compare with a frame at
+0.3 s); the spoken hook starts after 0.3 s (the first word's `startSec` in `voice.json` `shortWords`); the Short runs
+past 40 s without a written reason in `VISUALS.md`; more than 2 hashtags in `youtube.json` `short.hashtags`.
+
 `film-check` also writes `<video>-sheet.jpg`, a contact sheet (a frame every 2 s for short pieces, 10 s for the
 film). Open it and look at it yourself every time.
 

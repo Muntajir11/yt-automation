@@ -67,6 +67,16 @@ confident score with nothing behind it is worse than no score, because the maker
 - **Story on screen**: a viewer with the sound off still follows what happens.
 - **Matches the pilot** (chapters and the final film only): same look, same or better density.
 
+**Short mode** (a 9:16 Short; read `.claude/skills/make-video/references/shorts.md` Rules 4-6). Each of these is a
+MUST FIX:
+- frame 1 is a title card, a logo, or a still image (compare frame 0 with the frame at 0.3 s: the subject must
+  already be moving);
+- the spoken hook starts after 0.3 s (the first word in `audio/voice.json` `shortWords`, or by `silencedetect` on
+  the first second);
+- it runs past 40 s and `VISUALS.md` gives no written reason;
+- `studio/episode-N/youtube.json` `short.hashtags` has more than 2 entries, or one not about the topic;
+- an outro card, or a "subscribe" / "follow for more" / "did you know" line.
+
 PASS needs every score 4 or more and no MUST FIX.
 
 ## What you return (always this shape)

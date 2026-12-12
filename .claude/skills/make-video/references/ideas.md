@@ -49,7 +49,18 @@ real science** (a "what if" with a character, where the real facts are the plot)
 | **Lane** | inside the channel's lane, and a viewer who liked the best earlier episode would click this one too; a different story kind and title kind from the last 3 in the log |
 | **Safety** | not medical, legal or financial advice; no tragedy-bait; no claims that cannot be sourced |
 
+**Channel promise filter** (`shorts.md` Rule 2): science "why" and "how" questions people already wonder about
+(space, physics, the body, everyday objects, odd history of science). Drop consumer tech, finance and phone-policy
+stories before scoring.
+
 Keep the 5 with the highest total and no score under 3.
+
+**Crowding check: a hard gate before any idea is shown** (`shorts.md` Rule 1; every episode has a Short on the same
+story). Search YouTube for the story in 2-3 wordings (`vidiq_youtube_search` first; YouTube Data API `search.list`
+with `videoDuration=short` and `publishedAfter` = 30 days ago as the fallback) and count Shorts on the same story
+from the last 30 days: **0-2 green; 3-4 amber**, allowed only with an angle none of them uses (name it in the card);
+**5 or more red: drop it, never offer it.** Prefer evergreen "how does this work / what would happen if" over news;
+news only in its first 24-48 hours and only when green.
 
 ## 4. Independent check before the user sees them
 
@@ -68,6 +79,8 @@ For each idea, one block:
    Proof: <the best evidence, with numbers: "Outlier: <title> - 2.1M views on a 40k channel (52x), Mar 2026";
            "Search: 'what if the moon disappeared' ~90k/mo, low competition">
    Gap: <what existing videos miss>
+   Rival Shorts in last 30 days: <count> (<green | amber: the angle none of them uses>)
+   Best rival: <title>, <views>, <age>
    Set piece: <the shot nobody has seen>
 ```
 

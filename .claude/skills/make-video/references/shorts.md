@@ -1,0 +1,106 @@
+# Shorts playbook (make-video)
+
+Read this before every Short: at the idea step, the script step, the packaging step and QC.
+Based on Curiosaurus' first five Shorts (Dec 10-12, 2026) and on Shorts that did well in the
+same niche on Dec 12, 2026. No hook guarantees views. These rules raise the odds; the data
+loop at the end decides what stays.
+
+## What the first five Shorts taught us
+
+| Short | Views (Dec 12) | Length | What it shows |
+|---|---|---|---|
+| Mercury harder to reach than Pluto | 1.1K | 29 s | Best opener: "It's not the heat. It's the brakes." Short, one clear twist |
+| Why they stopped digging the deepest hole | 636 | ~45 s | Strong mystery topic, slower start |
+| He got $180 for a Nobel Prize invention | 226 | ~45 s | Good twist, but the topic is old news |
+| Lose your camera for a missed payment? | 9 | ~45 s | Tech/consumer topic, off the science promise |
+| How they took a picture of a black hole | 4 | 43 s | 15+ near-identical AI Shorts on the same story; 5 hashtags incl. #smartphone |
+
+The biggest cause of low views was **crowding**: on Dec 12, YouTube search showed 10+ lookalike
+Shorts from the last two weeks for "Mercury harder to reach than Pluto" and for "black hole photo
+flown on hard drives", most under 200 views. Trend feeds and LLM idea lists hand every automated
+channel the same stories. Making the same story again puts us in a pool where viewers have already
+swiped past it, and it raises the repetitive or mass-produced content risk for the whole channel.
+
+## Rule 1: crowding check (idea step, hard gate)
+
+Before a topic goes to the user as an option:
+1. Search YouTube for the topic in 2-3 wordings (vidIQ search first; YouTube Data API
+   search.list with videoDuration=short and publishedAfter = 30 days ago as a fallback).
+2. Count Shorts on the same story published in the last 30 days.
+   - 0-2: green.
+   - 3-4: amber. Allowed only with an angle none of them uses (say which in the idea card).
+   - 5 or more: red. Drop it. Do not offer it.
+3. Show the count and the best-performing rival (title, views, age) in each idea card.
+
+Prefer evergreen "how does this work / what would happen if" questions over news. News topics
+are fine only in the first 24-48 hours, and only when the check is green.
+
+## Rule 2: topic fits the channel promise
+
+Curiosaurus = science "why" and "how" questions people already wonder about (space, physics,
+the body, everyday objects, odd history of science). Drop consumer tech, finance and phone
+policy stories: they confuse the audience YouTube is building for us.
+
+## Rule 3: pick one hook pattern, and rotate
+
+Every Short uses exactly one pattern below, named in the script header. Across any 5 Shorts in a
+row, use at least 3 different patterns, so the channel doesn't read as one template.
+
+| # | Pattern | Real example (views on Dec 12, 2026) | Our version |
+|---|---|---|---|
+| 1 | How a strange object works | "How Turtle Anti-Bite Cones Work" 15M (Zack D. Films) | "How a spacesuit glove stops your fingers freezing" |
+| 2 | A demo that sounds impossible | "How To Pull A Dry Towel Through Water" 9.8M | "How to boil water without heating it" |
+| 3 | A hidden clue | "The Visual Clue That Predicts A Collision" 17M | "The one clue that tells you a star is about to explode" |
+| 4 | Huge stakes in one question | "What Could Move A Cybertruck?" 43M | "What would it take to stop the Moon?" |
+| 5 | An unlikely hero or culprit | "The Shark That Exposed A Murder" 28M | "The pigeon droppings that almost hid the Big Bang" |
+| 6 | A value or scale twist | "She Used A Million Dollar Rock As A Doorstop" 8.6M | "The meteorite a farmer used as a doorstop for 30 years" |
+| 7 | Who's to blame | "Who Would Be Liable For The Orangutan's Throw?" 5.2M in 2 days | "Who owns a meteorite that lands in your yard?" |
+| 8 | Scale in human terms | "How Big Is the Universe? Counted in YOUs" 25K in 2 days | "How many of you would fit inside the Sun?" |
+| 9 | What if, with danger | "What If You Fell Into A Wormhole?" 459K | "What if you fell into Jupiter?" |
+| 10 | A contest | "Can planets even lift Jupiter?" 536K | "Which planet would win a tug of war?" |
+| 11 | Your body somewhere strange | "This Happens to Your Tears in Space" 20K in a week | "What happens to a sneeze in zero gravity" |
+| 12 | Not X, it's Y | Our own Mercury Short: "It's not the heat. It's the brakes." (1.1K, our best) | "Mars isn't red because of rust. Well, not only." |
+
+Check each "Our version" against Rule 1 before using it; these are starting points, not a list
+to make in order.
+
+## Rule 4: the first second
+
+- Frame 1 is already moving: a character or object mid-action (the Zack D. Films opening:
+  someone holding, pulling or dropping something). Never a title card, never a still image with
+  text, never a logo or channel intro.
+- The spoken hook starts at 0.0 s and is said in under 2 seconds (about 5-8 words).
+- On-screen caption matches the spoken words; no separate headline text over the opener.
+- The cover image (the frame shown in the Shorts shelf) is set separately from the opener and
+  must not be the first frame of the video.
+- Payoff promise inside the first 3 seconds: the viewer knows what question gets answered.
+
+## Rule 5: length and structure
+
+- Target 20-35 seconds. 40 seconds is the ceiling unless the story truly needs more.
+- Shape: hook (0-2 s) -> the surprising fact or setup (2-8 s) -> 2-3 fast beats that build
+  -> the answer -> a last line that leads back into the first line so the loop feels seamless.
+- No "subscribe", "follow for more", or "did you know" openers; no outro card.
+- Something changes on screen at least every 1.5 seconds (existing film-check rule applies).
+
+## Rule 6: titles, description, hashtags
+
+- Title = the hook question or claim in plain words, under 60 characters, no hashtag stuffing.
+- At most 2 hashtags, both directly about the topic (e.g. #space #mercury). Never unrelated
+  tags (#smartphone on a black hole Short). #shorts is optional.
+- Description: one or two sentences plus sources. Keep the existing AI disclosure text.
+
+## Rule 7: audience settings
+
+- Made for Kids = No for every upload (an old upload set as Made for Kids was removed on Dec 11).
+- Comments on.
+
+## Rule 8: data loop (after 48 hours and after 7 days)
+
+For each Short record in studio/episode-N/RESULTS.md: views, engaged views, average view
+percentage, "viewed vs swiped away" from YouTube Studio, hook pattern number, length, and the
+crowding count at publish time. YouTube Analytics data arrives 2-3 days late.
+- Viewed vs swiped away under 60%: the first second failed. Change the opener style next time.
+- Average view percentage under 70%: the middle drags. Cut beats.
+- After 10 Shorts, rank the hook patterns by engaged views and make the top 3 the default
+  rotation; keep 1 slot in 5 for testing a new pattern.
