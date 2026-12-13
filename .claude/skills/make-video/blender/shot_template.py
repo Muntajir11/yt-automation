@@ -29,7 +29,9 @@ def args():
     p.add_argument("--opaque", action="store_true", help="render the world background instead of transparency")
     p.add_argument("--still", type=int, default=0, help="render only this frame (a look check)")
     p.add_argument("--res", type=int, default=100, help="resolution percentage (50 for a quick look)")
-    return p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    a = p.parse_args(sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else [])
+    a.out = os.path.abspath(a.out)  # Blender does not resolve a relative render path against the working directory
+    return a
 
 
 def setup(a):

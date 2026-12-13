@@ -70,7 +70,8 @@ to make in order.
   someone holding, pulling or dropping something). Never a title card, never a still image with
   text, never a logo or channel intro.
 - The spoken hook starts at 0.0 s and is said in under 2 seconds (about 5-8 words).
-- On-screen caption matches the spoken words; no separate headline text over the opener.
+- No burned-in subtitles (the user, 2026-12-12) and no separate headline text over the opener; the picture carries
+  the hook. Closed captions come from `short.srt` on upload.
 - The cover image (the frame shown in the Shorts shelf) is set separately from the opener and
   must not be the first frame of the video.
 - Payoff promise inside the first 3 seconds: the viewer knows what question gets answered.
