@@ -121,6 +121,21 @@ describe("full local episode pipeline", () => {
     assert.ok(failedNames.includes("sources_attributed"))
   })
 
+  test("qc skips the Short's checks for a long episode whose Shorts come later", () => {
+    const r = runQcChecks({
+      topic: { title: "t", subject: "s", angle: "a", structure: "case-study", visualStyle: "v", musicMood: "m", targetDurationSec: 570, shortAngle: "sa", whyUnique: "u", searchQueries: [] },
+      script: {
+        title: "t", structure: "case-study", visualStyle: "v", musicMood: "m", beats: [], fullNarration: "A plain line.", wordCount: 3, estimatedDurationSec: 560,
+        shortScript: { title: "s", narration: "n", visualCue: "v", estimatedDurationSec: 30 }, description: "x\n\nSources:\n- a",
+      },
+      video: { width: 1920, height: 1080, durationSec: 564, sceneCount: 0 },
+      videoBytes: 1000,
+      thumbBytes: 200,
+    })
+    assert.ok(!r.checks.some((c) => c.name === "short_duration"))
+    assert.equal(r.checks.find((c) => c.name === "non_empty_media")?.passed, true)
+  })
+
   test("qc lets a 9-minute story pass the length check when it targets 9 minutes", () => {
     const bad = runQcChecks({
       topic: {

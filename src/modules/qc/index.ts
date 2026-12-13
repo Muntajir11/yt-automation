@@ -22,9 +22,10 @@ export function runQcChecks(input: {
   topic: TopicSpec
   script: ScriptDoc
   video: VideoManifest
-  short: ShortManifest
+  /** Absent for a long episode whose Shorts come later: the Short's checks are skipped. */
+  short?: ShortManifest
   videoBytes: number
-  shortBytes: number
+  shortBytes?: number
   thumbBytes: number
   /** Highest similarity to any earlier episode's narration (0..1). */
   pastSimilarity?: { score: number; title?: string }
@@ -43,15 +44,17 @@ export function runQcChecks(input: {
       passed: input.video.durationSec >= 60 && input.video.durationSec <= maxMainDur,
       detail: `${input.video.durationSec}s (allowed 60-${maxMainDur}s for target ${input.topic.targetDurationSec}s)`,
     },
-    {
-      name: "short_duration",
-      passed: input.short.durationSec >= 15 && input.short.durationSec <= maxShortDur,
-      detail: `${input.short.durationSec}s (allowed 15-${maxShortDur}s)`,
-    },
+    ...(input.short
+      ? [{
+          name: "short_duration",
+          passed: input.short.durationSec >= 15 && input.short.durationSec <= maxShortDur,
+          detail: `${input.short.durationSec}s (allowed 15-${maxShortDur}s)`,
+        }]
+      : []),
     {
       name: "non_empty_media",
-      passed: input.videoBytes > 0 && input.shortBytes > 0 && input.thumbBytes > 0,
-      detail: `video=${input.videoBytes}B short=${input.shortBytes}B thumb=${input.thumbBytes}B`,
+      passed: input.videoBytes > 0 && (!input.short || (input.shortBytes ?? 0) > 0) && input.thumbBytes > 0,
+      detail: `video=${input.videoBytes}B short=${input.short ? `${input.shortBytes ?? 0}B` : "none yet"} thumb=${input.thumbBytes}B`,
     },
     {
       name: "no_template_cliches",

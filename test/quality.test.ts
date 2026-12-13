@@ -116,6 +116,24 @@ describe("elevenlabs provider", () => {
       process.env = old
     }
   })
+  test("v3 sends the delivery as an audio tag and keeps it out of the word timings", async () => {
+    const old = { ...process.env }
+    try {
+      Object.assign(process.env, { ELEVENLABS_API_KEY: "k", ELEVENLABS_VOICE_ID: "v1", ELEVENLABS_MODEL: "eleven_v3" })
+      let sent: { text: string; voice_settings: { stability: number } } | undefined
+      const chars = [..."[sad] no"]
+      const fetchImpl = (async (_url: string | URL | Request, init?: RequestInit) => {
+        sent = JSON.parse(String(init?.body))
+        return new Response(JSON.stringify({ audio_base64: Buffer.from("abc").toString("base64"), alignment: { characters: chars, character_start_times_seconds: chars.map((_, i) => i / 10), character_end_times_seconds: chars.map((_, i) => (i + 1) / 10) } }), { status: 200 })
+      }) as typeof fetch
+      const r = await createElevenLabsProvider({ fetchImpl }).synthesize({ text: "no", delivery: "sad" })
+      assert.equal(sent?.text, "[sad] no")
+      assert.equal(sent?.voice_settings.stability, 0)
+      assert.deepEqual(r.words?.map((x) => x.text), ["no"])
+    } finally {
+      process.env = old
+    }
+  })
 })
 
 describe("research article reader", () => {

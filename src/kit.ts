@@ -425,7 +425,9 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
   const voice = await readJson<VoiceManifest>(join(dir, "audio", "voice.json"), "audio/voice.json (run: kit voice)")
   const draft = await readJson<YouTubeDraft>(join(dir, "youtube.json"), "youtube.json")
   if (shortOnly && !draft.titles?.length) draft.titles = [draft.short?.title ?? doc.shortScript.title]
-  for (const f of shortOnly ? ["short.mp4"] : ["video.mp4", "short.mp4", "thumbnail.jpg"]) if (!existsSync(join(final, f))) throw new KitError(`final/${f} is missing`)
+  for (const f of shortOnly ? ["short.mp4"] : ["video.mp4", "thumbnail.jpg"]) if (!existsSync(join(final, f))) throw new KitError(`final/${f} is missing`)
+  // a long episode may go up before its Shorts are made (the user's decision for episode 22): then no Short is checked or copied
+  const hasShort = existsSync(join(final, "short.mp4"))
   const thumbFiles = ["thumbnail.jpg", "thumbnail-b.jpg", "thumbnail-c.jpg"].filter((f) => existsSync(join(final, f)))
   // the Short's own vertical cover; the uploader sets it as the Short's thumbnail (not one of the video's thumbnails)
   const coverFiles = existsSync(join(final, "cover.jpg")) ? ["cover.jpg"] : []
@@ -433,8 +435,8 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
   const sources = (raw.sources ?? []).filter((s) => s.title && s.url).map((s) => ({ title: s.title!, url: s.url! }))
   const meta = buildYouTubeMeta(draft, doc, sources, voice)
   const size = async (f: string) => (await stat(join(final, f))).size
-  const shortSec = await mediaDurationSec(join(final, "short.mp4"))
-  const shortBytes = await size("short.mp4")
+  const shortSec = hasShort ? await mediaDurationSec(join(final, "short.mp4")) : 0
+  const shortBytes = hasShort ? await size("short.mp4") : 0
   const history = await loadEpisodeHistory(outputRoot({}), `episode-${id}-`)
   if (shortOnly) return finishShort({ id, dir, final, doc, topic, meta, shortSec, shortBytes, thumbFiles, coverFiles, pastSimilarity: mostSimilar(doc.fullNarration, history) })
   const videoSec = await mediaDurationSec(join(final, "video.mp4"))
@@ -443,9 +445,8 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
     topic,
     script: doc,
     video: { width: 1920, height: 1080, durationSec: videoSec, sceneCount: 0 },
-    short: { title: meta.short.title, width: 1080, height: 1920, durationSec: shortSec },
+    ...(hasShort ? { short: { title: meta.short.title, width: 1080, height: 1920, durationSec: shortSec }, shortBytes } : {}),
     videoBytes,
-    shortBytes,
     thumbBytes,
     pastSimilarity: mostSimilar(doc.fullNarration, history),
   })
@@ -454,16 +455,16 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
   await mkdir(folder, { recursive: true })
   const thumbs = thumbFiles.map((file, i) => ({ file, text: draft.thumbnails?.find((t) => t.file === file)?.text ?? draft.thumbnails?.[i]?.text ?? "" }))
   await Promise.all([
-    ...["video.mp4", "short.mp4", ...thumbFiles, ...coverFiles].map((f) => copyFile(join(final, f), join(folder, f))),
+    ...["video.mp4", ...(hasShort ? ["short.mp4"] : []), ...thumbFiles, ...coverFiles].map((f) => copyFile(join(final, f), join(folder, f))),
     copyFile(join(dir, "audio", "narration.srt"), join(folder, "narration.srt")),
     writeFile(join(folder, "youtube.json"), JSON.stringify(meta, null, 2), "utf8"),
     writeFile(join(folder, "description.txt"), meta.description, "utf8"),
     writeFile(join(folder, "tags.txt"), meta.tags.join(", "), "utf8"),
     writeFile(join(folder, "script.json"), JSON.stringify(doc, null, 2), "utf8"),
     writeFile(join(folder, "qc.json"), JSON.stringify(qc, null, 2), "utf8"),
-    writeFile(join(folder, "UPLOAD.md"), renderUploadSheet(meta, { thumbnails: thumbs, shortDurationSec: shortSec, qcPassed: qc.passed }), "utf8"),
+    writeFile(join(folder, "UPLOAD.md"), renderUploadSheet(meta, { thumbnails: thumbs, shortDurationSec: shortSec, noShort: !hasShort, qcPassed: qc.passed }), "utf8"),
   ])
-  const files = ["UPLOAD.md", "video.mp4", "short.mp4", ...thumbFiles, ...coverFiles, "description.txt", "tags.txt", "youtube.json", "narration.srt", "script.json", "qc.json"]
+  const files = ["UPLOAD.md", "video.mp4", ...(hasShort ? ["short.mp4"] : []), ...thumbFiles, ...coverFiles, "description.txt", "tags.txt", "youtube.json", "narration.srt", "script.json", "qc.json"]
   await writeFile(join(dir, "finish.json"), JSON.stringify({ folder, qcPassed: qc.passed, finishedAt: new Date().toISOString() }, null, 2), "utf8")
   return { folder, qc, files }
 }
@@ -537,8 +538,10 @@ export async function uploadEpisode(id: number, onProgress: (p: UploadProgress) 
   const done = await readJson<{ folder: string }>(join(studioDir(id), "finish.json"), "finish.json (run: kit finish)")
   const qc = await readJson<QcReport>(join(done.folder, "qc.json"), "qc.json")
   if (!qc.passed) throw new KitError(`QC failed for this episode (see ${join(done.folder, "qc.json")}); fix it and run kit finish again first`)
-  // A Short-only episode has no video.mp4: upload just the Short.
-  return uploadEpisodeFolder(done.folder, onProgress, existsSync(join(done.folder, "video.mp4")) ? {} : { only: "short" })
+  // A Short-only episode has no video.mp4: upload just the Short; a long episode whose Shorts come later has no short.mp4.
+  const hasVideo = existsSync(join(done.folder, "video.mp4"))
+  const hasShort = existsSync(join(done.folder, "short.mp4"))
+  return uploadEpisodeFolder(done.folder, onProgress, !hasVideo ? { only: "short" } : !hasShort ? { only: "video" } : {})
 }
 
 // ---------------------------------------------------------------------------------------------
