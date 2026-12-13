@@ -5,6 +5,39 @@ Based on Curiosaurus' first five Shorts (Dec 10-12, 2026) and on Shorts that did
 same niche on Dec 12, 2026. No hook guarantees views. These rules raise the odds; the data
 loop at the end decides what stays.
 
+## The fable format: every daily Short (the user, 2026-12-14)
+
+The daily Shorts copy the *format* of @SensBloxx (3-36M views a Short); the full breakdown, with the beat timings
+and why the hits beat the misses, is `docs/research/sensbloxx-format.md`. Read it before every Short. The weekly
+long film is unchanged. Where this section and the rules below disagree, this section wins.
+
+- **The script**: their 9-beat template, word for word in its frame lines: "In this world, <one impossible rule>"
+  at 0 s -> "You see," 3-4 funny daily-life details -> "And there's only one rule:" -> "But here's the weird part."
+  (an ominous sign) -> "My name is <our hero>." (a kid with the *worst* power or most mocked trait, plus a saying
+  from a parent or grandparent) -> the disaster, where everyone else fails -> the saying repeated word for word, and
+  the mocked trait is the only thing that works -> the rescue with spoken sound words ("Boom!", "Splat!") -> a warm
+  callback line. Sentences of 6-9 words.
+- **Always hopeful**: a kid's world (school, a bully, a best friend, family), everyone saved, the kid accepted. Never
+  eerie, sad or a trap ending: those were their misses (0.17-0.6M against 22-36M).
+- **The title** is the world's rule in Title Case, 2-6 words, plus one emoji ("Don't Cross The Blue Line 🌊").
+- **New every time**: a new world, rule, power, saying and side cast. Never their worlds, stories, sayings, hero
+  name ("Sens") or audio.
+- **The hero**: one recurring blocky kid of ours in every Short, first person, with a name the user picks. The model
+  is a free CC0 blocky character (Kenney's blocky characters or a CC0 one on Poly Pizza; recorded in
+  `licences.json`), never an avatar ripped from Roblox (Roblox's design and terms). Other kids and adults are the
+  same kind of model, recoloured. Ask the user before downloading any model.
+- **The look**: 9:16, a new shot every 1-3 s, worlds built in Blender (the house rule stands: no AI image or video
+  generators).
+- **Word captions on** (overrides Rule 4 and `references/film.md` section 7 for these Shorts): big white words, one
+  at a time, centred in the frame, timed from `voice.json` `shortWords`.
+- **Length depends on the story** (overrides Rule 5's 20-35 s): their hits run 106-145 s; use what the story needs
+  and cut every line that does not move it (Rule 5a). Put the reason in `shortScript.lengthReason` so `kit check`
+  accepts a script past about 40 s.
+- **Sound**: one narrator voice, a kid's, quick and warm (an ElevenLabs voice the user names), music underneath (the
+  no-background-music memory rule is the user's earlier call: ask before adding music), real effects on every
+  spoken sound word and a scream or gasp at the climax.
+- Rules 1 (crowding), 5a (line by line), 6-8 still apply; Rules 2-3 (topic promise, hook patterns) do not.
+
 ## What the first five Shorts taught us
 
 | Short | Views (Dec 12) | Length | What it shows |
