@@ -281,7 +281,11 @@ export async function uploadEpisodeFolder(
 // One-time sign-in (OAuth) from the dashboard
 // ---------------------------------------------------------------------------------------------
 
-export const YOUTUBE_SCOPES = ["https://www.googleapis.com/auth/youtube.upload", "https://www.googleapis.com/auth/youtube.force-ssl"]
+export const YOUTUBE_SCOPES = [
+  "https://www.googleapis.com/auth/youtube.upload",
+  "https://www.googleapis.com/auth/youtube.force-ssl",
+  "https://www.googleapis.com/auth/yt-analytics.readonly", // npm run report (read-only)
+]
 
 export function consentUrl(state: string): string {
   const url = new URL("https://accounts.google.com/o/oauth2/v2/auth")
