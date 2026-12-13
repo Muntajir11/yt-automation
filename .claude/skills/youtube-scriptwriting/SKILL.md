@@ -1,6 +1,6 @@
 ---
 name: youtube-scriptwriting
-description: Transform raw ideas and brain dumps into polished YouTube scripts through a structured checkpoint workflow. Use when the user wants to write a YouTube script, improve video retention, craft hooks, structure educational or entertainment content, or turn source material (transcripts, notes, research) into a compelling video script. Guides through research, hook writing, story structure, body content, and editing phases.
+description: Reference on hooks and retention (references/hooks.md, retention.md) that /make-video step 3 reads. Use only when /make-video points to it or the user types "/youtube-scriptwriting"; do not run its own checkpoint workflow for this channel's episodes. For writing a YouTube script, hooks or an episode, use /make-video instead.
 ---
 
 # YouTube Script Writing

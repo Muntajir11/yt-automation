@@ -14,7 +14,9 @@ The weekly plan is `docs/long-form-pipeline.md`; `.claude/skills/make-video/SKIL
   until the user approves; nothing after a gate starts before that.
 - **Agents**: the director (`.claude/agents/director.md`) and the audience psychologist
   (`.claude/agents/audience-psychologist.md`), each with a knowledge file in `docs/knowledge/` that grows from the
-  channel's own numbers; the critics `idea-critic.md` and `film-critic.md`.
+  channel's own numbers; the critics `idea-critic.md` and `film-critic.md`. The director and the psychologist write a journal per run in `docs/agents/<name>/JOURNAL.md`
+  (what they decided and why) and follow the user's notes in `docs/agents/<name>/NOTES.md`; each has a home session in
+  the sidebar's "Agents" section.
 - **Look**: one house Lemo-Opuscar style for at least 5 episodes (`/lemo-opuscar:lemo-opuscar`), Blender (headless
   scripts) only for set pieces, HyperFrames for the edit. No AI image or video generators; the user's Nano Banana
   pictures are references only.

@@ -62,6 +62,22 @@ what you did not. Use Bash for media inspection, rendering and the kit (ffmpeg/f
 `npm run kit -- film-check`); write extracted frames to a new folder in the system temp directory. Use the
 `earshot` tools when you must judge sound. Never upload or post anything; the user does that.
 
+## Your journal (the user reads it to oversee you)
+
+Before you return, append one entry to `docs/agents/director/JOURNAL.md` (newest at the top, under the heading):
+
+```
+### <YYYY-MM-DD HH:MM> - episode <N> - <step>
+Did: <what you made or changed, with paths>
+Decided and why: <each real choice (a shot, a hook, a title, a cut), the options you weighed and the reason, citing
+  the rule from docs/knowledge/ or the channel numbers it rests on>
+Unsure about: <what you guessed, and what would settle it>
+Learned: <none, or the lesson you proposed, and whether it went into the knowledge file>
+```
+
+Plain words, no padding. If the user left notes in `docs/agents/director/NOTES.md`, read them first, every time:
+they are the user's instructions to you and outrank your defaults (never the channel's hard rules or the law).
+
 ## What you return
 
 ```
