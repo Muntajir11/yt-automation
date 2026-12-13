@@ -61,7 +61,13 @@ bridge, classroom HEPA filters) and are not models for anything.
 | 20 | I Went Light Speed. A Cat Was Faster. | a person did a thing (first person), with a twist | a scale made physical, with a comic button (the user's cat) | the premise stated in line 1 ("At light speed, ...") | a gag: a cat bites the astronaut, he yells (bleeped), it runs off into the universe | three.js 3D, all procedural; narrator + IndexTTS 2.5 for the yell | Short only, 20 s (hook pattern 9, crowding red ~6: the user's own topic) | finished, not uploaded |
 | 21 | The First Light Bulb Was a Jar of Nothing | a claim (the reveal, stated) | invent-it chain (naive version, its flaw, the fix, the name: the user's reference Short); shares the chain with ep 19, user-requested, so no chain for the next three Shorts | an object moving at frame 1 (a carbon thread already warming) with a "you" command | a name explained ("a glass jar of nothing"), fading into the opening's dark for the loop | Lemo-Opuscar 2.5D Pixel Art (Opuscar only); no music, part labels only | Short only, 15 s (the user's cap; hook pattern 1, crowding green 1) | finished, not uploaded |
 
-## 4. What the numbers taught us (added by "review episode N", step 9)
+## 4. What the numbers taught us (the daily review, `references/review.md`)
+
+### Rules from the numbers (followed by `/make-video` and the idea research; each with its evidence and date)
+
+None yet.
+
+### Review notes
 
 No public long-form numbers yet (2026-12-11). One entry per review, newest first:
 
@@ -74,12 +80,10 @@ No public long-form numbers yet (2026-12-11). One entry per review, newest first
 Once a month the user watches the 5 newest uploads in a row. If they feel like one video, the story kinds in
 section 2 change before the next upload; the look does not.
 
-## 5. Posting plan (the user's decision, 2026-12-12)
+## 5. Posting plan (the user's decision, 2026-12-13; replaces 2026-12-12)
 
-- **Week 1 (from 2026-12-12)**: one Short a day, each made in full (`make-video`, "A Short on its own"). No long
-  episode published; the first one is built in this week.
-- **From week 2**: one long episode a week (8-10 minutes) plus one Short a day; 2-3 of the week's Shorts come from
-  that week's episode, each with its Related video set to it.
+- **Every week**: one 8-10 minute film, and 7 Shorts re-edited from it (one a day), each with its Related video set
+  to the film. No Shorts made on their own any more (`docs/long-form-pipeline.md`).
 - **Why** (research, `reports/Next steps for quality script and speed.md`): from 1 Feb 2027 new channels need 8,000
   long-form watch hours (or 20M Shorts views in 90 days) to join the Partner Program, and Shorts earn nothing below
   10M views in 90 days. Shorts bring reach; long episodes earn the watch hours and the money.

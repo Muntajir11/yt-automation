@@ -4,34 +4,29 @@ Node 22 + TypeScript, Windows / PowerShell. Build and test: `npm test`, `npx tsc
 
 ## Making a video: `/make-video`
 
-Type `/make-video` (or `/make-video <subject>`) to make one episode; `.claude/skills/make-video/SKILL.md` is the
-full procedure. The split:
+The weekly plan is `docs/long-form-pipeline.md`; `.claude/skills/make-video/SKILL.md` is the full procedure. One
+8-10 minute film a week, and 7 Shorts re-edited from it (one a day). The split:
 
-- **Three gates, where Claude stops and waits for the user:** (1) the idea: Claude proposes 5 backed by data
-  (vidIQ outliers, search demand, trends), or the user gives one; (2) the story in one screen (`STORY.md`), invented from the topic so it does not feel AI-made, plus the
-  Opuscar style; (3) a 20-30 s pilot at final quality, made in under an hour (`film/pilot/pilot.mp4`). Each gate loops until the user
-  approves; nothing after a gate starts before that.
-- **Claude** (creative work, from scratch each time): topic ideas, the story, fact-checking from real sources, the
-  script and Short script, the film, the Short and 3 thumbnails, titles, description and tags. **Ask the user
-  which Lemo-Opuscar style for every video before any film work.** Opuscar (`/lemo-opuscar:lemo-opuscar`) makes
-  the scenes and props in that style; **HyperFrames** (`hyperframes` skills) does the edit only: cuts on the
-  narration, transitions, titles, captions, final render. If a style cannot be edited in HyperFrames, say so
-  straight away and make that video in Opuscar only. Blender (headless scripts) makes the 3D set pieces.
-  Two critic agents (`.claude/agents/idea-critic.md`, `film-critic.md`) check the idea, story, script and film for
-  AI slop; `npm run kit -- film-check <video>` checks stills, black frames, loudness and format. Quality is the
-  main priority.
-- **The user**: picks the topic, approves the story, the style and the pilot, watches the result, runs the upload.
-- **Narration: the channel's narrator**, the VoiceStudio profile `71a4ba00` (a designed voice, not a real person's),
-  **locked** to one generated take so every section is the same voice; never generate from it unlocked. Claude
-  generates `voice/section-NN.wav` + `short.wav`, then `kit voice N --recorded` masters to -14 LUFS and times every
-  word. Fallback when VoiceStudio is not running: the engine's default voice (`kit voice N`, Kokoro). The user's own
-  voice only when they ask: `kit voiceover N` -> they save the files -> `kit voice N --recorded`.
-- **The episode kit** (`npm run kit -- <command> N`, `src/kit.ts`, tests in `test/kit.test.ts`): the repetitive
-  steps, on one folder, with no server or database:
-  `new` -> `check N` (script rules) -> `voice N` (narration, captions, timings) -> `film-check <video>` -> `finish N` (QC + upload
-  folder) -> `upload N` (private; **only the user runs it**).
-  A Short on its own (`/make-video short`, the daily Short) is an episode with `"format": "short"` in `script.json`:
-  only the Short is checked, voiced, finished and uploaded.
+- **Three gates, where Claude stops and waits for the user:** (1) the script, after a morning session that picks an
+  idea from the daily idea bank (or the user's own), locks the title and 3 thumbnail concepts first, then the story
+  with its recurring cast of robots and avatars; (2) the scenes: a still of every shot on a private storyboard page
+  (`npm run kit -- storyboard N`, published as an artifact); (3) a 30-60 s pilot at final quality. Each gate loops
+  until the user approves; nothing after a gate starts before that.
+- **Agents**: the director (`.claude/agents/director.md`) and the audience psychologist
+  (`.claude/agents/audience-psychologist.md`), each with a knowledge file in `docs/knowledge/` that grows from the
+  channel's own numbers; the critics `idea-critic.md` and `film-critic.md`.
+- **Look**: one house Lemo-Opuscar style for at least 5 episodes (`/lemo-opuscar:lemo-opuscar`), Blender (headless
+  scripts) only for set pieces, HyperFrames for the edit. No AI image or video generators; the user's Nano Banana
+  pictures are references only.
+- **Voices: ElevenLabs** (the user's paid plan): the narrator is `ELEVENLABS_VOICE_ID`, characters are mapped in
+  `script.json` `"voices"` and speak sections marked `"speaker"`. With the key set, `kit voice N` uses ElevenLabs only
+  (no other voice mixed in). Never a clone of a real person's voice.
+- **Daily ideas**: a cloud scheduled task researches at 06:00 IST into `G:\My Drive\YouTube Factory\ideas\`
+  (Google Drive). **Daily numbers**: `npm run report` (YouTube Analytics, read-only).
+- **The user**: picks the idea, approves the script, the scenes and the pilot, watches the result, runs the upload.
+- **The episode kit** (`npm run kit -- <command> N`, `src/kit.ts`, tests in `test/kit.test.ts`): `new` -> `check N`
+  -> `voice N` -> `storyboard N` -> `film-check <video>` -> `finish N` (QC + upload folder) -> `upload N` (private;
+  **only the user runs it**).
 
 ## Folders (generated media: never commit)
 

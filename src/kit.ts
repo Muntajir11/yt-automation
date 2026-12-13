@@ -168,6 +168,8 @@ export async function checkEpisode(id: number): Promise<{ doc: ScriptDoc; proble
   const problems = [...rules, ...scriptHabits(doc, topic.targetDurationSec)]
   const sourceCount = (raw.sources ?? []).filter((s) => s.title && s.url).length
   if (sourceCount < 2) problems.push(`only ${sourceCount} source(s) in "sources" (need at least 2 real pages the facts came from)`)
+  for (const s of new Set(doc.beats.map((b) => b.speaker).filter((s): s is string => !!s)))
+    if (!doc.voices?.[s]) problems.push(`speaker "${s}" has no voice: add it to "voices" in script.json (name -> ElevenLabs voice id)`)
   return { doc, problems }
 }
 
@@ -529,198 +531,42 @@ export async function uploadEpisode(id: number, onProgress: (p: UploadProgress) 
 }
 
 // ---------------------------------------------------------------------------------------------
-// Nightly Shorts (docs/nightly-shorts.md): the night cuts the film to a guide voice and writes timing.json;
-// the morning adds the narrator on the laptop and places each sentence where the picture wants it.
+// Storyboard (docs/long-form-pipeline.md 3.4): one still per shot, reviewed by the user before any motion render.
 // ---------------------------------------------------------------------------------------------
 
-export interface TimedWord { text: string; startSec: number; endSec: number }
-export interface Timing { sentences: { text: string; start: number; anchor?: { word: string; at: number } }[] }
-export interface Placement { text: string; from: number; to: number; at: number; wanted: number }
+export interface StoryboardShot { n: number; still: string; line: string; seconds: number; chapter?: string; notes?: string }
 
-/** Sentences from timed words: a sentence ends on a word ending in . ! or ? */
-export function sentencesOf(words: TimedWord[]): TimedWord[][] {
-  const out: TimedWord[][] = []
-  let cur: TimedWord[] = []
-  for (const w of words) {
-    cur.push(w)
-    if (/[.!?]["')\]]*$/.test(w.text)) (out.push(cur), (cur = []))
-  }
-  if (cur.length) out.push(cur)
-  return out
+const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!)
+
+/** The storyboard page: every shot's still with its number, length, chapter, narration line and notes. */
+export function storyboardHtml(title: string, shots: StoryboardShot[]): string {
+  const total = shots.reduce((s, x) => s + x.seconds, 0)
+  const cards = shots.map((s) => `<article><img src="${esc(s.still)}" alt="Shot ${s.n}" loading="lazy"><div class="meta"><b>Shot ${String(s.n).padStart(2, "0")}</b><span>${s.seconds.toFixed(1)} s${s.chapter ? ` · ${esc(s.chapter)}` : ""}</span></div><p class="line">${esc(s.line)}</p>${s.notes ? `<p class="notes">${esc(s.notes)}</p>` : ""}</article>`).join("\n")
+  return `<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>${esc(title)}: storyboard</title>
+<style>
+body{margin:0;background:#111;color:#e8e6e1;font:15px/1.5 system-ui,-apple-system,"Segoe UI",sans-serif}
+header{padding:24px 20px 8px;max-width:1200px;margin:0 auto}h1{font-size:22px;margin:0 0 4px}header p{margin:0;color:#a9a6a0}
+main{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:20px;padding:20px;max-width:1200px;margin:0 auto}
+article{background:#1b1b1b;border-radius:10px;overflow:hidden}img{width:100%;display:block;aspect-ratio:16/9;object-fit:cover;background:#000}
+.meta{display:flex;justify-content:space-between;padding:10px 14px 0;color:#a9a6a0}.meta b{color:#e8e6e1}
+.line{margin:6px 14px 0}.notes{margin:6px 14px 0;color:#a9a6a0;font-size:13px}article p:last-child{padding-bottom:14px}
+</style></head><body>
+<header><h1>${esc(title)}</h1><p>${shots.length} shots · ${Math.floor(total / 60)} min ${Math.round(total % 60)} s. Comment on a shot to change it; approve when every scene is right.</p></header>
+<main>
+${cards}
+</main></body></html>
+`
 }
 
-/** timing.json from the guide voice: where each sentence starts on the picture. */
-export function timingFromWords(words: TimedWord[]): Timing {
-  return { sentences: sentencesOf(words).map((s) => ({ text: s.map((w) => w.text).join(" "), start: s[0]!.startSec })) }
-}
-
-const letters = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, "")
-
-/**
- * Where to put each sentence of the narrator's take on the picture: at its `start`, or so its anchor word lands on
- * `at`; never before the previous sentence has ended plus `gap`. Each piece keeps a little air before and after.
- */
-export function placeSentences(words: TimedWord[], timing: Timing, o: { gap?: number; before?: number; after?: number } = {}): Placement[] {
-  const gap = o.gap ?? 0.08, before = o.before ?? 0.03, after = o.after ?? 0.12
-  const spoken = sentencesOf(words)
-  if (spoken.length !== timing.sentences.length) throw new KitError(`the take has ${spoken.length} sentences, timing.json has ${timing.sentences.length}`)
-  const out: Placement[] = []
-  let prevEnd = 0
-  spoken.forEach((s, i) => {
-    const t = timing.sentences[i]!
-    const from = Math.max(0, s[0]!.startSec - before), to = s.at(-1)!.endSec + after
-    let wanted = t.start
-    if (t.anchor) {
-      const w = s.find((x) => letters(x.text).startsWith(letters(t.anchor!.word)))
-      if (!w) throw new KitError(`anchor word "${t.anchor.word}" is not in sentence ${i + 1}`)
-      wanted = t.anchor.at - (w.startSec - from)
-    }
-    const at = Number(Math.max(wanted, i ? prevEnd + gap : 0).toFixed(3))
-    out.push({ text: s.map((w) => w.text).join(" "), from: Number(from.toFixed(3)), to: Number(to.toFixed(3)), at, wanted: Number(wanted.toFixed(3)) })
-    prevEnd = at + (to - from)
-  })
-  return out
-}
-
-/** `kit timing N`: write film/short/timing.json from audio/voice.json (run after the guide voice). */
-export async function writeTiming(id: number): Promise<string> {
-  const voice = await readJson<{ shortWords: TimedWord[] }>(join(studioDir(id), "audio", "voice.json"), "audio/voice.json (run kit voice first)")
-  const path = join(studioDir(id), "film", "short", "timing.json")
-  await mkdir(join(studioDir(id), "film", "short"), { recursive: true })
-  await writeFile(path, JSON.stringify(timingFromWords(voice.shortWords), null, 2), "utf8")
-  return path
-}
-
-/** Same words, ignoring case, spaces and punctuation ("lightbulb" = "light bulb"). */
-export function sameWords(a: string, b: string): boolean {
-  return letters(a) === letters(b)
-}
-
-const VOICESTUDIO = (process.env.VOICESTUDIO_URL ?? "http://127.0.0.1:3900").replace(/\/$/, "")
-
-async function transcribe(path: string): Promise<string> {
-  const form = new FormData()
-  form.append("file", new Blob([new Uint8Array(await readFile(path))]), basename(path))
-  const res = await fetch(`${VOICESTUDIO}/v1/audio/transcriptions`, { method: "POST", body: form, headers: { "X-OmniVoice-Client-Id": "claude-code" } })
-  if (!res.ok) throw new KitError(`VoiceStudio could not transcribe ${basename(path)} (HTTP ${res.status})`)
-  return ((await res.json()) as { text?: string }).text ?? ""
-}
-
-/** The Python that runs an episode's mix.py: the Opuscar library's (numpy, soundfile, scipy), else the system's. */
-function mixPython(): string {
-  const lib = process.env.LIB ?? join(process.env.USERPROFILE ?? process.env.HOME ?? "", "lemo-opuscar")
-  for (const p of [join(lib, ".venv", "Scripts", "python.exe"), join(lib, ".venv", "bin", "python")]) if (existsSync(p)) return p
-  return process.platform === "win32" ? "python" : "python3"
-}
-
-/** One night folder made ready on the laptop: narrator, placement, mix, mux, checks, finish. */
-export async function mergeNarrator(id: number, log: (m: string) => void = () => {}): Promise<{ placements: Placement[]; late: Placement[]; finish: FinishResult }> {
-  const dir = studioDir(id), short = join(dir, "film", "short"), out = join(short, "out")
-  for (const f of [join(out, "video.mp4"), join(short, "timing.json"), join(short, "mix.py")]) if (!existsSync(f)) throw new KitError(`missing ${f}`)
+/** `kit storyboard N`: check film/storyboard/shots.json (every still exists) and write film/storyboard/index.html. */
+export async function writeStoryboard(id: number): Promise<{ page: string; shots: number; missing: string[] }> {
+  const dir = join(studioDir(id), "film", "storyboard")
+  const shots = await readJson<StoryboardShot[]>(join(dir, "shots.json"), "film/storyboard/shots.json (the director's shot list)")
+  if (!Array.isArray(shots) || !shots.length) throw new KitError("shots.json must be a non-empty list of { n, still, line, seconds, chapter?, notes? }")
+  const missing = shots.filter((s) => !s.still || !existsSync(join(dir, s.still))).map((s) => `shot ${s.n}: ${s.still || "(no still)"}`)
   const { doc } = await loadEpisodeScript(id)
-  const timing = await readJson<Timing>(join(short, "timing.json"), "timing.json")
-
-  log(`episode ${id}: 3 takes from the locked narrator`)
-  await mkdir(join(dir, "voice"), { recursive: true })
-  await execFileAsync(process.platform === "win32" ? "python" : "python3", [join("scripts", "narrate-short.py"), String(id)], { env: { ...process.env, STUDIO_DIR: studioRoot() }, timeout: 30 * 60_000 })
-  // of the takes whose words match the script, the one nearest the channel's pace (150-165 words a minute)
-  const words = countWords(doc.shortScript.narration)
-  const matching: { path: string; wpm: number }[] = []
-  for (const take of ["take-1.wav", "take-2.wav", "take-3.wav"]) {
-    const path = join(dir, "voice", take)
-    if (!existsSync(path)) continue
-    const heard = await transcribe(path)
-    const wpm = Math.round(words / ((await mediaDurationSec(path)) / 60))
-    log(`  ${take}: ${wpm} wpm, ${sameWords(heard, doc.shortScript.narration) ? "every word matches" : `heard "${heard}"`}`)
-    if (sameWords(heard, doc.shortScript.narration)) matching.push({ path, wpm })
-  }
-  if (!matching.length) throw new KitError(`episode ${id}: no take matched the script word for word; listen to voice/take-*.wav`)
-  const pick = matching.sort((a, b) => Math.abs(a.wpm - 157) - Math.abs(b.wpm - 157))[0]!
-  log(`  using ${basename(pick.path)}`)
-  await copyFile(pick.path, join(dir, "voice", "short.wav"))
-  const voice = await buildVoice(id, { kind: "recorded" }, log)
-
-  const placements = placeSentences(voice.manifest.shortWords, timing)
-  const late = placements.filter((p) => p.at - p.wanted > 0.15)
-  const src = join(dir, "audio", voice.files[1]!)
-  const dur = await mediaDurationSec(join(out, "video.mp4"))
-  const chains = placements.map((p, i) => `[0:a]atrim=start=${p.from}:end=${p.to},asetpts=PTS-STARTPTS,adelay=${Math.round(p.at * 1000)}:all=1[s${i}]`)
-  const track = join(out, "voice_placed.wav"), mix = join(out, "mix_narrator.wav"), mixN = join(out, "mix_narrator_n.wav")
-  await execFileAsync(ffmpegBin(), ["-v", "error", "-y", "-i", src, "-filter_complex", `${chains.join(";")};${placements.map((_, i) => `[s${i}]`).join("")}amix=inputs=${placements.length}:normalize=0,apad,atrim=0:${dur}[v]`, "-map", "[v]", "-ac", "1", "-ar", "48000", track])
-  await execFileAsync(mixPython(), [join(short, "mix.py"), track, mix], { env: { ...process.env, LEAD: "0" } })
-  await normalizeLoudness(mix, mixN)
-  await mkdir(join(dir, "final"), { recursive: true })
-  const final = join(dir, "final", "short.mp4")
-  await execFileAsync(ffmpegBin(), ["-v", "error", "-y", "-i", join(out, "video.mp4"), "-i", mixN, "-map", "0:v", "-map", "1:a", "-c:v", "copy", "-c:a", "aac", "-b:a", "192k", "-shortest", final])
-  const { filmCheck } = await import("./film-check.js")
-  const check = await filmCheck(final, { vertical: true })
-  if (check.problems.length) throw new KitError(`episode ${id}: film-check failed: ${check.problems.join("; ")}`)
-  return { placements, late, finish: await finishEpisode(id) }
-}
-
-/** Measured integrated loudness (LUFS) of an audio file. */
-async function loudnessOf(path: string): Promise<number> {
-  const { stderr } = await execFileAsync(ffmpegBin(), ["-hide_banner", "-nostats", "-i", path, "-af", "loudnorm=print_format=json", "-f", "null", "-"])
-  return Number(/"input_i"\s*:\s*"(-?[\d.]+)"/.exec(stderr)?.[1] ?? NaN)
-}
-
-/**
- * -14 LUFS with peaks under -1.5 dBTP. One loudnorm pass undershoots on narration with high peaks (measured -15.1),
- * so: a dynamic pass, then measure, then the remaining gain with a 4x oversampled limiter holding the peaks.
- */
-async function normalizeLoudness(src: string, dst: string): Promise<void> {
-  const first = `${dst}.pass1.wav`
-  await execFileAsync(ffmpegBin(), ["-v", "error", "-y", "-i", src, "-af", "loudnorm=I=-14:TP=-1.5:LRA=7,aresample=48000", first])
-  const gain = Math.max(-6, Math.min(6, -14 - (await loudnessOf(first))))
-  await execFileAsync(ffmpegBin(), ["-v", "error", "-y", "-i", first, "-af", `volume=${gain.toFixed(2)}dB,aresample=192000,alimiter=limit=0.84:attack=5:release=80:level=disabled,aresample=48000`, dst])
-  await rm(first, { force: true })
-}
-
-/** The night inbox: Google Drive's synced "YouTube Factory/night" folder (NIGHT_INBOX). */
-export function nightInbox(): string {
-  return (process.env.NIGHT_INBOX ?? "").trim()
-}
-
-/**
- * `kit morning`: import every new night folder as the next studio/episode-N/ (numbers are given here, so the cloud
- * and the laptop never clash), then merge the narrator into each. Folders with NIGHT-STUCK.md are listed, not merged.
- */
-export async function morning(log: (m: string) => void = () => {}): Promise<{ ready: number[]; stuck: string[]; failed: string[] }> {
-  const inbox = nightInbox()
-  if (!inbox || !existsSync(inbox)) throw new KitError("NIGHT_INBOX is not set or not found: set it in .env to the Google Drive folder YouTube Factory/night")
-  const registryPath = join(studioRoot(), "night-imports.json")
-  const registry: Record<string, number> = existsSync(registryPath) ? JSON.parse(await readFile(registryPath, "utf8")) : {}
-  const ready: number[] = [], stuck: string[] = [], failed: string[] = []
-  for (const name of (await readdir(inbox)).sort()) {
-    const from = join(inbox, name)
-    if (registry[name] || !existsSync(join(from, "script.json"))) continue
-    if (existsSync(join(from, "NIGHT-STUCK.md"))) { stuck.push(`${name}: ${(await readFile(join(from, "NIGHT-STUCK.md"), "utf8")).split("\n").find((l) => l.trim()) ?? ""}`); continue }
-    const ep = await newEpisode()
-    await copyDir(from, ep.dir)
-    registry[name] = ep.id
-    await writeFile(registryPath, JSON.stringify(registry, null, 2), "utf8")
-    log(`imported ${name} as episode ${ep.id}`)
-    try {
-      const r = await mergeNarrator(ep.id, log)
-      for (const p of r.late) log(`  late: "${p.text.slice(0, 30)}" lands at ${p.at}s (picture wanted ${p.wanted}s)`)
-      log(`  ${r.finish.qc.passed ? "ready" : "QC FAILED"}: ${r.finish.folder}`)
-      // the night's originality check reads past episodes from Drive: keep the small text files there
-      const hist = join(inbox, "..", "history", basename(r.finish.folder))
-      await mkdir(hist, { recursive: true })
-      for (const f of ["script.json", "youtube.json"]) if (existsSync(join(r.finish.folder, f))) await copyFile(join(r.finish.folder, f), join(hist, f))
-      if (r.finish.qc.passed) ready.push(ep.id)
-      else failed.push(`episode ${ep.id}: QC failed`)
-    } catch (err) {
-      failed.push(`episode ${ep.id} (${name}): ${err instanceof Error ? err.message : String(err)}`)
-    }
-  }
-  return { ready, stuck, failed }
-}
-
-async function copyDir(from: string, to: string): Promise<void> {
-  await mkdir(to, { recursive: true })
-  for (const e of await readdir(from, { withFileTypes: true })) {
-    if (e.isDirectory()) await copyDir(join(from, e.name), join(to, e.name))
-    else await copyFile(join(from, e.name), join(to, e.name))
-  }
+  const page = join(dir, "index.html")
+  await writeFile(page, storyboardHtml(doc.title, shots), "utf8")
+  return { page, shots: shots.length, missing }
 }

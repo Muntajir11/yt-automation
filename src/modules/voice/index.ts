@@ -420,7 +420,8 @@ export function createElevenLabsProvider(opts: { fetchImpl?: typeof fetch } = {}
       const res = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
         method: "POST",
         headers: { "xi-api-key": key, "content-type": "application/json", accept: "application/json" },
-        body: JSON.stringify({ text: req.text, model_id: model, voice_settings: { stability: 0.4, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true } }),
+        // Eleven v3 accepts only 0 (creative), 0.5 (natural) or 1 (robust) for stability
+        body: JSON.stringify({ text: req.text, model_id: model, voice_settings: { stability: model.startsWith("eleven_v3") ? 0.5 : 0.4, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true } }),
         signal: req.signal,
       })
       if (!res.ok) {
@@ -878,9 +879,10 @@ export const voiceModule: FactoryModule = {
     { capability: "tts", name: "edge", impl: createEdgeTtsProvider() },
     { capability: "tts", name: "kokoro", impl: createKokoroProvider() },
   ],
-  // ElevenLabs goes first only when it is configured, so free runs never log a failed attempt per section.
+  // With ElevenLabs configured it is the only engine: a failed section stops the run instead of mixing in another
+  // voice (the channel keeps one narrator). Free runs use the local engines.
   providerOrder: {
-    tts: (process.env.ELEVENLABS_API_KEY ?? "").trim() ? ["elevenlabs", "kokoro-local", "edge"] : ["kokoro-local", "groq-orpheus", "edge"],
+    tts: (process.env.ELEVENLABS_API_KEY ?? "").trim() ? ["elevenlabs"] : ["kokoro-local", "groq-orpheus", "edge"],
   },
   stages: [
     {
@@ -906,7 +908,7 @@ export const voiceModule: FactoryModule = {
             const b = script.beats[i]!
             ctx.log(`synthesizing beat ${i + 1}/${script.beats.length} [${b.heading}]`)
             const res = await ctx.call<TtsProvider, TtsResult>("tts", (p) =>
-              p.synthesize({ text: normalizeForSpeech(b.narration), voice, signal: ctx.signal }),
+              p.synthesize({ text: normalizeForSpeech(b.narration), voice: (b.speaker && script.voices?.[b.speaker]) || voice, signal: ctx.signal }),
             )
             beatResults.push(res)
           }

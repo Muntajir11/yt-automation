@@ -11,6 +11,9 @@ describe("youtube metadata", () => {
     const ch = buildChapters([{ title: "Hook", start: 0.4 }, { title: "Tiny", start: 6 }, { title: "Why", start: 31 }, { title: "Twist", start: 74 }, { title: "End", start: 150 }], 165)
     assert.deepEqual(ch.map((c) => c.time), ["0:00", "0:31", "1:14", "2:30"])
     assert.deepEqual(buildChapters([{ title: "a", start: 0 }, { title: "b", start: 40 }], 60), [])
+    // a scene split into dialogue sections (same heading) stays one chapter
+    const scene = buildChapters([{ title: "Hook", start: 0 }, { title: "The lab", start: 30 }, { title: "The lab", start: 45 }, { title: "The lab", start: 60 }, { title: "Reveal", start: 90 }], 140)
+    assert.deepEqual(scene.map((c) => c.title), ["Hook", "The lab", "Reveal"])
     assert.equal(fmtTime(3725), "1:02:05")
   })
 

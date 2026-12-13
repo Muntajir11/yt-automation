@@ -47,7 +47,8 @@ export function buildChapters(sections: { title: string; start: number }[], tota
   const out: Chapter[] = []
   for (const s of sorted) {
     const start = out.length === 0 ? 0 : Math.floor(s.start)
-    if (out.length && start - out[out.length - 1]!.start < 10) continue
+    // dialogue splits a scene into several sections with the same heading: one chapter per scene
+    if (out.length && (start - out[out.length - 1]!.start < 10 || s.title === out[out.length - 1]!.title)) continue
     out.push({ start, time: fmtTime(start), title: s.title })
   }
   while (out.length && totalSec - out[out.length - 1]!.start < 10) out.pop()
