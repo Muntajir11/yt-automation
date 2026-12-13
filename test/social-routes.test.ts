@@ -181,4 +181,24 @@ describe("library and publishing API", () => {
       assert.equal(d.hashes.instagram_reel!.length, 16)
     })
   })
+
+  test("Re-upload forgets one YouTube upload after confirmation, keeps its history, and lets the upload run again", async () => {
+    await withLibrary(async (base, root, calls) => {
+      assert.equal((await send(`${base}/api/library/${EP}/reupload/youtube_video`, "POST", { confirm: true })).status, 409)
+      assert.equal((await send(`${base}/api/library/${EP}/post/youtube_video`, "POST", {})).status, 202)
+      await wait(50)
+      assert.equal((await send(`${base}/api/library/${EP}/reupload/youtube_video`, "POST", {})).status, 400)
+      assert.equal((await send(`${base}/api/library/${EP}/reupload/youtube_video`, "POST", { confirm: true }, { "sec-fetch-site": "cross-site" })).status, 403)
+      assert.equal((await send(`${base}/api/library/${EP}/reupload/youtube_video`, "POST", { confirm: true })).status, 200)
+      assert.deepEqual(JSON.parse(await readFile(join(root, EP, "upload.json"), "utf8")), {})
+      const history = JSON.parse(await readFile(join(root, EP, "upload-history.json"), "utf8")) as { item: string; record: { video: { id: string } } }[]
+      assert.equal(history[0]!.item, "youtube_video")
+      assert.equal(history[0]!.record.video.id, "v1")
+      const status = (await (await get(`${base}/api/library/${EP}/status`)).json()) as { items: { item: string; state: string }[] }
+      assert.equal(status.items.find((i) => i.item === "youtube_video")!.state, "idle")
+      assert.equal((await send(`${base}/api/library/${EP}/post/youtube_video`, "POST", {})).status, 202)
+      await wait(50)
+      assert.deepEqual(calls, ["youtube:video", "youtube:video"])
+    })
+  })
 })

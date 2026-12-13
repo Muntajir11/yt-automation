@@ -23,6 +23,8 @@ export interface UploadRecord {
   thumbnail?: { setAt: string } | { error: string }
   captions?: { id: string } | { error: string }
   short?: { id: string; url: string; uploadedAt: string }
+  /** The Short's own cover (YouTube crops it to 9:16 and applies it only after processing). */
+  shortThumbnail?: { setAt: string; file: string } | { error: string }
 }
 
 const CHUNK = 8 * 1024 * 1024 // multiple of 256 KiB, as resumable uploads require
@@ -139,6 +141,23 @@ export async function setThumbnail(token: string, videoId: string, path: string,
   if (!res.ok) throw new Error(`thumbnail not set (HTTP ${res.status}): ${(await res.text()).slice(0, 200)}`)
 }
 
+/** Waits until YouTube has processed a video: a thumbnail set earlier may be silently dropped on a Short. */
+export async function waitProcessed(
+  token: string, videoId: string, fetchImpl: typeof fetch = fetch, opts: { pollMs?: number; timeoutMs?: number; signal?: AbortSignal } = {},
+): Promise<void> {
+  const pollMs = opts.pollMs ?? 10_000, deadline = Date.now() + (opts.timeoutMs ?? 10 * 60_000)
+  for (;;) {
+    const res = await fetchImpl(`https://www.googleapis.com/youtube/v3/videos?part=processingDetails,status&id=${encodeURIComponent(videoId)}`, { headers: { authorization: `Bearer ${token}` }, signal: opts.signal })
+    if (!res.ok) throw new Error(`could not check processing (HTTP ${res.status}): ${(await res.text()).slice(0, 200)}`)
+    const item = ((await res.json()) as { items?: { processingDetails?: { processingStatus?: string }; status?: { uploadStatus?: string } }[] }).items?.[0]
+    const proc = item?.processingDetails?.processingStatus, up = item?.status?.uploadStatus
+    if (proc === "succeeded" || up === "processed") return
+    if (proc === "failed" || proc === "terminated" || up === "failed" || up === "rejected") throw new Error(`YouTube could not process the video (${proc ?? up})`)
+    if (Date.now() + pollMs > deadline) throw new Error("the Short is still processing on YouTube; run the upload again later to set its thumbnail")
+    await new Promise((r) => setTimeout(r, pollMs))
+  }
+}
+
 export async function insertCaptions(token: string, videoId: string, srtPath: string, fetchImpl: typeof fetch = fetch): Promise<string> {
   const boundary = `yf${Date.now().toString(36)}`
   const meta = JSON.stringify({ snippet: { videoId, language: "en", name: "English", isDraft: false } })
@@ -166,7 +185,7 @@ export async function insertCaptions(token: string, videoId: string, srtPath: st
 export async function uploadEpisodeFolder(
   folder: string,
   onProgress: (p: UploadProgress) => void,
-  opts: { fetchImpl?: typeof fetch; signal?: AbortSignal; only?: "video" | "short" } = {},
+  opts: { fetchImpl?: typeof fetch; signal?: AbortSignal; only?: "video" | "short"; pollMs?: number; processingTimeoutMs?: number } = {},
 ): Promise<UploadRecord> {
   const fetchImpl = opts.fetchImpl ?? fetch
   const recordPath = join(folder, "upload.json")
@@ -187,6 +206,9 @@ export async function uploadEpisodeFolder(
   const thumbnail = edits.thumbnail && (THUMBNAILS as readonly string[]).includes(edits.thumbnail) && existsSync(join(folder, edits.thumbnail)) ? edits.thumbnail : "thumbnail.jpg"
   const shortTitle = edits.shortTitle ?? meta.short.title
   const shortDescription = edits.shortDescription ?? meta.short.description
+  // YouTube crops a Short's thumbnail to 9:16, so only a vertical image will do: cover.jpg, or thumbnail.jpg when the
+  // episode is a Short alone (then it is the vertical cover). A 16:9 thumbnail is never used for a Short.
+  const shortCover = existsSync(join(folder, "cover.jpg")) ? "cover.jpg" : !existsSync(join(folder, "video.mp4")) && existsSync(join(folder, "thumbnail.jpg")) ? "thumbnail.jpg" : null
 
   onProgress({ phase: "starting", percent: 1, message: "Signing in to YouTube" })
   const token = await googleAccessToken(fetchImpl, opts.signal)
@@ -236,6 +258,18 @@ export async function uploadEpisodeFolder(
       signal: opts.signal,
     })
     record.short = { id, url: `https://studio.youtube.com/video/${id}/edit`, uploadedAt: new Date().toISOString() }
+    await save()
+  }
+
+  if (doShort && record.short && shortCover && (!record.shortThumbnail || "error" in record.shortThumbnail)) {
+    onProgress({ phase: "thumbnail", percent: 99, message: "Waiting for YouTube to process the Short, then setting its cover" })
+    try {
+      await waitProcessed(token, record.short.id, fetchImpl, { pollMs: opts.pollMs, timeoutMs: opts.processingTimeoutMs, signal: opts.signal })
+      await setThumbnail(token, record.short.id, join(folder, shortCover), fetchImpl)
+      record.shortThumbnail = { setAt: new Date().toISOString(), file: shortCover }
+    } catch (err) {
+      record.shortThumbnail = { error: err instanceof Error ? err.message : String(err) }
+    }
     await save()
   }
 

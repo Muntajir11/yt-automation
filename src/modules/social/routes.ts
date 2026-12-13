@@ -7,7 +7,7 @@ import { clearEnvValues, saveEnvValues } from "../../env-file.js"
 import { episodeFields, fieldsHash, GROUPS, isItem, ITEMS, LIMITS, validateFields, writePlatforms, type Group } from "./fields.js"
 import { checkFormat, probeMedia, sourceName } from "./format.js"
 import { JobConflict, JobRegistry } from "./jobs.js"
-import { episodeSummary, jobKey, listEpisodes, resolveEpisode, uploadRecord } from "./library.js"
+import { episodeSummary, forgetUpload, jobKey, listEpisodes, resolveEpisode, uploadRecord } from "./library.js"
 import { checkConnection, completeLogin, defaultTransport, envForInstagram, envForPage, igQuota, instagramAccount, loginUrl, looksLikeInstagramToken, metaConfig, redact, renewInstagramToken, type MetaTransport, type PageChoice } from "./meta.js"
 import { addPagePost, imageType, PHOTO_MAX_BYTES, PHOTO_TEXT_MAX, photoHash, readPagePosts } from "./page-posts.js"
 import { readPosts, type MetaItem } from "./posts.js"
@@ -355,6 +355,19 @@ export async function handleSocialRoute(req: IncomingMessage, res: ServerRespons
     if (!GROUPS.includes(group)) throw new HttpError(400, "unknown platform")
     const { fields } = await episodeFields(dir)
     await writePlatforms(dir, group, Object.fromEntries(Object.keys(fields[group]).map((k) => [k, null])))
+    ctx.send(res, 200, await detail(folder, dir))
+    return true
+  }
+  if (method === "POST" && (m = rest.match(/^\/reupload\/(youtube_video|youtube_short)$/))) {
+    const item = m[1] as "youtube_video" | "youtube_short"
+    const body = await ctx.readJson(req, 10_000)
+    if (body.confirm !== true) throw new HttpError(400, "confirm that the old video was deleted on YouTube first")
+    if ((["youtube_video", "youtube_short"] as const).some((i) => jobs.get(jobKey(folder, i))?.status === "running")) throw new HttpError(409, "a YouTube upload for this episode is running; wait for it to finish")
+    try {
+      await forgetUpload(dir, item)
+    } catch (err) {
+      throw new HttpError(409, err instanceof Error ? err.message : String(err))
+    }
     ctx.send(res, 200, await detail(folder, dir))
     return true
   }

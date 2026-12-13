@@ -18,7 +18,9 @@ async function episodeFolder(): Promise<string> {
   return dir
 }
 
-function fakeYouTube() {
+/** `processing` is what videos.list reports on successive checks (the last value repeats). */
+function fakeYouTube(processing: string[] = ["succeeded"]) {
+  let checks = 0
   const calls: { url: string; method: string; body?: string; headers: Record<string, string> }[] = []
   let ids = 0
   const fetchImpl = (async (url: string | URL | Request, init?: RequestInit) => {
@@ -34,6 +36,10 @@ function fakeYouTube() {
       const total = Number(/\/(\d+)$/.exec(headers["content-range"]!)![1])
       if (end! + 1 < total) return new Response("", { status: 308, headers: { range: `bytes=0-${end}` } })
       return new Response(JSON.stringify({ id: `vid${u.slice(-1)}` }), { status: 200 })
+    }
+    if (u.includes("/youtube/v3/videos?")) {
+      const status = processing[Math.min(checks++, processing.length - 1)]
+      return new Response(JSON.stringify({ items: [{ processingDetails: { processingStatus: status }, status: { uploadStatus: status === "succeeded" ? "processed" : "uploaded" } }] }), { status: 200 })
     }
     if (u.includes("thumbnails/set")) return new Response("{}", { status: 200 })
     if (u.includes("/captions")) return new Response(JSON.stringify({ id: "cap1" }), { status: 200 })
@@ -73,6 +79,39 @@ describe("youtube upload", () => {
       const again = fakeYouTube()
       await uploadEpisodeFolder(dir, () => {}, { fetchImpl: again.fetchImpl })
       assert.equal(again.calls.filter((c) => c.url.includes("uploadType=resumable")).length, 0)
+    } finally {
+      process.env = old
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+
+  test("a Short gets its vertical cover only after YouTube has processed it; a timeout is recorded and retried", async () => {
+    const old = { ...process.env }
+    Object.assign(process.env, { GOOGLE_CLIENT_ID: "cid", GOOGLE_CLIENT_SECRET: "sec", YOUTUBE_REFRESH_TOKEN: "rt" })
+    const dir = await mkdtemp(join(tmpdir(), "yf-short-"))
+    await writeFile(join(dir, "short.mp4"), Buffer.alloc(1000, 2))
+    await writeFile(join(dir, "cover.jpg"), Buffer.from("vertical"))
+    await writeFile(join(dir, "youtube.json"), JSON.stringify({ titles: ["T"], description: "D", tags: ["a"], categoryId: "27", short: { title: "S", description: "SD", hashtags: [] } }))
+    try {
+      // the first run gives up while YouTube is still processing: the error is kept, nothing is set
+      const slow = fakeYouTube(["processing", "processing", "processing"])
+      const first = await uploadEpisodeFolder(dir, () => {}, { fetchImpl: slow.fetchImpl, only: "short", pollMs: 1, processingTimeoutMs: 0 })
+      assert.equal(first.short?.id, "vid1")
+      assert.ok(first.shortThumbnail && "error" in first.shortThumbnail && /still processing/.test(first.shortThumbnail.error))
+      assert.equal(slow.calls.filter((c) => c.url.includes("thumbnails/set")).length, 0)
+
+      // the next run does not upload the Short again; it waits for "succeeded", then sets cover.jpg on the Short
+      const yt = fakeYouTube(["processing", "succeeded"])
+      const rec = await uploadEpisodeFolder(dir, () => {}, { fetchImpl: yt.fetchImpl, only: "short", pollMs: 1 })
+      assert.equal(yt.calls.filter((c) => c.url.includes("uploadType=resumable")).length, 0)
+      const order = yt.calls.map((c) => (c.url.includes("/videos?") ? "check" : c.url.includes("thumbnails/set") ? "set" : "")).filter(Boolean)
+      assert.deepEqual(order, ["check", "check", "set"])
+      assert.ok(yt.calls.find((c) => c.url.includes("thumbnails/set"))!.url.includes("videoId=vid1"))
+      assert.ok(rec.shortThumbnail && "setAt" in rec.shortThumbnail && rec.shortThumbnail.file === "cover.jpg")
+
+      const again = fakeYouTube(["succeeded"])
+      await uploadEpisodeFolder(dir, () => {}, { fetchImpl: again.fetchImpl, only: "short", pollMs: 1 })
+      assert.equal(again.calls.filter((c) => c.url.includes("thumbnails/set")).length, 0)
     } finally {
       process.env = old
       await rm(dir, { recursive: true, force: true })
