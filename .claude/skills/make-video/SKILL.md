@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Makes one finished 8-10 minute YouTube episode with three approval gates - Claude researches 5 data-backed ideas (vidIQ outliers, search demand, trends) and the user picks one; the user approves a one-screen story Claude invents from it and its Lemo-Opuscar style; then approves a 20-30 second pilot at final quality (made in under an hour) before Claude makes the full film (Opuscar scenes, Blender set pieces, HyperFrames edit), Short and thumbnails. Independent critic agents check the idea, story, script and film for AI slop. The channel's locked narrator voices it; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "next episode", "continue episode 12" / "voice is in", or "review episode 12" / "how did episode 12 do".
+description: Makes one finished 8-10 minute YouTube episode with three approval gates - Claude researches 5 data-backed ideas (vidIQ outliers, search demand, trends) and the user picks one; the user approves a one-screen story Claude invents from it and its Lemo-Opuscar style; then approves a 20-30 second pilot at final quality (made in under an hour) before Claude makes the full film (Opuscar scenes, Blender set pieces, HyperFrames edit), Short and thumbnails. Independent critic agents check the idea, story, script and film for AI slop. The channel's locked narrator voices it; the episode kit runs QC and builds the upload folder. Also makes a Short on its own (the daily Short). Use when the user types "/make-video", "/make-video <subject>", "/make-video short", "make a video", "make a Short", "today's Short", "next episode", "continue episode 12" / "voice is in", or "review episode 12" / "how did episode 12 do".
 ---
 
 # /make-video: one 8-10 minute episode
@@ -52,7 +52,7 @@ Use these; do not improvise with generic defaults.
 | 2 Story | WebSearch / web-fetch for sources; `vidiq_video_transcript` or `agent-reach` subtitles (what the top videos already say); `/lemo-opuscar:lemo-opuscar` to list styles; critic **idea-critic** |
 | 3 Packaging + script | `write-script` (sections 2-4), `youtube-scriptwriting` (`references/hooks.md`, `retention.md`), `antislop-copywriting`; vidIQ `vidiq_score_title`; `npm run kit -- check N`; critic **idea-critic** |
 | 4 Voice | VoiceStudio (MCP `voicestudio` or HTTP on `127.0.0.1:3900`), profile `71a4ba00` locked; `npm run kit -- voice N --recorded` |
-| 5-6 Film | `/lemo-opuscar:lemo-opuscar` (scenes in the style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-core`, `gsap-timeline`, `gsap-plugins`, `motion-design` (motion); `threejs-*`, `r3f-postprocessing` (3D in the edit); `dataviz` (charts); `librosa-audio` (beats); `opus-video-prompts`, `.agent/skills/motion-craft/SKILL.md` (technique ideas); `web-design-guidelines`, `design-taste-frontend`, `antislop` (layout, type, tells); `ffmpeg`; `npm run kit -- film-check`; critic **film-critic** |
+| 5-6 Film | `/lemo-opuscar:lemo-opuscar` (scenes in the style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-core`, `gsap-timeline`, `gsap-plugins`, `motion-design` (motion); `threejs-*`, `r3f-postprocessing` (3D in the edit); `dataviz` (charts); `librosa-audio` (beats); `earshot`, `real-sound`, `openverse` (real sound effects, music, listening; `film.md` section 8); `opus-video-prompts`, `.agent/skills/motion-craft/SKILL.md` (technique ideas); `web-design-guidelines`, `design-taste-frontend`, `antislop` (layout, type, tells); `ffmpeg`; `npm run kit -- film-check`; critic **film-critic** |
 | 6 Thumbnails | the film's own scenes (Blender Cycles or HyperFrames still); `unslop`; vidIQ `vidiq_score_thumbnail`, `vidiq_similar_thumbnails` |
 | 7 Finish | `npm run kit -- finish N` |
 | 9 Review | vidIQ `vidiq_user_channels`, `vidiq_channel_analytics` (the channel's own numbers) |
@@ -71,9 +71,60 @@ Read `docs/channel.md` first, every time.
   `Approved:` line -> 4 (the pilot's voice) then 5; no `audio/` -> 4 (the rest of the voice); no
   `final/video.mp4` -> 6; no `finish.json` -> 7.
 - **New**: `npm run kit -- new` (prints the episode number and folder).
+- **A Short on its own** when the user says "short", "make a Short" or "today's Short": the section below, not
+  steps 1-8.
 
 **Three gates where you stop and wait**: the idea (1), the story and style (2), the pilot (5). Nothing after a gate
 starts before the user says yes. Each gate loops as long as the user wants.
+
+## A Short on its own (the daily Short)
+
+The posting plan (`docs/channel.md` section 5): one Short a day, and from the second week one long episode a week.
+A Short is about 3-4 hours of work at our bar, so every day's Short gets the same care as a long film's: its own
+find, its own script, its own shots. Never a template with the words swapped. Each one is its own episode folder
+(`npm run kit -- new`), with `"format": "short"` in `script.json`.
+
+1. **Ideas, a week at a time (gate 1).** Once a week, propose 7-10 Short ideas (`references/ideas.md` signals,
+   `references/shorts.md` Rules 1-3: crowding count, the channel promise, a hook pattern each, at least 3 patterns
+   across any 5 in a row). **idea-critic** ("ideas" mode) first. The user picks and orders them; save the list to
+   `studio/SHORTS-QUEUE.md` (each line: the idea, its hook pattern, crowding count, the date picked, and the episode
+   number once made). On a day with no picked idea left, stop and ask. Recheck the crowding count on the day
+   (Rule 1): a topic that crowded up since is skipped.
+   From the second week, 2-3 of the week's Shorts come from that week's long episode (another part of the same
+   story, its world and facts reused, its own hook and ending); each is still its own Short-only episode.
+2. **Script and style (gate 2).** The find (`references/story.md` Part A step 3, for one detail), `FACTS.md`, then
+   the script with `write-script` (sections 2-4: `docs/voice.md`, competing hooks and last lines, the cut pass, the
+   cold read) and `references/shorts.md` Rules 3-5. `script.json`:
+   ```json
+   { "format": "short", "title": "the Short's title", "style": "<the Opuscar style>", "structure": "short",
+     "musicMood": "...", "targetDurationSec": 30,
+     "shortScript": { "title": "...", "hookPattern": "<number and name>", "narration": "55-90 words", "visualCue": "..." },
+     "description": "one or two plain sentences", "sources": [{ "title": "...", "url": "https://..." }] }
+   ```
+   `VISUALS.md` with a picture for every sentence, `kit check N` until OK, **idea-critic** ("script" mode) until
+   PASS. Show the script, its hook pattern and its crowding count, and ask the Opuscar style (recommend the one the
+   recent Shorts used: one look across the week reads as one channel). Loop until approved; write `Approved:
+   <date>` and the style at the end of `VISUALS.md`.
+3. **Voice.** Step 4 for the Short only: three takes of `voice/short.wav` from the locked narrator, keep the best,
+   then `npm run kit -- voice N --recorded`.
+4. **Film (gate 3).** Step 6.5 (the Short) with `references/film.md` and Rule 4; keep the week's look, and reuse props and
+   Blender files from earlier episodes where they fit (`studio/episode-*/film/`). `kit film-check <short.mp4> --vertical`, **film-critic** (Short mode) until
+   PASS. Send it to the user (SendUserFile, display "render") and ask: go ahead, or what to change. This Short is
+   the pilot; loop until approved.
+5. **Finish.** `youtube.json` needs only `short` (title, description, at most 2 hashtags) and `madeWith`;
+   `npm run kit -- finish N` builds the upload folder with `short.mp4` and its sheet. Add a row to the log in
+   `docs/channel.md`, start `RESULTS.md` (Rule 8), and hand back as step 8 (`npm run kit -- upload N` uploads just
+   the Short, as private; the user runs it). Once a long episode exists, say which one to set as the Short's
+   **Related video**.
+6. **After 48 hours and 7 days**: step 9.4 for each Short. After 10 Shorts, rank the hook patterns (Rule 8) and
+   tell the user what the numbers say about Shorts versus long episodes.
+
+## The nightly Short (unattended, in the cloud)
+
+A Claude cloud scheduled task makes one Short a night with no gates: `references/night.md` is the whole procedure
+(design: `docs/nightly-shorts.md`). The user approves the week's ideas in Drive (`YouTube Factory/queue/
+SHORTS-QUEUE.md`); in the morning `npm run kit -- morning` imports the night's folder, adds the locked narrator and
+builds the upload folder; the user watches and uploads.
 
 ## 1. Ideas backed by data (gate 1)
 
@@ -160,7 +211,7 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
    `npm run kit -- film-check studio/episode-N/final/video.mp4` and **film-critic** on the whole film until PASS.
    Keep it 16:9.
 5. **Short** (read `references/shorts.md` first): the same world, 9:16 1080x1920, soundtrack `audio/short.mp3`
-   (or `.wav`), timings and big captions from `voice.json` `shortWords` (`references/film.md` section 7), 20-35 s
+   (or `.wav`), timings from `voice.json` `shortWords`, no burned-in subtitles (`references/film.md` section 7), 20-35 s
    (40 s ceiling unless a written reason), frame 1 already moving and the spoken hook at 0.0 s (Rule 4), a
    complete mini-story whose last line loops into the first -> `final/short.mp4`;
    `kit film-check <path to short.mp4> --vertical`; **film-critic** (Short mode).
@@ -186,7 +237,8 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
    Put the credits from `licences.json` (CC-BY assets, music) at the end of `summary`.
 2. `npm run kit -- finish N`. It runs QC and builds `output/episode-N-<slug>/`. If QC fails, fix and run it again.
 3. Add this episode's row to the log in `docs/channel.md` (title kind, story, opening, ending, look, format, and
-   the Short's hook pattern number and crowding count).
+   the Short's hook pattern number and crowding count). Add the script's 2-3 best lines to `docs/voice.md`, each
+   with the flat version you avoided.
 4. Start `studio/episode-N/RESULTS.md` for the Short (`references/shorts.md` Rule 8): hook pattern, length,
    crowding count at publish time, and empty rows for the 48-hour and 7-day numbers.
 
@@ -199,7 +251,8 @@ check), and:
 > titles, if Studio offers title tests), pin the comment, add the end screen (last 5-20 s) pointing at the closest
 > earlier episode, and set the Short's **Related video** to this episode.
 > Both uploads are set to Made for Kids = No; keep comments on.
-> One or two episodes a week is plenty; a flood of uploads is itself a mass-production signal.
+> The plan is one long episode a week plus one Short a day (`docs/channel.md` section 5); more than that is itself
+> a mass-production signal.
 > About a week after it goes public, say "review episode N" and I will read its numbers into the next one.
 
 **Never run `kit upload` yourself.** If upload says YouTube is not connected, the one-time sign-in is the
@@ -221,7 +274,7 @@ Only for an episode that is public. Tell the user the credits first (each vidIQ 
    Studio, hook pattern, length, crowding count) and apply its thresholds to the next Short.
 
 ## Rules that always hold
-- Episodes are 8-10 minutes unless the user asks for another length. Free tiers only (vidIQ credits: say what you
+- Episodes are 8-10 minutes unless the user asks for another length; a Short on its own is 20-35 s (40 s ceiling). Free tiers only (vidIQ credits: say what you
   spent). Never print, ask for or commit secrets (`.env`).
 - Never commit `studio/`, `output/`, `images/`, `data/`, the top-level `references/`, `voice-samples/`.
 - Stop at the three gates and never start what comes after a gate before the user says yes.

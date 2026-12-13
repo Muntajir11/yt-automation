@@ -52,7 +52,7 @@ if there is one) and what is new for this story. Then:
   must read at a glance.
 - **Camera language**: lens feel (wide for scale, long for intimacy), the default move (slow push, drift, orbit),
   when the camera is allowed to cut hard.
-- **Sound palette**: the score's instruments and mood per act, the ambience of each place, the family of effects.
+- **Sound palette**: the ambience of each place and the family of effects (no background music, section 8).
 - **Signature detail**: one thing only this film has (a recurring counter, a texture, a transition, a light), and
   not the signature of the last episode.
 
@@ -143,24 +143,32 @@ list of generated-look tells applies to frames) and the `unslop` skill for thumb
   action; align to a grid; never centre everything; one accent colour for "look here".
 - **Reading time**: text settles before it is read and stays up at least 1.5 s + 1 s per 15 characters (Opuscar's
   `core/render/readcheck.mjs` prints no BAD). Nothing crosses text (stars, lines, particles, other labels).
-- **No burned-in captions in the main film** (the kit uploads `narration.srt` as closed captions). The Short has
-  big captions built from the word times in `audio/voice.json` `shortWords` (not the 5-word `short.srt` cues), 2-4
-  words at a time, centred in the upper-middle, never over the subject.
+- **No burned-in captions or subtitles, in the main film or in the Short** (the user, 2026-12-12; the kit uploads
+  `narration.srt` / `short.srt` as closed captions the viewer can turn on). Labels that name a thing (1-4 words, beside
+  it) are not subtitles and stay; `audio/voice.json` `shortWords` still times every picture and label.
 - For layout and type judgement, read `web-design-guidelines` and `design-taste-frontend` (spacing, hierarchy,
   contrast, alignment apply to frames too) and `hyperframes` → `references/captions.md`, `references/overlays.md`.
 
 ## 8. Sound: half the film
 
-- **Score** written or chosen for this film, changing with the acts; build cuts on its beats (`librosa-audio` for
-  beat times). Opuscar can make music (`deps music`, `$LIB/TECHNIQUE.md` §1) and HyperFrames' `references/sound.md`
+- **Real sound first** (installed globally, 2026-12-12):
+  - `earshot` skill and MCP server (CLI `earshot`): makes effects, foley and beds from public-domain recordings
+    (`earshot make "a wooden drawer closing" -o x.wav`, `earshot sfx` / `kit` for a film's effects), and listens for
+    you (`describe`, `match`, `find`, `realness`, `timeline`, `critique`): use it before saying how any audio sounds.
+  - `real-sound` skill: the full soundtrack pipeline from real licensed recordings (cue list from the picture,
+    sourcing, licence audit, a music edit on bar lines, a deterministic mix, QA, critics, master, credits). Its
+    `{{PY}}` is `C:\Users\munta\AppData\Roaming\uv\tools\earshot\Scripts\python.exe`.
+  - `openverse` skill: search Freesound, Wikimedia Commons and Jamendo for CC0 / CC BY recordings (free API, no key).
+  Code-synthesised effects (numpy) are the fallback only when none of these has the sound.
+- **No background music** (the user, 2026-12-12: "don't add any background music"). The soundtrack is the
+  narrator, the effects on every visible motion, and the ambience of the place. HyperFrames' `references/sound.md`
   covers sound design.
 - **Every visible motion has a sound**: whooshes on camera moves, impacts, clicks, rumbles; an ambience bed for
   every place (room tone, wind, the hum of space).
-- **Free sources only, licence recorded** in `licences.json`: music made with Opuscar (`deps music`), Freesound
-  CC0 (CC-BY with credit), Pixabay (tracks marked with Content ID can be claimed: avoid them). (The YouTube Audio
-  Library needs the user's sign-in: only if they download a track for you.)
-- **Mix**: the voice about 10 dB over the music, ducked under the voice; the full mix at -14 LUFS integrated, true
-  peak -1.5 dBTP (two-pass `loudnorm`; `film-check` fails above -1).
+- **Free sources only, licence recorded** in `licences.json`: earshot (free for any use), Freesound CC0 (CC-BY with
+  credit) via the `openverse` skill.
+- **Mix**: effects and ambience well under the voice (ambience about 20 dB under, effects peaking on their motion);
+  the full mix at -14 LUFS integrated, true peak -1.5 dBTP (two-pass `loudnorm`; `film-check` fails above -1).
 - **Silence is a tool**: one quiet beat before the biggest reveal.
 
 ## 9. Ending

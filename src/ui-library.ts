@@ -416,7 +416,7 @@ export const LIBRARY_JS = String.raw`
 
   function banner(i, extraIdle) {
     if (!i) return "";
-    if (i.state === "posted") return '<div class="lx-banner posted"><span>✓ ' + (i.item.indexOf("youtube") === 0 ? "Uploaded (private)" : "Posted") + (i.postedAt ? " · " + esc(when(i.postedAt)) : "") + '<br><small>Editing the text here no longer changes it; edit it on the platform.</small></span>' + (i.url ? '<a href="' + esc(i.url) + '" target="_blank" rel="noopener">Open ↗</a>' : "") + "</div>";
+    if (i.state === "posted") return '<div class="lx-banner posted"><span>✓ ' + (i.item.indexOf("youtube") === 0 ? "Uploaded (private)" : "Posted") + (i.postedAt ? " · " + esc(when(i.postedAt)) : "") + '<br><small>Editing the text here no longer changes it; edit it on the platform.</small></span>' + (i.url ? '<a href="' + esc(i.url) + '" target="_blank" rel="noopener">Open ↗</a>' : "") + (i.item.indexOf("youtube") === 0 ? '<button type="button" class="ghost sm" data-reupload="' + i.item + '">Re-upload...</button>' : "") + "</div>";
     if (i.state === "running") return '<div class="lx-banner running" style="display:block"><span>' + esc((i.progress && i.progress.message) || "Working") + " · " + ((i.progress && i.progress.percent) || 0) + '%</span><div class="lx-progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="' + ((i.progress && i.progress.percent) || 0) + '"><i style="width:' + ((i.progress && i.progress.percent) || 0) + '%"></i></div></div>';
     if (i.state === "processing") return '<div class="lx-banner processing"><span>' + esc(i.reason || "Processing") + "</span></div>";
     if (i.state === "interrupted") return '<div class="lx-banner interrupted"><span>' + esc(i.reason) + (i.error ? "<br><small>" + esc(i.error) + "</small>" : "") + "</span></div>";
@@ -513,6 +513,14 @@ export const LIBRARY_JS = String.raw`
       b.onclick = function () { var el = $(b.getAttribute("data-copy")); navigator.clipboard.writeText(el.value).then(function () { toast("Copied"); }, function () { el.select(); }); };
     });
     panel.querySelectorAll("[data-post]").forEach(function (b) { b.onclick = function () { startPost(b.getAttribute("data-post")); }; });
+    panel.querySelectorAll("[data-reupload]").forEach(function (b) {
+      b.onclick = function () {
+        var item = b.getAttribute("data-reupload");
+        // YouTube cannot replace a video's file: the new upload is a new private video, so the old one is deleted by hand first
+        if (!confirm("Re-upload this " + LONG[item] + " as a new private video?\n\n1. First delete the old one in YouTube Studio (Open, then Delete forever), so the channel has no duplicate.\n2. Then press OK: the upload record is cleared and the upload button comes back.\n\nThe old record is kept in upload-history.json.")) return;
+        api("/api/library/" + encodeURIComponent(S.folder) + "/reupload/" + item, { method: "POST", body: { confirm: true } }).then(function (d) { S.detail = d; renderPanel(); toast(LONG[item] + ": ready to upload again"); }).catch(function (e) { toast(e.message); });
+      };
+    });
   }
   function findDef(item, k) { return FIELDS[item].filter(function (d) { return d.k === k; })[0]; }
   function scheduleSave(el) { clearTimeout(S.timers[el.id]); S.timers[el.id] = setTimeout(function () { save(el); }, 800); var s = $("lx-saved"); if (s) s.textContent = "Editing..."; }

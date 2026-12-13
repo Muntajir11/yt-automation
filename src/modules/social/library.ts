@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs"
-import { readdir, readFile, stat } from "node:fs/promises"
+import { readdir, readFile, stat, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { outputRoot } from "../history/index.js"
 import type { UploadRecord } from "../youtube/uploader.js"
@@ -132,4 +132,22 @@ export async function episodeSummary(folder: string, jobs?: JobRegistry, root = 
 
 export async function uploadRecord(dir: string): Promise<UploadRecord> {
   return (await readJsonFile<UploadRecord>(join(dir, "upload.json"))) ?? {}
+}
+
+/**
+ * Forget one YouTube upload so the next press uploads a new copy (YouTube cannot replace a video's file).
+ * The forgotten entry is appended to upload-history.json; the long video takes its thumbnail and captions entries with it, the Short its cover.
+ * Deleting the old video on YouTube stays with the user.
+ */
+export async function forgetUpload(dir: string, item: "youtube_video" | "youtube_short"): Promise<void> {
+  const record = await uploadRecord(dir)
+  const keys: (keyof UploadRecord)[] = item === "youtube_video" ? ["video", "thumbnail", "captions"] : ["short", "shortThumbnail"]
+  const main = item === "youtube_video" ? record.video : record.short
+  if (!main) throw new Error("this one has not been uploaded, so there is nothing to re-upload")
+  const historyPath = join(dir, "upload-history.json")
+  const history = (await readJsonFile<unknown[]>(historyPath)) ?? []
+  history.push({ item, forgottenAt: new Date().toISOString(), record: Object.fromEntries(keys.filter((k) => record[k]).map((k) => [k, record[k]])) })
+  await writeFile(historyPath, JSON.stringify(history, null, 2), "utf8")
+  for (const k of keys) delete record[k]
+  await writeFile(join(dir, "upload.json"), JSON.stringify(record, null, 2), "utf8")
 }

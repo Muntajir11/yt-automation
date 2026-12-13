@@ -18,6 +18,8 @@ Your job: turn them into narration a viewer cannot stop watching, then save it w
   where most people mess up").
 
 ## 2. Plan before writing (a scratch note, not in the file)
+0. **Read `docs/voice.md`** (the narrator's real lines next to the flat versions) and write in that voice. Examples
+   of the voice work better than any rule below.
 1. **The promise.** If `studio/episode-N/PACKAGING.md` exists, its title and promise are fixed: the first line
    must start delivering exactly what the title asks, and the video must pay it off in full, late.
 2. **The misconception.** Name the wrong belief the viewer walks in with ("Pluto is farther, so it must be
@@ -45,12 +47,16 @@ Your job: turn them into narration a viewer cannot stop watching, then save it w
   longer scene. Sentence lengths vary; most stay under 20 words (it is read aloud, one idea per sentence).
 - **Show, don't announce.** Never "here's the twist", "it gets stranger", "the answer will surprise you". Just
   deliver the surprise.
+- **A scene, then why it matters.** After each scene, one or two sentences of what it means, spread through the
+  film (Ira Glass's anecdote-then-reflection). Never saved up as a summary at the end.
+- **Jokes carry the fact.** An absurd but true comparison, an understatement, a dry aside about what someone did.
+  A joke beside the content makes viewers remember less, so cut any joke that teaches nothing.
 - **Technical terms:** explain each once with an everyday comparison; at most three in total.
 - **Never repeat** a fact, phrase or number; after the first mention use a nickname.
 - **End** with the final reveal in the last 15 seconds, the question answered in one clear line, then one spoken
   line that hands off to a related idea. No wind-down, no moral, no slogan, no "like and subscribe".
 - **Facts:** use ONLY verified facts. Never invent numbers, dates, names or quotes.
-- **The Short** (`shortScript`) is its own 65-110 word mini-story: hook in the first line, one payoff, works
+- **The Short** (`shortScript`) is its own 55-90 word mini-story (`make-video/references/shorts.md` Rules 3-5): hook in the first line, one payoff, works
   without the main video (not a teaser).
 
 ### Banned: the tells of AI-written narration
@@ -67,13 +73,21 @@ Fix every one you find (sources: Wikipedia "Signs of AI writing"; Reuters Instit
 - identical sentence openings, and symmetrical sentence pairs;
 - colons, brackets and dashes in narration (TTS reads them badly): use full stops and commas.
 
-## 4. Three passes, then a cold read
-1. **Structure pass.** Check the beat links ("but"/"therefore"), the promise in line one, the payoff late, the
+## 4. Competing drafts, three passes, then a cold read
+0. **Competing drafts of the hard parts.** The hook (first 30 s, or a Short's first line), the midpoint turn and
+   the ending decide the video, and a model's first try is its most average one. Have two fresh subagents each
+   write their own version of those three parts, given only the plan, `FACTS.md` and `docs/voice.md` (not your
+   draft, not each other's). Keep the best version of each part, or the best lines from all three; never average
+   them. For a Short, only the hook and the last line.
+1. **Overwrite, then cut.** Write the first draft 20-30% long, then cut to length: every sentence with no fact, no
+   picture and no turn goes first. Cutting a full draft keeps the strongest lines; padding a thin one keeps the
+   weakest.
+2. **Structure pass.** Check the beat links ("but"/"therefore"), the promise in line one, the payoff late, the
    best surprise in the last 15 seconds.
-2. **Ear pass.** Read every section as the narrator will say it. Fix tongue-twisters, numbers, acronyms, anything
+3. **Ear pass.** Read every section as the narrator will say it. Fix tongue-twisters, numbers, acronyms, anything
    a TTS voice would stumble on, and any sentence you would not say out loud to a friend.
-3. **Tells pass.** Go through the banned list line by line.
-4. **Cold read.** Give a fresh subagent ONLY the draft, the title and this skill's sections 2-3 (not your reasoning),
+4. **Tells pass.** Go through the banned list line by line.
+5. **Cold read.** Give a fresh subagent ONLY the draft, the title and this skill's sections 2-3 (not your reasoning),
    and ask it to act as a viewer ready to swipe away: score each section 1-10 "would I keep watching?", name the
    exact line where attention drops, and list every banned tell it finds. Rewrite every section under 8 and fix
    every tell, then repeat the tells pass.

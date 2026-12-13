@@ -30,6 +30,8 @@ full procedure. The split:
   steps, on one folder, with no server or database:
   `new` -> `check N` (script rules) -> `voice N` (narration, captions, timings) -> `film-check <video>` -> `finish N` (QC + upload
   folder) -> `upload N` (private; **only the user runs it**).
+  A Short on its own (`/make-video short`, the daily Short) is an episode with `"format": "short"` in `script.json`:
+  only the Short is checked, voiced, finished and uploaded.
 
 ## Folders (generated media: never commit)
 
