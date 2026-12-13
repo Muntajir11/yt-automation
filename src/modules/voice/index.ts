@@ -997,7 +997,7 @@ export const voiceModule: FactoryModule = {
         }
 
         const short = await ctx.call<TtsProvider, TtsResult>("tts", (p) =>
-          p.synthesize({ text: normalizeForSpeech(script.shortScript.narration), voice, signal: ctx.signal }),
+          p.synthesize({ text: normalizeForSpeech(script.shortScript.narration), voice: (script.shortScript.speaker && script.voices?.[script.shortScript.speaker]) || voice, signal: ctx.signal }),
         )
 
         const mainMaster = await masterVoiceAudio(mainAudio, ctx.workDir, "main", ctx.signal)

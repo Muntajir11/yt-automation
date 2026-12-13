@@ -20,9 +20,10 @@ The weekly plan is `docs/long-form-pipeline.md`; `.claude/skills/make-video/SKIL
 - **Look**: one house Lemo-Opuscar style for at least 5 episodes (`/lemo-opuscar:lemo-opuscar`), Blender (headless
   scripts) only for set pieces, HyperFrames for the edit. No AI image or video generators; the user's Nano Banana
   pictures are references only.
-- **Voices: ElevenLabs** (the user's paid plan): the narrator is `ELEVENLABS_VOICE_ID`, characters are mapped in
-  `script.json` `"voices"` and speak sections marked `"speaker"`. With the key set, `kit voice N` uses ElevenLabs only
-  (no other voice mixed in). Never a clone of a real person's voice.
+- **Voices: ElevenLabs** (Starter plan): for now there is **no narrator**; every line is a character's (`"speaker"`
+  on each section and on `shortScript`), each with the ElevenLabs voice the user names, mapped in `script.json`
+  `"voices"`. Later the user clones their own voice and becomes the narrator (`ELEVENLABS_VOICE_ID`). With the key
+  set, `kit voice N` uses ElevenLabs only. Never clone anyone else's voice (the user's own clone is allowed).
 - **Daily ideas**: a cloud scheduled task researches at 06:00 IST into `G:\My Drive\YouTube Factory\ideas\`
   (Google Drive). **Daily numbers**: `npm run report` (YouTube Analytics, read-only).
 - **The user**: picks the idea, approves the script, the scenes and the pilot, watches the result, runs the upload.
@@ -70,7 +71,7 @@ metadata and upload code. The dashboard is still where the one-time "Connect You
 - Never print, ask for or commit secrets; `.env` is gitignored.
 - The user starts the dev server themselves (`npm.cmd run dev`). Do not start one; stop only processes you started.
 - pglite is single-process: `npm run cli` and `scripts/run-stage.ts` cannot run while the server runs.
-- Free tiers only. /make-video episodes are 8-10 minutes. Never clone a real person's voice; the narrator is a designed voice.
+- Free tiers only, except the ElevenLabs plan the user pays for. /make-video episodes are 8-10 minutes. Never clone anyone else's voice (the user's own clone is allowed).
 - YouTube uploads are always private. Instagram/Facebook posts are public and only go out after the user confirms
   them in the dashboard. Every upload or post is started by the user; never upload or post yourself.
 - Commit small and clearly; never commit generated media; do not push without asking.

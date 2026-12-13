@@ -168,8 +168,15 @@ export async function checkEpisode(id: number): Promise<{ doc: ScriptDoc; proble
   const problems = [...rules, ...scriptHabits(doc, topic.targetDurationSec)]
   const sourceCount = (raw.sources ?? []).filter((s) => s.title && s.url).length
   if (sourceCount < 2) problems.push(`only ${sourceCount} source(s) in "sources" (need at least 2 real pages the facts came from)`)
-  for (const s of new Set(doc.beats.map((b) => b.speaker).filter((s): s is string => !!s)))
+  const speakers = [...doc.beats.map((b) => b.speaker), doc.shortScript.speaker]
+  for (const s of new Set(speakers.filter((s): s is string => !!s)))
     if (!doc.voices?.[s]) problems.push(`speaker "${s}" has no voice: add it to "voices" in script.json (name -> ElevenLabs voice id)`)
+  // No narrator voice yet (every line is a character's): each section and the Short must say who speaks.
+  if ((process.env.ELEVENLABS_API_KEY ?? "").trim() && !(process.env.ELEVENLABS_VOICE_ID ?? "").trim()) {
+    const silent = doc.beats.filter((b) => !b.speaker).map((b) => `"${b.heading}"`)
+    if (silent.length) problems.push(`no narrator voice (ELEVENLABS_VOICE_ID is empty), so every section needs a "speaker": missing in ${silent.join(", ")}`)
+    if (!doc.shortScript.speaker) problems.push(`no narrator voice, so "shortScript" needs a "speaker" (a name in "voices")`)
+  }
   return { doc, problems }
 }
 
