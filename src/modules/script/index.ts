@@ -151,6 +151,8 @@ export interface ShortScript {
   estimatedDurationSec: number
   /** Why this Short needs a length outside 20-40 s (shorts.md Rule 5); lets the kit accept 25-300 words. */
   lengthReason?: string
+  /** Who speaks the Short (a name in `voices`); needed when there is no narrator voice. */
+  speaker?: string
 }
 
 export interface ScriptDoc {
@@ -638,6 +640,7 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
     visualCue: nonEmpty(rawShort, "visualCue"),
     estimatedDurationSec: Math.max(15, Math.round(countWords(shortNarration) / WORDS_PER_SEC)),
     ...(typeof rawShort.lengthReason === "string" && rawShort.lengthReason.trim() ? { lengthReason: rawShort.lengthReason.trim() } : {}),
+    ...(typeof rawShort.speaker === "string" && rawShort.speaker.trim() ? { speaker: rawShort.speaker.trim() } : {}),
   }
 
   const fullNarration = beats.map((b) => b.narration).join("\n\n")

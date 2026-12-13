@@ -46,7 +46,7 @@ and cannot load skills as a tool: they read the named skills' `SKILL.md` files (
 | 1 Ideas | the idea bank in Drive (`G:\My Drive\YouTube Factory\ideas\`); `yt-research` + `yt-ideation` (method); free sources: yt-dlp YouTube search and outliers, YouTube and Google autocomplete, Google Trends, WebSearch, `agent-reach` (Reddit, X, subtitles); vidIQ only as an optional extra; **idea-critic** |
 | 2 Packaging + script | **audience-psychologist** with `yt-packaging` (title + thumbnail pairs), the title study in `references/packaging.md`, `youtube-thumbnail` (3 concepts); `write-script`, `youtube-scriptwriting`, `antislop-copywriting`; `npm run kit -- check N`; **idea-critic** |
 | 3 Hooks | **audience-psychologist** |
-| 4 Voice | ElevenLabs through `npm run kit -- voice N` (narrator `ELEVENLABS_VOICE_ID`; characters in `script.json` `voices`) |
+| 4 Voice | ElevenLabs through `npm run kit -- voice N` (each character's voice in `script.json` `voices`; a narrator only once `ELEVENLABS_VOICE_ID` is set) |
 | 5-7 Scenes, pilot, film | **director**; `/lemo-opuscar:lemo-opuscar` (the house style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-*`, `motion-design`; `earshot`, `real-sound`, `openverse` (sound); `ffmpeg`; `npm run kit -- storyboard N`, `npm run kit -- film-check`; the claude-artifacts tools (the storyboard page); **film-critic** |
 | 8 Shorts, thumbnails | **audience-psychologist** (picks and hooks); the film's own scenes re-rendered 9:16; `youtube-thumbnail` (the Nano Banana prompts the user runs, then Claude adds the words; the Short cover too) |
 | 9 Finish | `npm run kit -- finish N` |
@@ -54,7 +54,7 @@ and cannot load skills as a tool: they read the named skills' `SKILL.md` files (
 
 **Never** use AI image or video generators for the film (vidIQ `vidiq_generate_*`, `vidiq_image_generate`, Blender
 MCP `generate_*`, any paid generator). The user's Nano Banana pictures are references only, never on screen.
-Voices: ElevenLabs stock or designed voices only (the user's choice, 2026-12-13); never a clone of a real person.
+Voices: ElevenLabs voices the user names for each character (2026-12-13); no clone of anyone else's voice (the user's own clone, once they make it, is allowed).
 
 ## 0. Start, resume or review
 
@@ -94,8 +94,8 @@ About 45-60 minutes with the user.
    the biggest reveal at the end), checked against the last 3 episodes in `docs/channel.md`. Ask for the user's own
    input (an opinion, a doubt, a line) and put it in their words.
 3. **The script** (`references/story.md` Part B): every fact in `FACTS.md` with its source; `script.json`
-   (`targetDurationSec` 570, 1,300-1,450 words, connected sentences in the narrator's character); a character's line
-   is its own section with `"speaker": "<name>"` (same `heading` as the scene), and `"voices"` maps each character to
+   (`targetDurationSec` 570, 1,300-1,450 words, connected sentences); **for now there is no narrator: every line
+   is spoken by a character**, so every section has `"speaker": "<name>"` and so does `shortScript` (same `heading` as the scene), and `"voices"` maps each character to
    an ElevenLabs voice id; `VISUALS.md` (a picture for every sentence, the pilot's lines marked `PILOT`);
    `kit check` until OK; **idea-critic** ("story", then "script" mode) until PASS.
 Show the whole script; loop on the user's changes; add `Approved: <date>` and their input to `STORY.md`.
@@ -109,7 +109,11 @@ the user anything that changes the story.
 ## 4. Voices (ElevenLabs)
 
 `npm run kit -- voice N`: with `ELEVENLABS_API_KEY` set, ElevenLabs is the only engine (no other voice is mixed in;
-a failure stops the run). The narrator is `ELEVENLABS_VOICE_ID` (`ELEVENLABS_MODEL`: `eleven_multilingual_v2`, or
+a failure stops the run). **Right now there is no narrator**: every section is a character's (`speaker`), each
+voiced with the ElevenLabs voice the user named for that character (`voices`: name -> voice id; look the id up
+from the name with the ElevenLabs API `GET /v1/voices`); `kit check` refuses a section or Short without one. Later
+the user clones their own voice and becomes the narrator: that voice id goes in `ELEVENLABS_VOICE_ID`, and
+sections without a `speaker` are then narrated (`ELEVENLABS_MODEL`: `eleven_multilingual_v2`, or
 `eleven_v3` for the most expressive read); characters use `script.json` `voices`. The kit masters to -14 LUFS and
 times every word into `audio/voice.json`. Listen-check with earshot (`describe` on two sections: same voice, no
 artefacts) and transcribe a section to confirm every word. The film is cut to these timings.
@@ -207,7 +211,7 @@ swiped away) when it would settle a question.
 - Stop at the three gates (script, scenes, pilot) and never start what comes after a gate before the user says yes.
 - One house Opuscar style for at least 5 episodes; a change of style is the user's call.
 - Sections 1 and 2 of `docs/channel.md` are the user's: propose a change, never make it alone.
-- Never clone a real person's voice. Never a realistic human face on screen (robots and avatars instead).
+- Never clone anyone else's voice (the user's own cloned voice is allowed). Never a realistic human face on screen (robots and avatars instead).
 - No AI image or video generators for the film. Only assets and music whose licence allows a monetised video,
   recorded in `licences.json`. No background music, no burned-in subtitles (part labels are fine).
 - Every number, name, date and quote in the script has a row in `FACTS.md` with its source. No row, no line.

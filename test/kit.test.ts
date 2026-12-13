@@ -119,7 +119,20 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       await writeFile(join(ep.dir, "script.json"), JSON.stringify(withCast))
       assert.match((await checkEpisode(ep.id)).problems.join("\n"), /speaker "Rook" has no voice/)
       await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...withCast, voices: { Rook: "voice_rook" } }))
+      // No narrator voice: every section and the Short must name a speaker.
+      delete process.env.ELEVENLABS_VOICE_ID
+      process.env.ELEVENLABS_API_KEY = "test-key"
+      const noNarrator = (await checkEpisode(ep.id)).problems.join("\n")
+      assert.match(noNarrator, /every section needs a "speaker": missing in "Part 1"/)
+      assert.match(noNarrator, /"shortScript" needs a "speaker"/)
+      const allCast = { ...withCast, beats: sections.map((b) => ({ ...b, speaker: "Rook" })), shortScript: { ...script.shortScript, speaker: "Rook" }, voices: { Rook: "voice_rook" } }
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify(allCast))
       assert.deepEqual((await checkEpisode(ep.id)).problems, [])
+      process.env.ELEVENLABS_VOICE_ID = "narrator"
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...withCast, voices: { Rook: "voice_rook" } }))
+      assert.deepEqual((await checkEpisode(ep.id)).problems, [])
+      delete process.env.ELEVENLABS_VOICE_ID
+      delete process.env.ELEVENLABS_API_KEY
       const voiced: (string | undefined)[] = []
       const castFake: TtsProvider = {
         async synthesize(req) {
