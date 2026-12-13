@@ -103,7 +103,7 @@ one backdrop (the same starfield, the same paper) under every shot; a label or w
 of every frame ("Diagram, not to scale", a scale bar that measures nothing); the narration's sentence written
 along the bottom of the main film; words on screen where the thing itself should be drawn; a frame where only one
 small thing moves while everything else waits. Also read the `antislop` skill (it is about UI, but its
-list of generated-look tells applies to frames) and the `unslop` skill for thumbnails and title cards.
+list of generated-look tells applies to frames) and the `unslop` skill for on-screen title cards and labels (thumbnails: the `youtube-thumbnail` skill).
 
 ## 6. Blender (set pieces and 3D worlds)
 

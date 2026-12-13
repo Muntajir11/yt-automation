@@ -4,14 +4,28 @@ The title and thumbnail decide whether anyone watches; the opening must deliver 
 them **before the script**, from the approved story.
 
 ## Title (3 candidates, pick one)
-- Under 60 characters; the search phrase people actually type (from `ideas.md` research) near the front.
-- A curiosity gap the video truly pays off. Never a reveal the video does not deliver.
-- Specific beats vague: a number, a name, a place. No clickbait words with nothing behind them ("SHOCKING",
-  "INSANE"), no all caps, no emoji.
-- Check a candidate's competition with `vidiq_score_title` and `vidiq_youtube_search` (is there already a video
-  with this exact title?).
-- The 3 candidates are 3 different kinds of title (`docs/channel.md` section 2), and the chosen one is not the
-  kind the last two episodes used. A row of "How..." and "Why..." titles reads as one template.
+
+Titles are studied, not guessed. Before writing any:
+1. **Study what wins on this topic now**: pull the top 30-50 videos for the topic and its neighbours (yt-dlp
+   `ytsearch50:` and the outliers from `ideas.md`), sort by views per subscriber, and write down the 10 best titles
+   with their numbers. Name the pattern each uses (a number with stakes, a contradiction, "the reason why", a
+   person's turn, a "what if" with real scale, an impossible-sounding fact) and which patterns are already
+   overused on this topic.
+2. **Write 10-15 candidates** across at least 5 patterns from `.claude/skills/youtube-thumbnail/references/thumbnail-ctr-guide.md`
+   ("High-CTR Title Formulas"), the `yt-packaging` skill and `docs/knowledge/audience.md` (curiosity gap section),
+   then cut to 3 of 3 different kinds.
+3. **Score each of the 3**, and show the scores:
+   - under 50 characters, with the hook in the first 40 (mobile cuts the rest);
+   - the search phrase people really type (autocomplete, `ideas.md`) near the front, when the video can be found
+     by search; a browse title may trade search words for curiosity;
+   - a curiosity gap the video truly pays off, never a reveal it does not deliver (YouTube compares the title with
+     the video and suppresses misleading ones);
+   - specific beats vague: a number, a name, a place; no "SHOCKING", "INSANE", all caps or emoji;
+   - it does not repeat the thumbnail's words (the information split rule): the title and thumbnail together say
+     more than either alone;
+   - no video already has this exact title (yt-dlp search); vidIQ `vidiq_score_title` too when it has credits.
+- The chosen one is not the kind the last two episodes used (`docs/channel.md`); a row of "How..." and "Why..."
+  titles reads as one template. The **audience-psychologist** proposes and judges them.
 
 ## Thumbnail (3 concepts for YouTube's Test & Compare)
 - **One dominant subject** (a character, planet, object or place) showing emotion or scale, filling 40-60% of
@@ -26,15 +40,20 @@ them **before the script**, from the approved story.
 - **High contrast**, at most 3 main colours, no YouTube red/white/black as the main colours; leave the bottom-right
   corner empty (the player puts the length there).
 - **Never a realistic likeness of a real person.**
-- **Made from the film**: rendered from the film's own world (the Blender scene in Cycles, or the HyperFrames
-  scene), so the thumbnail and the video match. No AI images.
+- **Made with the `youtube-thumbnail` skill**: it writes three concepts and a ready Gemini / Nano Banana prompt
+  for each (the episode's robot or avatar as the face, no text in the image); the user generates them into
+  `studio/episode-N/thumbs-src/`, then Claude adds the words with Pillow. The thumbnail must show what the film
+  shows (same characters, same world), so the click is paid off. A frame rendered from the film (Blender or
+  HyperFrames) is the fallback when the user prefers it.
 - **The same three are different ideas**, not three crops of one image: for example the subject close up, the
   scale shot, the moment of conflict.
 - **Not the last thumbnail again**: look at the last 3 episodes' thumbnails (`output/episode-*/thumbnail.jpg`)
   next to the new ones. The same layout with a new object is a template; change the composition, not only the
   subject.
-- Judge them with the `unslop` skill (spacing, colour, type, no generated-look tells) and `vidiq_score_thumbnail`.
-  Compare against the niche with `vidiq_similar_thumbnails`: ours must stand out in that grid, not blend in.
+- Judge them with the `youtube-thumbnail` skill's synergy check and mobile check (`references/ab-variants.md`), and
+  against the niche: put the three next to the top 10 thumbnails for the topic (from the title research; their
+  images are at `https://i.ytimg.com/vi/<id>/hqdefault.jpg`) at 320 px wide. Ours must stand out in that grid, not
+  blend in. vidIQ `vidiq_score_thumbnail` too when it has credits.
 - Output: 1280x720 JPG under 2 MB -> `final/thumbnail.jpg`, `thumbnail-b.jpg`, `thumbnail-c.jpg`. Look at each at
   320 px wide before delivering.
 
