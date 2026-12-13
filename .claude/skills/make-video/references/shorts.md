@@ -26,9 +26,16 @@ long film is unchanged. Where this section and the rules below disagree, this se
   is a free CC0 blocky character (Kenney's blocky characters or a CC0 one on Poly Pizza; recorded in
   `licences.json`), never an avatar ripped from Roblox (Roblox's design and terms). Other kids and adults are the
   same kind of model, recoloured. Ask the user before downloading any model.
-- **The look**: 9:16, a new shot every 1-3 s. AI-generated images are allowed in these Shorts (the user,
-  2026-12-14: "it can be ai generated no issue, whichever is fastest"); the weekly long film keeps the no-generator
-  rule. Free tools only.
+- **The look**: 9:16, a new shot every 1-3 s. The workflow (the user, 2026-12-14):
+  1. **Blender for the 3D modelling** (headless scripts, `blender/shot_template.py` as the starting point): the
+     blocky hero and side cast (built from boxes, rigged at the joints, reused across Shorts), props and each
+     world's set, exported as `.glb` to `film/short/models/`.
+  2. **Three.js for the animation** (the `threejs-*` skills), inside a HyperFrames composition (`hyperframes`):
+     load the `.glb` files, pose and move the characters, the camera moves and cuts, lights and effects, all driven
+     by the composition's clock so every frame renders the same. HyperFrames adds the word captions and the sound,
+     and renders `final/short.mp4`.
+  AI-generated images are allowed for skies and far backdrops (the user: "it can be ai generated no issue"); the
+  weekly long film keeps the no-generator rule. Free tools only.
 - **Word captions on** (overrides Rule 4 and `references/film.md` section 7 for these Shorts): big white words, one
   at a time, centred in the frame, timed from `voice.json` `shortWords`.
 - **Length depends on the story** (overrides Rule 5's 20-35 s): their hits run 106-145 s; use what the story needs
