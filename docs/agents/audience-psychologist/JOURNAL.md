@@ -2,4 +2,35 @@
 
 One entry per run, newest first: what it did, what it decided and why, what it was unsure about, what it learned.
 
-(No runs yet.)
+### 2026-12-13 21:32 - episode 22 - hooks
+Did: wrote `studio/episode-22/HOOKS.md`: the first 30 s checked against pair A, 18 named re-hooks with timecodes
+(speech at 2.5 w/s, 8:12 of speech), the ending, 7 Shorts plus one held back, and VISUALS.md mismatches for the
+director. script.json not edited. Read audience.md, channel.md, packaging.md, shorts.md, hooks.md, retention.md,
+antislop-copywriting (the opening rules); NOTES.md is empty. No tools (no vidIQ, no crowding search).
+Decided and why: only 2 line fixes go in. C1: KESTREL said "asking to be let in", which contradicts line 1 and the
+title and uses up Mara's 2:36 turn. C2: "Ask him" -> "Ask me", because "him" had no clear referent at the 3:00 re-hook. C3, the
+closing "you" question card, goes back to the user (channel.md section 1 bans "you" questions; audience.md 8 says
+end soon after the payoff). No other line changes: the script already turns every 25-55 s, and the big ones
+fall at ~3:00 and ~6:00. The coffee gag sits on the 0:30 Intro check. I fixed it with an on-screen clock counting
+to 03:17, not a cut, so the user's joke stays. Shorts: the ones that reveal the doubles run late in the week. The
+queue twist is held for week 2 so the Shorts do not give away the ending.
+Unsure about: the real voiced length (ElevenLabs may run under 8 min); whether the coffee-gag clock is enough to
+hold 0:30 (settled by the Intro key moment after upload); Rule 3 hook patterns fit fiction loosely; trope crowding
+not searched.
+Learned: none (no numbers yet).
+
+### 2026-12-13 - episode 22 - packaging
+Did: 3 title + thumbnail pairs and the promise in `studio/episode-22/PACKAGING.md`, no Locked line. Read
+audience.md, channel.md, packaging.md, yt-packaging and youtube-thumbnail SKILL.md (with ab-variants and the
+title-formula table), antislop-copywriting; NOTES.md is empty.
+Decided and why: title kinds avoid ep 20 and 21 (channel.md section 2): "The X that Y", number first, and a new kind
+(a line from the film, quoted). Recommended A, the quoted warning, because it is a contradiction the viewer can say
+(audience.md 2) and is paid off in the first 5 s (audience.md 6). No titles end in a question (vendor 0.82x signal,
+weak). Thumbnail text adds what the title does not say (information split). Suffix "| Sci-Fi Short Film" so the
+fiction is labelled. Kept the second station out of all packaging so the 6-minute turn stays a surprise.
+Unsure about: timecodes are guesses until the script exists; whether "arrived 11 minutes early" (B) reads as a
+promise the twist breaks; whether faces on avatars help CTR (vendor data only). Settled by the hooks pass and by a
+Test & Compare run.
+Learned: none (no numbers yet).
+
+(Earlier runs: none.)
