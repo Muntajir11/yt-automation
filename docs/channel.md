@@ -61,7 +61,13 @@ bridge, classroom HEPA filters) and are not models for anything.
 | 20 | I Went Light Speed. A Cat Was Faster. | a person did a thing (first person), with a twist | a scale made physical, with a comic button (the user's cat) | the premise stated in line 1 ("At light speed, ...") | a gag: a cat bites the astronaut, he yells (bleeped), it runs off into the universe | three.js 3D, all procedural; narrator + IndexTTS 2.5 for the yell | Short only, 20 s (hook pattern 9, crowding red ~6: the user's own topic) | finished, not uploaded |
 | 21 | The First Light Bulb Was a Jar of Nothing | a claim (the reveal, stated) | invent-it chain (naive version, its flaw, the fix, the name: the user's reference Short); shares the chain with ep 19, user-requested, so no chain for the next three Shorts | an object moving at frame 1 (a carbon thread already warming) with a "you" command | a name explained ("a glass jar of nothing"), fading into the opening's dark for the loop | Lemo-Opuscar 2.5D Pixel Art (Opuscar only); no music, part labels only | Short only, 15 s (the user's cap; hook pattern 1, crowding green 1) | finished, not uploaded |
 
-## 4. What the numbers taught us (added by "review episode N", step 9)
+## 4. What the numbers taught us (the daily review, `references/review.md`)
+
+### Rules from the numbers (followed by `/make-video` and the idea research; each with its evidence and date)
+
+None yet.
+
+### Review notes
 
 No public long-form numbers yet (2026-12-11). One entry per review, newest first:
 

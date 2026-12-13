@@ -26,7 +26,7 @@ need from them and stop.
 
 | Step | Read |
 |---|---|
-| Every episode, first | `docs/channel.md`, `docs/long-form-pipeline.md` |
+| Every episode, first | `docs/channel.md` (section 4: the rules from the numbers), `docs/long-form-pipeline.md` |
 | 1 Ideas | `references/ideas.md` |
 | 2 Packaging | `references/packaging.md`, `docs/knowledge/audience.md` |
 | 2 Story, script | `references/story.md`, `docs/voice.md` |
@@ -47,7 +47,7 @@ need from them and stop.
 | 5-7 Scenes, pilot, film | **director**; `/lemo-opuscar:lemo-opuscar` (the house style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-*`, `motion-design`; `earshot`, `real-sound`, `openverse` (sound); `ffmpeg`; `npm run kit -- storyboard N`, `npm run kit -- film-check`; the claude-artifacts tools (the storyboard page); **film-critic** |
 | 8 Shorts, thumbnails | **audience-psychologist** (picks and hooks); the film's own scenes re-rendered 9:16; `unslop`; vidIQ `vidiq_score_thumbnail` |
 | 9 Finish | `npm run kit -- finish N` |
-| 10 Review | `npm run report` (the daily analytics report), vidIQ analytics when it has credits |
+| 10 Review | `references/review.md`; `npm run report`; **audience-psychologist**; yt-dlp / vidIQ for rivals |
 
 **Never** use AI image or video generators for the film (vidIQ `vidiq_generate_*`, `vidiq_image_generate`, Blender
 MCP `generate_*`, any paid generator). The user's Nano Banana pictures are references only, never on screen.
@@ -55,7 +55,8 @@ Voices: ElevenLabs stock or designed voices only (the user's choice, 2026-12-13)
 
 ## 0. Start, resume or review
 
-Read `docs/channel.md` and `docs/long-form-pipeline.md` first, every time.
+Read `docs/channel.md` and `docs/long-form-pipeline.md` first, every time. **Follow every rule in `docs/channel.md` section 4
+("Rules from the numbers") and say which ones shaped this episode.**
 - **Review** ("review episode N", "how did it do", the daily report): step 10 only.
 - **Resume** an episode: continue from the first missing piece in `studio/episode-N/`: no `IDEAS.md` with
   `Picked:` -> 1; no `PACKAGING.md` with `Locked:` -> 2; no `STORY.md` + `script.json` with `Approved:` in
@@ -165,14 +166,14 @@ Tell the user the folder, the QC result, the critics in one line (and what they 
 **Never run `kit upload` yourself.** The YouTube sign-in is the dashboard's Connect YouTube (the user starts
 `npm.cmd run dev`).
 
-## 10. Review: the numbers
+## 10. Review: why videos win or fail
 
-`npm run report` writes the daily report (`reports/daily/<date>.md`): per video, views, watch time, average view
-percentage, the steepest retention drop tied to the line and picture at that second, subscribers gained. Click-
-through rate is only in YouTube Studio: ask the user for it and the Test & Compare winner. Write one entry in
-`docs/channel.md` section 4 (the numbers, one lesson, what changes next time); the audience psychologist adds the
-lesson to `docs/knowledge/audience.md` when the numbers back it. Under a few hundred views, say the numbers are too
-small to conclude from, and record them anyway.
+`references/review.md`, every morning (a scheduled task on the laptop) and on request: `npm run report` gathers the
+numbers (live counts, views per day, retention once YouTube's analytics catch up), then the **audience psychologist**
+compares the videos against each other, finds the exact second viewers leave and why, checks the rivals that beat a
+failing video, writes `reports/daily/<date>-review.md`, and turns each backed lesson into a dated rule in
+`docs/channel.md` section 4. Ask the user for what only YouTube Studio shows (click-through rate, Shorts viewed vs
+swiped away) when it would settle a question.
 
 ## Rules that always hold
 - One 8-10 minute film a week, 7 Shorts from it. Never print, ask for or commit secrets (`.env`).
