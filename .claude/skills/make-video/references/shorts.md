@@ -22,7 +22,8 @@ long film is unchanged. Where this section and the rules below disagree, this se
 - **The title** is the world's rule in Title Case, 2-6 words, plus one emoji ("Don't Cross The Blue Line 🌊").
 - **New every time**: a new world, rule, power, saying and side cast. Never their worlds, stories, sayings, hero
   name ("Sens") or audio.
-- **The hero**: one recurring blocky kid of ours in every Short, first person, with a name the user picks. The model
+- **The hero**: one recurring blocky kid, built by `blender/fable_cast.py` (approved 2026-12-14: black anime
+  layered hair, sunglasses, orange hoodie, jeans; never redesign him without the user), of ours in every Short, first person, with a name the user picks. The model
   is a free CC0 blocky character (Kenney's blocky characters or a CC0 one on Poly Pizza; recorded in
   `licences.json`), never an avatar ripped from Roblox (Roblox's design and terms). Other kids and adults are the
   same kind of model, recoloured. Ask the user before downloading any model.
