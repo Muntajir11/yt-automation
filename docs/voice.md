@@ -24,6 +24,9 @@ weaker pair, so the file stays about 20-30 pairs and keeps the best ones.
 | Those sat on the ice for seven months. (ep 16 Short) | Data from the South Pole station experienced significant delays due to winter conditions. | A picture: drives sitting on ice. |
 | It is about as wide as a dinner plate. (ep 17 Short) | The borehole has a relatively narrow diameter of approximately 23 centimetres. | A size you can hold. |
 | And that recording of screams? Stitched together from sound effects. (ep 17 Short) | The infamous "well to hell" audio has since been debunked as a hoax. | The myth dies in six words. One question, answered at once, is fine. |
+| At light speed, you'd hit the Moon before I finish this sentence. (ep 20 Short) | At light speed, you would reach the Moon in just 1.3 seconds. | The number becomes a moment the viewer is living through. |
+| Andromeda takes two and a half million years. Tell your family not to wait up. (ep 20 Short) | That is an incredibly long time compared to a human lifetime. | A huge number turned into a joke you feel. |
+| That was the first light bulb. A glass jar of nothing. (ep 21 Short) | Early light bulbs used a vacuum to stop the filament from burning. | The object renamed in five plain words; the viewer can retell it. |
 
 ## Habits of ours to stop (from our own scripts)
 
@@ -32,3 +35,4 @@ weaker pair, so the file stays about 20-30 pairs and keeps the best ones.
 | "Why fly past your target that often?" / "Why?" / "So how do you hit the brakes in empty space?" / "Could anything actually stay?" (ep 14, 7 of 8 sections ended on a question) | A question at every section end is the clearest AI tell. | End on an event: "Every visit, it raced straight past." Let the next section answer it. |
 | "What will two orbiters find where only one has ever circled?" (ep 14, the last line) | A closing question to the viewer. | End on the final image: "Mio is out there now, on its own." |
 | "So the closest planet is hard to reach because falling toward the Sun is too easy." (ep 14) | A summary of what the viewer just watched. | Cut it; the last fact already said it. |
+| "What if you were light? The Moon, one second. Mars, a coffee break. Nearest star, four years." (ep 20 Short, first draft; the user rejected it) | A list of fragments with no connection: "half words, random words put together". | Full, connected sentences a person would say: "At light speed, you'd hit the Moon before I finish this sentence." |
