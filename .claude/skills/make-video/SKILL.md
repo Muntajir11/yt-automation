@@ -52,7 +52,7 @@ Use these; do not improvise with generic defaults.
 | 2 Story | WebSearch / web-fetch for sources; `vidiq_video_transcript` or `agent-reach` subtitles (what the top videos already say); `/lemo-opuscar:lemo-opuscar` to list styles; critic **idea-critic** |
 | 3 Packaging + script | `write-script` (sections 2-4), `youtube-scriptwriting` (`references/hooks.md`, `retention.md`), `antislop-copywriting`; vidIQ `vidiq_score_title`; `npm run kit -- check N`; critic **idea-critic** |
 | 4 Voice | VoiceStudio (MCP `voicestudio` or HTTP on `127.0.0.1:3900`), profile `71a4ba00` locked; `npm run kit -- voice N --recorded` |
-| 5-6 Film | `/lemo-opuscar:lemo-opuscar` (scenes in the style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-core`, `gsap-timeline`, `gsap-plugins`, `motion-design` (motion); `threejs-*`, `r3f-postprocessing` (3D in the edit); `dataviz` (charts); `librosa-audio` (beats); `opus-video-prompts`, `.agent/skills/motion-craft/SKILL.md` (technique ideas); `web-design-guidelines`, `design-taste-frontend`, `antislop` (layout, type, tells); `ffmpeg`; `npm run kit -- film-check`; critic **film-critic** |
+| 5-6 Film | `/lemo-opuscar:lemo-opuscar` (scenes in the style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-core`, `gsap-timeline`, `gsap-plugins`, `motion-design` (motion); `threejs-*`, `r3f-postprocessing` (3D in the edit); `dataviz` (charts); `librosa-audio` (beats); `earshot`, `real-sound`, `openverse` (real sound effects, music, listening; `film.md` section 8); `opus-video-prompts`, `.agent/skills/motion-craft/SKILL.md` (technique ideas); `web-design-guidelines`, `design-taste-frontend`, `antislop` (layout, type, tells); `ffmpeg`; `npm run kit -- film-check`; critic **film-critic** |
 | 6 Thumbnails | the film's own scenes (Blender Cycles or HyperFrames still); `unslop`; vidIQ `vidiq_score_thumbnail`, `vidiq_similar_thumbnails` |
 | 7 Finish | `npm run kit -- finish N` |
 | 9 Review | vidIQ `vidiq_user_channels`, `vidiq_channel_analytics` (the channel's own numbers) |
@@ -118,6 +118,13 @@ find, its own script, its own shots. Never a template with the words swapped. Ea
    **Related video**.
 6. **After 48 hours and 7 days**: step 9.4 for each Short. After 10 Shorts, rank the hook patterns (Rule 8) and
    tell the user what the numbers say about Shorts versus long episodes.
+
+## The nightly Short (unattended, in the cloud)
+
+A Claude cloud scheduled task makes one Short a night with no gates: `references/night.md` is the whole procedure
+(design: `docs/nightly-shorts.md`). The user approves the week's ideas in Drive (`YouTube Factory/queue/
+SHORTS-QUEUE.md`); in the morning `npm run kit -- morning` imports the night's folder, adds the locked narrator and
+builds the upload folder; the user watches and uploads.
 
 ## 1. Ideas backed by data (gate 1)
 
@@ -204,7 +211,7 @@ the film in Lemo-Opuscar, <style>; set pieces in Blender; edit in HyperFrames.")
    `npm run kit -- film-check studio/episode-N/final/video.mp4` and **film-critic** on the whole film until PASS.
    Keep it 16:9.
 5. **Short** (read `references/shorts.md` first): the same world, 9:16 1080x1920, soundtrack `audio/short.mp3`
-   (or `.wav`), timings and big captions from `voice.json` `shortWords` (`references/film.md` section 7), 20-35 s
+   (or `.wav`), timings from `voice.json` `shortWords`, no burned-in subtitles (`references/film.md` section 7), 20-35 s
    (40 s ceiling unless a written reason), frame 1 already moving and the spoken hook at 0.0 s (Rule 4), a
    complete mini-story whose last line loops into the first -> `final/short.mp4`;
    `kit film-check <path to short.mp4> --vertical`; **film-critic** (Short mode).

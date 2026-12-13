@@ -4,7 +4,7 @@ import { execFileSync } from "node:child_process"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, scriptHabits, uploadEpisode, writeVoiceover } from "../src/kit.js"
+import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, placeSentences, sameWords, scriptHabits, sentencesOf, timingFromWords, uploadEpisode, writeVoiceover, type TimedWord } from "../src/kit.js"
 import type { YouTubeMeta } from "../src/modules/publish/index.js"
 import type { TtsProvider } from "../src/modules/voice/index.js"
 import { existsSync } from "node:fs"
@@ -185,6 +185,13 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.deepEqual((await checkEpisode(ep.id)).problems, [])
       await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: sentence(52, 20) } }))
       assert.match((await checkEpisode(ep.id)).problems.join("\n"), /the Short is 20 words/)
+      const long = `${sentence(53, 100)} ${sentence(54, 100)}`
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: long } }))
+      assert.match((await checkEpisode(ep.id)).problems.join("\n"), /the Short is 200 words/)
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: long, lengthReason: "a step-by-step build" } }))
+      assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /the Short is/)
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: sentence(55, 30), lengthReason: "the user asked for 15 s" } }))
+      assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /the Short is/)
       await writeFile(join(ep.dir, "script.json"), JSON.stringify(script))
 
       // Only short.wav is needed.
@@ -233,3 +240,36 @@ describe("script habits", () => {
     assert.match(p, /only 3 sections for 570 s \(need at least 10/)
   })
 })
+
+describe("nightly Shorts: timing and sentence placement", () => {
+  const w = (text: string, startSec: number, endSec: number): TimedWord => ({ text, startSec, endSec })
+  // guide voice (night) and narrator take (morning) for "Glows now. It burns. That was the first light bulb."
+  const guide = [w("Glows", 0, 0.4), w("now.", 0.4, 0.8), w("It", 2, 2.2), w("burns.", 2.2, 2.7), w("That", 4, 4.2), w("was", 4.2, 4.4), w("the", 4.4, 4.5), w("first", 4.5, 4.8), w("light", 4.9, 5.2), w("bulb.", 5.2, 5.6)]
+  const take = [w("Glows", 0.1, 0.6), w("now.", 0.6, 1.2), w("It", 1.5, 1.7), w("burns.", 1.7, 2.4), w("That", 2.8, 3.0), w("was", 3.0, 3.2), w("the", 3.2, 3.3), w("first", 3.3, 3.6), w("light", 4.6, 4.9), w("bulb.", 4.9, 5.3)]
+
+  test("sentences split on . ! ? and timing.json keeps each sentence's start", () => {
+    assert.equal(sentencesOf(guide).length, 3)
+    assert.deepEqual(timingFromWords(guide).sentences.map((s) => s.start), [0, 2, 4])
+    assert.equal(timingFromWords(guide).sentences[2]!.text, "That was the first light bulb.")
+  })
+
+  test("each narrator sentence goes to the picture's start; an anchor pins a word; nothing overlaps", () => {
+    const timing = timingFromWords(guide)
+    timing.sentences[2]!.anchor = { word: "light", at: 5.0 }
+    const p = placeSentences(take, timing)
+    assert.deepEqual(p.map((x) => x.at), [0, 2, 3.17])           // the piece starts at 2.77 s, so "light" sits 1.83 s in: 5.0 - 1.83
+    assert.equal(Number((p[2]!.at + (4.6 - p[2]!.from)).toFixed(3)), 5)
+    // a slow first sentence pushes the next one later, never on top of it
+    const slow = [w("Glows", 0, 1.5), w("now.", 1.5, 2.5), ...take.slice(2)]
+    const q = placeSentences(slow, timingFromWords(guide))
+    assert.ok(q[1]!.at >= q[0]!.at + (q[0]!.to - q[0]!.from) + 0.08 - 1e-9)
+    assert.ok(q[1]!.at > q[1]!.wanted)
+    assert.throws(() => placeSentences(take.slice(0, 4), timing), /2 sentences, timing.json has 3/)
+  })
+
+  test("a take matches the script when its letters match, whatever the spacing and punctuation", () => {
+    assert.ok(sameWords("That was the first lightbulb, a glass jar of nothing", "That was the first light bulb. A glass jar of nothing."))
+    assert.ok(!sameWords("That was the first light bulb.", "That was a light bulb."))
+  })
+})
+

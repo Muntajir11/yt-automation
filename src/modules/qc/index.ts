@@ -34,6 +34,9 @@ export function runQcChecks(input: {
   // The video may run up to 30% over its target (closing card, pauses), never past 30% over the longest episode.
   const maxMainDur = Math.min(Math.round(MAX_EPISODE_SEC * 1.3), Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3)))
 
+  // A written reason (shorts.md Rule 5) lets a Short run up to YouTube's 3-minute Shorts limit.
+  const maxShortDur = input.script.shortScript.lengthReason?.trim() ? 180 : 62
+
   const checks: QcCheck[] = [
     {
       name: "main_video_duration",
@@ -42,8 +45,8 @@ export function runQcChecks(input: {
     },
     {
       name: "short_duration",
-      passed: input.short.durationSec >= 15 && input.short.durationSec <= 62,
-      detail: `${input.short.durationSec}s (allowed 15-62s)`,
+      passed: input.short.durationSec >= 15 && input.short.durationSec <= maxShortDur,
+      detail: `${input.short.durationSec}s (allowed 15-${maxShortDur}s)`,
     },
     {
       name: "non_empty_media",
