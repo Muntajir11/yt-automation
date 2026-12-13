@@ -33,7 +33,9 @@ long film is unchanged. Where this section and the rules below disagree, this se
   2. **Three.js for the animation** (the `threejs-*` skills), inside a HyperFrames composition (`hyperframes`):
      load the `.glb` files, pose and move the characters, the camera moves and cuts, lights and effects, all driven
      by the composition's clock so every frame renders the same. HyperFrames adds the word captions and the sound,
-     and renders `final/short.mp4`.
+     and renders `final/short.mp4`. Proven on `studio/fable-test/` (2026-12-14): Blender script `blender/build_cast.py`
+     builds the hero with every limb a node pivoted at its joint; 5 s of Three.js rendered in 17 s, so a 2-minute
+     Short renders in about 7 minutes. Use `NeutralToneMapping` (ACES washes the bright colours out).
   AI-generated images are allowed for skies and far backdrops (the user: "it can be ai generated no issue"); the
   weekly long film keeps the no-generator rule. Free tools only.
 - **Word captions on** (overrides Rule 4 and `references/film.md` section 7 for these Shorts): big white words, one
@@ -41,7 +43,8 @@ long film is unchanged. Where this section and the rules below disagree, this se
 - **Length depends on the story** (overrides Rule 5's 20-35 s): their hits run 106-145 s; use what the story needs
   and cut every line that does not move it (Rule 5a). Put the reason in `shortScript.lengthReason` so `kit check`
   accepts a script past about 40 s.
-- **Sound**: one narrator voice, a kid's, quick and warm (an ElevenLabs voice the user names), music underneath like his
+- **Sound**: one narrator voice, a kid's, quick and warm (an ElevenLabs voice the user names), then sped up and
+  pitched up with ffmpeg for the high Roblox-story sound (start about 1.1x speed and +3 semitones, keep it clear), music underneath like his
   (the user, 2026-12-14): a soft, wondering bed under the world, building to a big orchestral swell at the rescue and
   settling warm for the last line; licensed tracks only (`real-sound`, `openverse` CC0 / CC BY, recorded in
   `licences.json`), never his tracks or audio, real effects on every
