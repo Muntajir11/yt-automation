@@ -53,6 +53,8 @@ interface ScriptFile {
   musicMood?: string
   targetDurationSec?: number
   sources?: { title?: string; url?: string }[]
+  /** An imagined story told as one (the fable Shorts): it has no facts, so no sources are required. */
+  fiction?: boolean
 }
 
 async function readJson<T>(path: string, what: string): Promise<T> {
@@ -94,8 +96,9 @@ export async function loadEpisodeScript(id: number): Promise<{ doc: ScriptDoc; t
   const file = await readJson<ScriptFile & Record<string, unknown>>(join(studioDir(id), "script.json"), "script.json")
   const shortOnly = file.format === "short"
   // A Short-only episode has no long script: its one section is the Short, so the shared voice and QC code works unchanged.
-  const short = (file.shortScript ?? {}) as { title?: unknown; narration?: unknown }
-  const shortBeat = { heading: String(short.title ?? file.title ?? ""), narration: String(short.narration ?? "") }
+  const short = (file.shortScript ?? {}) as { title?: unknown; narration?: unknown; speaker?: unknown }
+  const shortBeat = { heading: String(short.title ?? file.title ?? ""), narration: String(short.narration ?? ""),
+    ...(short.speaker ? { speaker: String(short.speaker) } : {}) }
   // The parser wants 3+ sections; a Short is parsed with its one section three times, then cut back to one.
   const raw = shortOnly ? { ...file, beats: [shortBeat, shortBeat, shortBeat] } : file
   const sources = (raw.sources ?? []).filter((s) => s.title && s.url).map((s) => ({ title: s.title!, url: s.url!, source: "claude" }))
@@ -148,9 +151,10 @@ export function scriptHabits(doc: ScriptDoc, targetSec: number): string[] {
 export function checkShortScript(doc: ScriptDoc, history: { title: string; narration: string; folder: string }[]): string[] {
   const problems: string[] = []
   const words = countWords(doc.shortScript.narration)
-  // A written reason (shorts.md Rule 5) widens the range: down to about 10 s, up to about 2 minutes (YouTube allows 3).
+  // A written reason (shorts.md Rule 5, the fable format) widens the range: down to about 10 s, up to YouTube's 3-minute
+  // Shorts limit at the fable narrator's 3.5 words a second.
   const reason = Boolean(doc.shortScript.lengthReason?.trim())
-  const [min, max] = reason ? [25, 300] : [50, 105]
+  const [min, max] = reason ? [25, 630] : [50, 105]
   if (words < min || words > max)
     problems.push(`the Short is ${words} words (aim for 55-90, about 20-35 s; ${min}-${max}${reason ? "" : ", about 40 s at most, unless shortScript.lengthReason says why it needs another length"})`)
   const slop = findSlopPhrases(doc.shortScript.narration)
@@ -167,7 +171,7 @@ export async function checkEpisode(id: number): Promise<{ doc: ScriptDoc; proble
   const rules = shortOnly ? checkShortScript(doc, history) : checkScript(doc, topic.targetDurationSec, history)
   const problems = [...rules, ...scriptHabits(doc, topic.targetDurationSec)]
   const sourceCount = (raw.sources ?? []).filter((s) => s.title && s.url).length
-  if (sourceCount < 2) problems.push(`only ${sourceCount} source(s) in "sources" (need at least 2 real pages the facts came from)`)
+  if (!raw.fiction && sourceCount < 2) problems.push(`only ${sourceCount} source(s) in "sources" (need at least 2 real pages the facts came from)`)
   const speakers = [...doc.beats.map((b) => b.speaker), doc.shortScript.speaker]
   for (const s of new Set(speakers.filter((s): s is string => !!s)))
     if (!doc.voices?.[s]) problems.push(`speaker "${s}" has no voice: add it to "voices" in script.json (name -> ElevenLabs voice id)`)

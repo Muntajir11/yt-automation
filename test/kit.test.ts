@@ -222,6 +222,22 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /the Short is/)
       await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: sentence(55, 30), lengthReason: "the user asked for 15 s" } }))
       assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /the Short is/)
+      // A fable (fiction) needs no sources; a true story still needs two.
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, sources: [] }))
+      assert.match((await checkEpisode(ep.id)).problems.join("\n"), /source\(s\)/)
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, sources: [], fiction: true }))
+      assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /source\(s\)/)
+      // With no narrator voice, the Short's own speaker covers its one section.
+      const env = { key: process.env.ELEVENLABS_API_KEY, voice: process.env.ELEVENLABS_VOICE_ID }
+      process.env.ELEVENLABS_API_KEY = "test"; delete process.env.ELEVENLABS_VOICE_ID
+      try {
+        const spoken = { ...script, voices: { Niko: "v1" }, shortScript: { ...script.shortScript, speaker: "Niko" } }
+        await writeFile(join(ep.dir, "script.json"), JSON.stringify(spoken))
+        assert.deepEqual((await checkEpisode(ep.id)).problems, [])
+      } finally {
+        if (env.key === undefined) delete process.env.ELEVENLABS_API_KEY; else process.env.ELEVENLABS_API_KEY = env.key
+        if (env.voice !== undefined) process.env.ELEVENLABS_VOICE_ID = env.voice
+      }
       await writeFile(join(ep.dir, "script.json"), JSON.stringify(script))
 
       // Only short.wav is needed.
