@@ -111,6 +111,8 @@ export interface ScriptBeat {
   heading: string
   narration: string
   visualCue: string
+  /** Who speaks this section: a name from the script's `voices` map (a character). Absent = the narrator. */
+  speaker?: string
   /** Optional 1-3 word 3D model query for Sketchfab / Poly Pizza (e.g. "cargo ship", "suspension bridge", "satellite"). */
   model3dQuery?: string
   /** Optional real-world `[longitude, latitude]` coordinates for `<MapFlyover3D>`. */
@@ -162,6 +164,8 @@ export interface ScriptDoc {
   estimatedDurationSec: number
   shortScript: ShortScript
   description: string
+  /** Character name -> ElevenLabs voice id, for sections with a `speaker` (the narrator's voice is ELEVENLABS_VOICE_ID). */
+  voices?: Record<string, string>
 }
 
 /** Average documentary narration pace (~145 words per minute including beat pauses). */
@@ -604,6 +608,7 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
       const visualCue = typeof b.visualCue === "string" && b.visualCue.trim() ? b.visualCue.trim() : typeof b.heading === "string" ? b.heading.trim() : ""
       const heading = typeof b.heading === "string" && b.heading.trim() ? b.heading.trim() : `Beat ${i + 1}`
       const act = typeof b.act === "string" && b.act.trim() ? b.act.trim() : undefined
+      const speaker = typeof b.speaker === "string" && b.speaker.trim() ? b.speaker.trim() : undefined
       const visual = parseBeatVisualFields(b)
 
       const words = countWords(narration)
@@ -613,6 +618,7 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
         heading,
         narration,
         visualCue,
+        ...(speaker ? { speaker } : {}),
         ...visual,
         estimatedSec: Math.max(4, Math.round(words / WORDS_PER_SEC)),
       }
@@ -638,6 +644,9 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
   const wordCount = countWords(fullNarration)
   const estimatedDurationSec = Math.round(wordCount / WORDS_PER_SEC)
 
+  const voices = obj.voices && typeof obj.voices === "object" && !Array.isArray(obj.voices)
+    ? Object.fromEntries(Object.entries(obj.voices as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim() !== "").map(([k, v]) => [k.trim(), v.trim()]))
+    : undefined
   const baseDescription = nonEmpty(obj, "description")
   const sourceLines = research.sources.map((s) => `- ${s.title}: ${s.url}`).join("\n")
   const description = sourceLines ? `${baseDescription}\n\nSources:\n${sourceLines}` : baseDescription
@@ -653,6 +662,7 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
     estimatedDurationSec,
     shortScript,
     description,
+    ...(voices ? { voices } : {}),
   }
 }
 
