@@ -7,7 +7,8 @@ the end win when they disagree.
 
 Strength of evidence, marked where it matters: **[YouTube]** official YouTube help or blog; **[research]**
 peer-reviewed; **[vendor]** correlational data from a tools company; **[leaked]** the unverified MrBeast production
-memo. Treat vendor and leaked items as ideas to test, never as laws.
+memo; **[practitioner]** one working creator's or strategist's advice, no data shown. Treat vendor, leaked and
+practitioner items as ideas to test, never as laws.
 
 ## 1. What YouTube rewards
 
@@ -66,6 +67,14 @@ memo. Treat vendor and leaked items as ideas to test, never as laws.
 - **Accurate titles**: a misleading one makes viewers stop watching, which hurts discovery. [YouTube]
   https://support.google.com/youtube/answer/12340300?hl=en
 - **Short, key words first**; viewers may see only part of it; series names last. [YouTube] same source.
+  About the first 50 characters show before mobile cuts the title, so the most exciting words go there.
+  [practitioner] Steven Baterina, "What you need to know about YouTube packaging" (reel, read 2026-12-14) https://www.instagram.com/reel/DgvT8v6yPRT/
+- **Pay the title off in the opening lines**: if the title promises X, the first sentence is about X, never a
+  greeting or channel news, or viewers feel tricked and leave. [practitioner] same source; agrees with section 6.
+- **Swap weak words for stronger, true ones, and add a credibility marker**: his example turned "peptide company
+  breaks the silence on..." into "$2 billion leading peptide company exposes..." (a size that gives a reason to
+  watch, one strong verb instead of a soft phrase, and shorter). Only where the film backs the word: "exposes" with
+  nothing exposed is the clickbait section 1 warns about. [practitioner] same source.
 - **No loud titles**: all caps, piles of punctuation, deceptive, shocking or disgusting ones are on YouTube's avoid
   list. [YouTube] https://support.google.com/youtube/answer/12340300?hl=en ,
   https://support.google.com/youtube/answer/141805?hl=en
@@ -83,6 +92,11 @@ memo. Treat vendor and leaked items as ideas to test, never as laws.
 - **Always a custom thumbnail**; YouTube says 90% of best-performing videos have one. [YouTube]
   https://support.google.com/youtube/answer/12340300?hl=en
 - **One clear subject, readable type, no clutter**; a universal emotion suits casual viewers. [YouTube] same source.
+- **Thumbnail and title have separate jobs**: the thumbnail makes the viewer curious, the title gives that
+  curiosity context. Never repeat the title's words on the thumbnail ("How to make $100K" on both wastes one).
+  His example: thumbnail "You're Being Scammed" over two look-alike suitcases at very different prices; title "How
+  Dupes are Exposing Luxury". [practitioner] Steven Baterina reel, https://www.instagram.com/reel/DgvT8v6yPRT/ . Our own rule still holds: the
+  thumbnail words are plain and clickable, never a cryptic clue.
 - **Design for small screens**: make the subject as large as possible; 16:9, at least 640 px wide (3840x2160
   recommended), JPG/PNG. [YouTube] https://support.google.com/youtube/answer/72431
 - **Match the film exactly**: even a colour or scale mismatch with the video makes viewers feel misled. [leaked]
@@ -220,6 +234,7 @@ Packaging:
 - [ ] The viewer can say the question in their own words; the film answers it, and where (sections 2, 3).
 - [ ] Three thumbnail ideas, genuinely different; subject large at 320 px; 0-4 words (sections 4, 5).
 - [ ] Nothing in title or thumbnail the film does not show (sections 1, 3).
+- [ ] Best words in the first ~50 title characters; the thumbnail adds curiosity and does not repeat the title (3, 4).
 Script:
 - [ ] The promise is visible and spoken in the first seconds; the first picture is the thumbnail's subject (6).
 - [ ] A re-hook every 60-90 s, big ones near 3 and 6 min; no seductive detail without a story job (7).

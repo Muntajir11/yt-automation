@@ -19,7 +19,8 @@ source: charlie947/social-media-skills (skills/youtube-thumbnail, MIT, see LICEN
   `docs/channel.md` (the look) and `docs/knowledge/audience.md`. Tone is chosen from the story, not asked.
 - **Three concepts, not one**: follow `references/ab-variants.md` for three genuinely different concepts (subject
   close up, scale, the moment of conflict), the title-thumbnail synergy check and the information split rule
-  (`references/thumbnail-ctr-guide.md`: the thumbnail text never repeats the title).
+  (`references/thumbnail-ctr-guide.md`: the thumbnail text never repeats the title). The thumbnail's job is to make
+  the viewer curious; the title's job is to give that curiosity context.
 - **Text**: 0-4 words, generated *without* text in the image ("no text, no letters" in the prompt, top third or one
   side kept clear for the words); Claude adds the words afterwards with Pillow so they are sharp and exact.
 - **Output**: one prompt per concept, each in its own code block, plus the folder to save them in

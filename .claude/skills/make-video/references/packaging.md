@@ -15,14 +15,18 @@ Titles are studied, not guessed. Before writing any:
    ("High-CTR Title Formulas"), the `yt-packaging` skill and `docs/knowledge/audience.md` (curiosity gap section),
    then cut to 3 of 3 different kinds.
 3. **Score each of the 3**, and show the scores:
-   - under 50 characters, with the hook in the first 40 (mobile cuts the rest);
+   - under 50 characters, with the hook, the most exciting words, in the first 40 (mobile cuts the rest);
    - the search phrase people really type (autocomplete, `ideas.md`) near the front, when the video can be found
      by search; a browse title may trade search words for curiosity;
    - a curiosity gap the video truly pays off, never a reveal it does not deliver (YouTube compares the title with
      the video and suppresses misleading ones);
    - specific beats vague: a number, a name, a place; no "SHOCKING", "INSANE", all caps or emoji;
-   - it does not repeat the thumbnail's words (the information split rule): the title and thumbnail together say
-     more than either alone;
+   - strong words, not soft ones: swap a weak phrase for one hard verb ("exposes", not "breaks the silence on")
+     and add a credibility marker that gives a reason to watch ("$2 billion leading peptide company", not
+     "peptide company"); only where the film backs it, or it is clickbait;
+   - it does not repeat the thumbnail's words (the information split rule): the thumbnail's job is curiosity, the
+     title's job is to give that curiosity context (thumbnail "You're Being Scammed" over two look-alike suitcases
+     at very different prices; title "How Dupes are Exposing Luxury"); together they say more than either alone;
    - no video already has this exact title (yt-dlp search); vidIQ `vidiq_score_title` too when it has credits.
 - The chosen one is not the kind the last two episodes used (`docs/channel.md`); a row of "How..." and "Why..."
   titles reads as one template. The **audience-psychologist** proposes and judges them.
@@ -69,4 +73,10 @@ first frame** (frame 1 is already moving, `shorts.md` Rule 4).
 ## Write `studio/episode-N/PACKAGING.md`
 The 3 title + thumbnail pairs, the chosen one and why, the search phrases from the research, and **the promise**:
 the one question the title asks, which the cold open must start answering within 5 seconds. The film's first
-picture shows the thumbnail's subject, so the viewer knows at once they got what they clicked on.
+picture shows the thumbnail's subject, so the viewer knows at once they got what they clicked on. The first spoken
+line is about the promise: never a greeting, channel news or a "before we start", or the viewer feels tricked
+and leaves.
+
+These title, thumbnail and opening rules were sharpened from Steven Baterina's packaging reel (2026-12-14,
+https://www.instagram.com/reel/DgvT8v6yPRT/); the reasons and other sources are in `docs/knowledge/audience.md`
+sections 3-4.
