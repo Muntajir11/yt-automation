@@ -114,6 +114,18 @@ a failure stops the run). The narrator is `ELEVENLABS_VOICE_ID` (`ELEVENLABS_MOD
 times every word into `audio/voice.json`. Listen-check with earshot (`describe` on two sections: same voice, no
 artefacts) and transcribe a section to confirm every word. The film is cut to these timings.
 
+## The director supervises every render (steps 5-8)
+
+From the first storyboard still to the last thumbnail, the **director** is the head of production. You (this
+session) and any helper you start are the crew: you build and render, the director decides. After **every** render
+(a still, a scene, a Blender shot, a chapter, the whole film, a Short, a thumbnail) call the director with
+step `supervise <what>` and the file paths. It returns **APPROVED** or **FIX** with numbered fix orders (shot,
+timecode, what is wrong, the exact change: angle, lens, framing, move, timing, light). Apply every order exactly,
+re-render, and send it back; loop until APPROVED. Nothing moves to the next shot, chapter or gate, and nothing goes
+to the user, without the director's APPROVED. If you disagree with an order, say why to the director once; its
+answer stands (the user can overrule it). The **film-critic** stays an independent second opinion on top, at the
+points below; a critic FAIL goes back through the director as fix orders.
+
 ## 5. Scenes and the storyboard (gate 2: the scenes)
 
 The **director** writes the shot list (every shot: framing, move, length, why; `references/film.md` section 4, plan
@@ -141,8 +153,8 @@ locked concepts into 3 Nano Banana prompts (the episode's robot or avatar as the
 
 The approved pilot is the standard. Chapter by chapter: one HyperFrames sub-composition per section, scenes in
 `film/main/`, Blender shots in `film/blender/` (estimate their render time, `references/qc.md` section 4; start them
-first, in the background). After each chapter: render, `kit film-check`, the contact sheet; the **director**
-reviews every chapter and **film-critic** every third (and every chapter with a set piece). Then `final/video.mp4`
+first, in the background). After each chapter: render, then the director's `supervise` loop until APPROVED;
+**film-critic** every third chapter (and every chapter with a set piece). Then `final/video.mp4`
 (16:9, 1920x1080), `kit film-check` and **film-critic** on the whole film until PASS. Confirm the narration is in
 the mix.
 
