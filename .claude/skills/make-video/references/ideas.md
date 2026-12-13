@@ -37,8 +37,12 @@ A signal is a topic; an idea is a **story with an angle**. For each strong signa
   `yt-dlp --write-comments --skip-download --extractor-args "youtube:max_comments=100" <url>` on 2-3 of the outliers.)
 - Can it be told as a journey, a countdown, a mystery or a person's choice? Lists are not ideas.
 
-Mix the two kinds: **true stories** (a real person, a conflict, a surprising true outcome) and **imagined stories on
-real science** (a "what if" with a character, where the real facts are the plot).
+Any subject works (the lane is "a short film about anything"): space, history, nature, people, mysteries, disasters,
+inventions, crimes solved, documentary subjects, odd true stories from any country. Mix the kinds across the week's
+ideas: **true stories** (a real person, a conflict, a surprising true outcome) and **imagined stories on real facts**
+(a "what if" with a character, where the real facts are the plot). What every idea needs is a movie in it: someone
+who wants something, an obstacle, a turn, a payoff. Do not let the ideas cluster in one field: at most 2 of any 6
+from the same field (space, history, nature, ...).
 
 ## 3. Score every candidate (keep the scores; the critic checks them)
 
@@ -52,9 +56,9 @@ real science** (a "what if" with a character, where the real facts are the plot)
 | **Lane** | inside the channel's lane, and a viewer who liked the best earlier episode would click this one too; a different story kind and title kind from the last 3 in the log |
 | **Safety** | not medical, legal or financial advice; no tragedy-bait; no claims that cannot be sourced |
 
-**Channel promise filter** (`shorts.md` Rule 2): science "why" and "how" questions people already wonder about
-(space, physics, the body, everyday objects, odd history of science). Drop consumer tech, finance and phone-policy
-stories before scoring.
+**Channel promise filter** (`shorts.md` Rule 2): a story that plays like a movie, on any subject. Drop advice
+(medical, legal, money), tragedy bait, and topics with no story in them (a list, a product, news with no arc)
+before scoring.
 
 Keep the 5 with the highest total and no score under 3.
 

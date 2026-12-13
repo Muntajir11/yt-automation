@@ -3,13 +3,18 @@
 ## Part A: the story in short (gate 2)
 
 The user judges here whether this will feel like a real story or AI slop, **before any script exists**. Turn one
-topic into a story nobody has told this way. Work like a writers' room, in a scratch note:
+topic into a story nobody has told this way. Write it as a **movie, not an explainer**: on any subject, the film follows
+characters (the recurring cast, and the real people of a true story) through scenes. Someone wants something; an
+obstacle stands in the way; it gets worse; there is a turn nobody expected; it pays off. Information arrives
+because something happens, never as a lecture. Each scene has a place, a time, a goal and a change; the dialogue
+moves it forward. If the summary reads like a documentary voice-over, it is not done. Work like a writers' room, in a
+scratch note:
 
 1. **Research enough to build on**: the key facts from real sources (Wikipedia plus at least one other reputable
    source per key claim; fetch the pages). Never invent numbers, names, dates or quotes. If a true story does not
    hold up, say so and offer another. Start `studio/episode-N/FACTS.md` now (Part B, step 1).
 2. **Read what already exists.** Get the transcripts of the 3 most viewed videos on the subject
-   (`vidiq_video_transcript`, about 5 credits each, or the `agent-reach` skill's YouTube subtitles, free). Note in
+   (the `agent-reach` skill's YouTube subtitles, free; or `vidiq_video_transcript` when it has credits). Note in
    the scratch note what all of them do: how they open, the order of the facts, the one comparison everybody
    uses, where they end. This story shares none of those four. That list is the proof it is not interchangeable.
 3. **The find.** Dig in primary sources (the paper, the patent, the mission log, the court filing, the memo, an
