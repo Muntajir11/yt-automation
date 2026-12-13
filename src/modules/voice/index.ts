@@ -1027,7 +1027,8 @@ export const voiceModule: FactoryModule = {
         const manifest: VoiceManifest = {
           mainDurationSec: Number(mainDurationSec.toFixed(2)),
           shortDurationSec: Number(short.durationSec.toFixed(2)),
-          voice: voice ?? ((process.env.KOKORO_VOICE ?? "").trim() || "af_heart"),
+          // with ElevenLabs set it is the only engine (see the tts order below), so name it rather than the Kokoro default
+          voice: voice ?? ((process.env.ELEVENLABS_API_KEY ?? "").trim() ? "elevenlabs" : (process.env.KOKORO_VOICE ?? "").trim() || "af_heart"),
           mainWords,
           shortWords,
           beatTimings: beatTimings.length > 0 ? beatTimings : undefined,
