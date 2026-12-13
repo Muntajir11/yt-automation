@@ -9,13 +9,10 @@
 //   npm run kit -- pilot-voice N 1,2,7 (before the full voice) the pilot's sections from voice/ -> film/pilot/audio/
 //   npm run kit -- film-check <video> [--every 2] [--vertical]   still/black/loudness/format checks, near-still stretches to look at, a contact sheet
 //   npm run kit -- finish N            QC the finished media and build output/episode-N-<slug>/ with UPLOAD.md
+//   npm run kit -- storyboard N        film/storyboard/shots.json -> index.html: every shot's still + line, for the user's review
 //   npm run kit -- upload N            upload to YouTube as PRIVATE. Only the user runs this.
-//   nightly Shorts (docs/nightly-shorts.md):
-//   npm run kit -- timing N            (night) film/short/timing.json from the guide voice's word timings
-//   npm run kit -- merge N             (morning) narrator takes -> pick -> place on timing.json -> mix, mux, check, finish
-//   npm run kit -- morning             (morning) import every new night folder from NIGHT_INBOX, then merge each
 import { filmCheck } from "../src/film-check.js"
-import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, mergeNarrator, morning, newEpisode, uploadEpisode, writeTiming, writeVoiceover } from "../src/kit.js"
+import { buildPilotVoice, buildVoice, checkEpisode, finishEpisode, KitError, newEpisode, uploadEpisode, writeStoryboard, writeVoiceover } from "../src/kit.js"
 
 const args = process.argv.slice(2)
 const recorded = args.includes("--recorded")
@@ -67,25 +64,12 @@ try {
       if (!r.qc.passed) process.exitCode = 1
       break
     }
-    case "timing": {
+    case "storyboard": {
       needId()
-      console.log(`timing written: ${await writeTiming(id)}`)
-      break
-    }
-    case "merge": {
-      needId()
-      const r = await mergeNarrator(id, console.log)
-      for (const p of r.placements) console.log(`  ${p.at.toFixed(2)}s  ${p.text}${p.at - p.wanted > 0.15 ? `  (late: wanted ${p.wanted.toFixed(2)}s)` : ""}`)
-      console.log(r.finish.qc.passed ? `ready: ${r.finish.folder}` : "QC FAILED: see above")
-      if (!r.finish.qc.passed) process.exitCode = 1
-      break
-    }
-    case "morning": {
-      const r = await morning(console.log)
-      console.log(`ready to watch and upload: ${r.ready.length ? r.ready.map((n) => `episode ${n}`).join(", ") : "none"}`)
-      for (const s of r.stuck) console.log(`stuck at night: ${s}`)
-      for (const f of r.failed) console.log(`failed this morning: ${f}`)
-      if (r.failed.length) process.exitCode = 1
+      const b = await writeStoryboard(id)
+      console.log(`storyboard: ${b.page} (${b.shots} shots)`)
+      for (const m of b.missing) console.log(`MISSING still: ${m}`)
+      if (b.missing.length) process.exitCode = 1
       break
     }
     case "pilot-voice": {
