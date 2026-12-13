@@ -186,6 +186,11 @@ memo. Treat vendor and leaked items as ideas to test, never as laws.
   https://support.google.com/youtube/answer/11914225?hl=en&co=YOUTUBE._YTVideoType%3Dshorts
   But viewers do not always follow a channel across formats, so measure Short-to-film click-through, do not
   assume it. [YouTube] https://support.google.com/youtube/answer/16559651?hl=en
+- **Write a Short to be judged line by line** (shorts.md Rule 5a): each line sells the next; a second loop opens at
+  60-70% before the first feels finished; never set something up as real and reveal it as a joke (it breaks trust
+  in every later hook); the idea fits in ten words; a picturable fact in the first 10 s and sentences under about
+  9 words. Use them when hooking the 7 Shorts and the film's first 30 s. [Practitioner, not a study]
+  https://github.com/aiwithremy/content-principles
 
 ## 10. Reading the analytics
 

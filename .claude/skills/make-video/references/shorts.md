@@ -84,6 +84,23 @@ to make in order.
 - No "subscribe", "follow for more", or "did you know" openers; no outro card.
 - Something changes on screen at least every 1.5 seconds (existing film-check rule applies).
 
+## Rule 5a: the script, line by line
+
+A Short is judged one line at a time, not as a whole. Check the script against these five before `kit check`:
+
+1. **Line 1 sells line 2, line 2 sells line 3.** At every line the viewer decides whether to stay. Each line gives
+   just enough to make the next one necessary. A line that sells nothing is cut, however good it is.
+2. **A second loop at 60-70%.** Pay the hook's question, but open a new one (about 15-22 s into a 30 s Short)
+   before the viewer feels done. Done is when they swipe.
+3. **Never fake a setup.** Do not set something up as real and then reveal it was a joke or a dream: it teaches
+   viewers that the next hook will not pay. Funny lines are fine; a cheated promise is not.
+4. **The 10-word test.** The idea fits in ten words a 10-year-old gets. If it takes thirty, it is not clear yet.
+5. **Specific, and short.** A concrete fact the viewer can picture (a number, a name, a date, "45 days", not "a
+   while") lands inside the first 10 seconds. Sentences average under about 9 words.
+
+Source: Remy Gaskell's content-principles skill (github.com/aiwithremy/content-principles), restated in our words;
+a practitioner's rules, not a study. Our own Shorts numbers (Rule 8) win over them.
+
 ## Rule 6: titles, description, hashtags
 
 - Title = the hook question or claim in plain words, under 60 characters, no hashtag stuffing.
