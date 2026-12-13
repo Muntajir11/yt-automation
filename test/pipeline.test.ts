@@ -83,7 +83,7 @@ describe("full local episode pipeline", () => {
   })
 
   test("qc rejects AI-slop clichés and padded 5-minute videos", () => {
-    const bad = runQcChecks({
+    const badInput: Parameters<typeof runQcChecks>[0] = {
       topic: {
         title: "t",
         subject: "s",
@@ -113,12 +113,16 @@ describe("full local episode pipeline", () => {
       videoBytes: 1000,
       shortBytes: 500,
       thumbBytes: 200,
-    })
+    }
+    const bad = runQcChecks(badInput)
     assert.equal(bad.passed, false)
     const failedNames = bad.checks.filter((c) => !c.passed).map((c) => c.name)
     assert.ok(failedNames.includes("main_video_duration"))
     assert.ok(failedNames.includes("no_template_cliches"))
     assert.ok(failedNames.includes("sources_attributed"))
+    // an imagined story (a fable Short) has no facts, so it needs no Sources section
+    const fable = runQcChecks({ ...badInput, fiction: true })
+    assert.ok(fable.checks.find((c) => c.name === "sources_attributed")!.passed)
   })
 
   test("qc skips the Short's checks for a long episode whose Shorts come later", () => {

@@ -438,7 +438,7 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
   const shortSec = hasShort ? await mediaDurationSec(join(final, "short.mp4")) : 0
   const shortBytes = hasShort ? await size("short.mp4") : 0
   const history = await loadEpisodeHistory(outputRoot({}), `episode-${id}-`)
-  if (shortOnly) return finishShort({ id, dir, final, doc, topic, meta, shortSec, shortBytes, thumbFiles, coverFiles, pastSimilarity: mostSimilar(doc.fullNarration, history) })
+  if (shortOnly) return finishShort({ id, dir, final, doc, topic, meta, shortSec, shortBytes, thumbFiles, coverFiles, pastSimilarity: mostSimilar(doc.fullNarration, history), fiction: Boolean(raw.fiction) })
   const videoSec = await mediaDurationSec(join(final, "video.mp4"))
   const [videoBytes, thumbBytes] = await Promise.all([size("video.mp4"), size("thumbnail.jpg")])
   const qc = runQcChecks({
@@ -482,8 +482,10 @@ async function finishShort(a: {
   thumbFiles: string[]
   coverFiles: string[]
   pastSimilarity: { score: number; title?: string }
+  fiction: boolean
 }): Promise<FinishResult> {
   const report = runQcChecks({
+    fiction: a.fiction,
     topic: a.topic,
     script: a.doc,
     video: { width: 1080, height: 1920, durationSec: a.shortSec, sceneCount: 0 },

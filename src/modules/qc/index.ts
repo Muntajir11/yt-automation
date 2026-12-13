@@ -29,6 +29,8 @@ export function runQcChecks(input: {
   thumbBytes: number
   /** Highest similarity to any earlier episode's narration (0..1). */
   pastSimilarity?: { score: number; title?: string }
+  /** An imagined story told as one (script.json "fiction"): it has no facts, so it needs no Sources section. */
+  fiction?: boolean
 }): QcReport {
   const foundCliches = findSlopPhrases(`${input.script.fullNarration}\n${input.script.shortScript.narration}`)
 
@@ -63,8 +65,8 @@ export function runQcChecks(input: {
     },
     {
       name: "sources_attributed",
-      passed: input.script.description.includes("Sources:"),
-      detail: input.script.description.includes("Sources:") ? "sources included" : "missing Sources section",
+      passed: Boolean(input.fiction) || input.script.description.includes("Sources:"),
+      detail: input.script.description.includes("Sources:") ? "sources included" : input.fiction ? "fiction: no sources needed" : "missing Sources section",
     },
     {
       name: "original_vs_past_episodes",
