@@ -132,6 +132,11 @@ When every scene is approved, write `film/storyboard/APPROVED` (the date). Nothi
 "render") and ask: go ahead, or what to change. Loop until approved; `film/pilot/PILOT.md` with `Approved: <date>`
 and the binding decisions.
 
+**Right after the pilot is approved** (the cast's look is now final): the `youtube-thumbnail` skill turns the 3
+locked concepts into 3 Nano Banana prompts (the episode's robot or avatar as the face, no text in the image) plus a
+9:16 prompt for the Short cover. Give them to the user with the folder `studio/episode-N/thumbs-src/` (`a.png`,
+`b.png`, `c.png`, `cover.png`), so they generate the images while the final cut renders.
+
 ## 7. The final cut
 
 The approved pilot is the standard. Chapter by chapter: one HyperFrames sub-composition per section, scenes in
@@ -149,8 +154,10 @@ the mix.
   `short-7.mp4`; `kit film-check --vertical`, **film-critic** (Short mode).
   For now `kit finish` and the uploader take one Short: copy `short-1.mp4` to `final/short.mp4`; the other six go
   up through YouTube Studio until the kit uploads all seven (a planned extension).
-- **3 thumbnails** from the locked concepts, made from the film's own world: `final/thumbnail.jpg`, `-b`, `-c`;
-  checked at 320 px.
+- **3 thumbnails** from the user's images in `thumbs-src/` (asked for after the pilot): add the 0-4 words with Pillow,
+  run the skill's synergy and mobile checks and the side-by-side with the top 10 rival thumbnails, then
+  `final/thumbnail.jpg`, `-b`, `-c` (1280x720, under 2 MB) and `final/cover.jpg` for the Short. If an image is
+  missing, remind the user; a frame rendered from the film is the fallback only if they say so.
 
 ## 9. Finish
 
