@@ -37,9 +37,9 @@ are fine only in the first 24-48 hours, and only when the check is green.
 
 ## Rule 2: topic fits the channel promise
 
-Curiosaurus = science "why" and "how" questions people already wonder about (space, physics,
-the body, everyday objects, odd history of science). Drop consumer tech, finance and phone
-policy stories: they confuse the audience YouTube is building for us.
+The channel = short films about anything, told like a movie by the recurring cast (`docs/channel.md` section 1).
+A Short must carry a story beat (a want, a turn, a payoff) on any subject. Drop advice (medical, legal, money),
+tragedy bait and topics with no story in them.
 
 ## Rule 3: pick one hook pattern, and rotate
 

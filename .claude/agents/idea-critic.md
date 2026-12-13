@@ -40,8 +40,8 @@ An idea passes when every score is 3 or more and Evidence and Story are 4 or mor
 FAIL an idea, whatever its scores, if:
 - its crowding count (Shorts on the same story in the last 30 days) is 5 or more, or the card has no count; spot-
   check one count with WebSearch;
-- it is off the channel promise (science "why" / "how": space, physics, the body, everyday objects, odd history of
-  science), e.g. consumer tech, finance or phone policy;
+- it has no movie in it (no one who wants something, no obstacle, no turn, no payoff: a list, a product, news with
+  no arc), or it is advice (medical, legal, money) or tragedy bait. Any subject is in the lane;
 - its Short's hook pattern (when given) repeats the pattern of 3 of the last 4 Shorts in `docs/channel.md`'s log.
 An amber count (3-4) passes only with an angle none of the rivals uses, named in the card.
 

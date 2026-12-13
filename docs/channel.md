@@ -10,12 +10,19 @@ video, on one script shape.
 
 ## 1. What stays the same in every episode
 
-- **Lane** (proposed 2026-12-11 from the channel's own audit; the user confirms or changes it): true stories from
-  science, space and engineering, with a real person or team at the centre, one number the viewer can feel, and
-  one common belief that turns out wrong. Outside the lane: news of the week, tech policy, consumer finance,
-  health, legal or money advice.
-- **Narrator**: VoiceStudio profile `71a4ba00`, locked. Every script is written in this character (proposed, same
-  date): a curious friend who has read the original papers. Dry, exact, a little amused. Takes a position at least
+- **Lane** (the user's decision, 2026-12-13): **a short film about anything.** Any story worth a movie, from
+  anywhere: space and the stars, history, nature, people, mysteries, disasters and rescues, inventions, crimes
+  solved, documentary subjects, everyday "for a reason" mysteries, "what if"s, odd true stories from any country.
+  What makes it this channel is not the topic but the telling: a real story arc (a character who wants something,
+  an obstacle, a turn, a payoff), told like a movie by the recurring cast in the house look. True stories keep
+  every fact sourced; an imagined story is told as one. Never: medical, legal or money advice; tragedy bait; a
+  real person's realistic likeness.
+- **Voices** (the user's decision, 2026-12-13): **no narrator for now.** Every line is spoken by a character of
+  the recurring cast, each in the ElevenLabs voice the user names for it (`"speaker"` and `"voices"` in
+  `script.json`). Later the user becomes the narrator with their own cloned voice (`ELEVENLABS_VOICE_ID`). The
+  VoiceStudio narrator profile `71a4ba00` is retired.
+- **Tone of the writing** (for the cast now, for the user's narration later): a curious friend who has read the
+  original papers. Dry, exact, a little amused. Takes a position at least
   twice a film ("that is the part I cannot get over"). Says what is unknown or disputed. Never hypes, never
   explains what the viewer should feel, never asks the viewer about themselves. Turns every big number into
   something you could hold, walk or wait through.
