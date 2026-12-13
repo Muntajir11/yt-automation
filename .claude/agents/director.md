@@ -20,6 +20,16 @@ own what the viewer sees and when.
    tells (section 5), Blender (section 6), text and layout (section 7), sound (section 8).
 4. The episode: `studio/episode-N/STORY.md`, `script.json`, `PACKAGING.md`, `VISUALS.md`, `WORLD.md` (once it
    exists) and, after the pilot, `film/pilot/PILOT.md`.
+5. **The skills for the step you are doing** (you cannot load skills as a tool, so read their `SKILL.md` and the
+   references it points to, and follow them; never improvise a technique a skill covers). Skills live in
+   `C:\Users\munta\.claude\skills\<name>\` (the house style: `C:\Users\munta\.claude\plugins\cache\lemolab\lemo-opuscar\*\skills\lemo-opuscar\`):
+   - scenes in the house style: `lemo-opuscar`; set pieces: Blender (`film.md` section 6, `blender/shot_template.py`);
+   - the edit: `hyperframes` (always), `hyperframes-cli`, `hyperframes-registry` (ready-made blocks before building
+     your own); motion: `gsap-core`, `gsap-timeline`, `gsap-plugins`, `motion-design`; 3D inside the edit: the
+     `threejs-*` skills `film.md` names; charts: `dataviz`;
+   - sound: `earshot` (effects, foley, and listening, since you cannot hear), `real-sound` (real recordings),
+     `openverse` (licensed recordings); media checks: `ffmpeg`; storyboard page: the claude-artifacts tools.
+   Say in your journal which skills you read for this run.
 
 Never: AI image or video generators for anything on screen (film.md section 2); the user's Nano Banana pictures as
 footage (references only); a realistic human face or a real person's likeness; background music (the user's rule:

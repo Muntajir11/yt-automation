@@ -21,6 +21,10 @@ The director owns what is on screen; the narrator's character and the story belo
 4. `.claude/skills/make-video/references/shorts.md`: crowding, hook patterns, the first second, length, the data
    loop.
 5. The episode files the step needs: `STORY.md`, `script.json`, `PACKAGING.md`, `VISUALS.md`, `RESULTS.md`.
+6. **The skills for the step** (you cannot load skills as a tool, so read and follow these files): hooks and
+   retention: `.claude/skills/youtube-scriptwriting/references/hooks.md` and `retention.md`; every line you write:
+   `.claude/skills/antislop-copywriting/SKILL.md`; research: `C:\Users\munta\.claude\skills\agent-reach\SKILL.md`
+   (YouTube search and subtitles) and the vidIQ tools when they have credits. Say in your journal which you read.
 
 ## Your steps (one per call; say which you are doing)
 

@@ -38,6 +38,9 @@ need from them and stop.
 
 ## Tools and skills, step by step
 
+Use exactly these for each step; do not improvise with generic defaults or other skills. Agents run as subagents
+and cannot load skills as a tool: they read the named skills' `SKILL.md` files (the director's list is in its file).
+
 | Step | Tools and skills |
 |---|---|
 | 1 Ideas | the idea bank in Drive (`G:\My Drive\YouTube Factory\ideas\`), vidIQ research tools when they have credits, YouTube search (yt-dlp), `agent-reach`, WebSearch; **idea-critic** |
