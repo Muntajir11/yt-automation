@@ -26,15 +26,18 @@ long film is unchanged. Where this section and the rules below disagree, this se
   is a free CC0 blocky character (Kenney's blocky characters or a CC0 one on Poly Pizza; recorded in
   `licences.json`), never an avatar ripped from Roblox (Roblox's design and terms). Other kids and adults are the
   same kind of model, recoloured. Ask the user before downloading any model.
-- **The look**: 9:16, a new shot every 1-3 s, worlds built in Blender (the house rule stands: no AI image or video
-  generators).
+- **The look**: 9:16, a new shot every 1-3 s. AI-generated images are allowed in these Shorts (the user,
+  2026-12-14: "it can be ai generated no issue, whichever is fastest"); the weekly long film keeps the no-generator
+  rule. Free tools only.
 - **Word captions on** (overrides Rule 4 and `references/film.md` section 7 for these Shorts): big white words, one
   at a time, centred in the frame, timed from `voice.json` `shortWords`.
 - **Length depends on the story** (overrides Rule 5's 20-35 s): their hits run 106-145 s; use what the story needs
   and cut every line that does not move it (Rule 5a). Put the reason in `shortScript.lengthReason` so `kit check`
   accepts a script past about 40 s.
-- **Sound**: one narrator voice, a kid's, quick and warm (an ElevenLabs voice the user names), music underneath (the
-  no-background-music memory rule is the user's earlier call: ask before adding music), real effects on every
+- **Sound**: one narrator voice, a kid's, quick and warm (an ElevenLabs voice the user names), music underneath like his
+  (the user, 2026-12-14): a soft, wondering bed under the world, building to a big orchestral swell at the rescue and
+  settling warm for the last line; licensed tracks only (`real-sound`, `openverse` CC0 / CC BY, recorded in
+  `licences.json`), never his tracks or audio, real effects on every
   spoken sound word and a scream or gasp at the climax.
 - Rules 1 (crowding), 5a (line by line), 6-8 still apply; Rules 2-3 (topic promise, hook patterns) do not.
 
