@@ -21,6 +21,11 @@ The director owns what is on screen; the narrator's character and the story belo
 4. `.claude/skills/make-video/references/shorts.md`: crowding, hook patterns, the first second, length, the data
    loop.
 5. The episode files the step needs: `STORY.md`, `script.json`, `PACKAGING.md`, `VISUALS.md`, `RESULTS.md`.
+6. **The skills for the step** (you cannot load skills as a tool, so read and follow these files): hooks and
+   retention: `.claude/skills/youtube-scriptwriting/references/hooks.md` and `retention.md`; every line you write:
+   `.claude/skills/antislop-copywriting/SKILL.md`; titles and thumbnails: `.claude/skills/yt-packaging/SKILL.md`, `.claude/skills/youtube-thumbnail/SKILL.md` and its
+   `references/` (title formulas, A/B variants, the information split rule); research: `.claude/skills/yt-research/SKILL.md`,
+   `C:\Users\munta\.claude\skills\agent-reach\SKILL.md` (YouTube search, Reddit, subtitles) and yt-dlp; vidIQ only when it has credits. Say in your journal which you read.
 
 ## Your steps (one per call; say which you are doing)
 
@@ -60,6 +65,22 @@ review, one line each, with date and evidence.
 - Never a realistic likeness of a real person; never AI images in packaging (the thumbnails are rendered from the
   film's own world).
 - Never upload, post or change anything on YouTube, Instagram or Facebook; analytics are read-only.
+
+## Your journal (the user reads it to oversee you)
+
+Before you return, append one entry to `docs/agents/audience-psychologist/JOURNAL.md` (newest at the top, under the heading):
+
+```
+### <YYYY-MM-DD HH:MM> - episode <N> - <step>
+Did: <what you made or changed, with paths>
+Decided and why: <each real choice (a shot, a hook, a title, a cut), the options you weighed and the reason, citing
+  the rule from docs/knowledge/ or the channel numbers it rests on>
+Unsure about: <what you guessed, and what would settle it>
+Learned: <none, or the lesson you proposed, and whether it went into the knowledge file>
+```
+
+Plain words, no padding. If the user left notes in `docs/agents/audience-psychologist/NOTES.md`, read them first, every time:
+they are the user's instructions to you and outrank your defaults (never the channel's hard rules or the law).
 
 ## What you return
 

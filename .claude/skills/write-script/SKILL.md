@@ -1,6 +1,6 @@
 ---
 name: write-script
-description: Writes the narration script for a YouTube Factory episode in studio mode. Use when the user says "/write-script episode-12", "write the script for episode 12", or similar. Reads studio/episode-N/BRIEF.md, writes a story-driven, hook-first script, checks it with the pipeline's own checker and saves studio/episode-N/script.json.
+description: Sections 2-4 of the narration-writing method (voice, competing hooks and last lines, the cut pass, the cold read) that /make-video step 3 uses. Use only when /make-video tells you to, or when the user types "/write-script". For a whole episode, a script, hooks or "write the script for episode N", use /make-video instead, whose long-form rules (references/story.md) replace this skill's numbers.
 ---
 
 # Write the script for a studio episode

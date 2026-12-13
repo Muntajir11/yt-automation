@@ -1,6 +1,6 @@
 ---
 name: make-video
-description: Makes the week's 8-10 minute YouTube film and its 7 Shorts, with three approval gates - the user picks an idea from the daily idea bank (or brings one), and in a morning session approves the packaging (title and 3 thumbnails, locked first) and the full script with its characters; an audience-psychologist agent sharpens the hooks; a director agent renders a still of every scene on a private storyboard page for the user's approval; then a 30-60 second pilot at final quality; then the final cut (Lemo-Opuscar scenes, Blender set pieces, HyperFrames edit), 3 thumbnails and 7 Shorts re-edited from the film. ElevenLabs voices the narrator and characters; critic agents check every stage; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "this week's episode", "next episode", "continue episode 12", "the scenes are approved", or "review episode 12" / "how did episode 12 do".
+description: Makes the week's 8-10 minute YouTube film and its 7 Shorts, with three approval gates - the user picks an idea from the daily idea bank (or brings one), and in a morning session approves the packaging (title and 3 thumbnails, locked first) and the full script with its characters; an audience-psychologist agent sharpens the hooks; a director agent renders a still of every scene on a private storyboard page for the user's approval; then a 30-60 second pilot at final quality; then the final cut (Lemo-Opuscar scenes, Blender set pieces, HyperFrames edit), 3 thumbnails and 7 Shorts re-edited from the film. ElevenLabs voices the narrator and characters; critic agents check every stage; the episode kit runs QC and builds the upload folder. Use when the user types "/make-video", "/make-video <subject>", "make a video", "this week's episode", "next episode", "continue episode 12", "the scenes are approved", "review episode 12" / "how did episode 12 do", "run the review" / "why are my videos failing", or "find ideas now" / "new ideas".
 ---
 
 # /make-video: the week's 8-10 minute film and its Shorts
@@ -38,14 +38,17 @@ need from them and stop.
 
 ## Tools and skills, step by step
 
+Use exactly these for each step; do not improvise with generic defaults or other skills. Agents run as subagents
+and cannot load skills as a tool: they read the named skills' `SKILL.md` files (the director's list is in its file).
+
 | Step | Tools and skills |
 |---|---|
-| 1 Ideas | the idea bank in Drive (`G:\My Drive\YouTube Factory\ideas\`), vidIQ research tools when they have credits, YouTube search (yt-dlp), `agent-reach`, WebSearch; **idea-critic** |
-| 2 Packaging + script | vidIQ `vidiq_score_title`, `vidiq_similar_thumbnails`; `write-script`, `youtube-scriptwriting`, `antislop-copywriting`; `npm run kit -- check N`; **idea-critic** |
+| 1 Ideas | the idea bank in Drive (`G:\My Drive\YouTube Factory\ideas\`); `yt-research` + `yt-ideation` (method); free sources: yt-dlp YouTube search and outliers, YouTube and Google autocomplete, Google Trends, WebSearch, `agent-reach` (Reddit, X, subtitles); vidIQ only as an optional extra; **idea-critic** |
+| 2 Packaging + script | **audience-psychologist** with `yt-packaging` (title + thumbnail pairs), the title study in `references/packaging.md`, `youtube-thumbnail` (3 concepts); `write-script`, `youtube-scriptwriting`, `antislop-copywriting`; `npm run kit -- check N`; **idea-critic** |
 | 3 Hooks | **audience-psychologist** |
 | 4 Voice | ElevenLabs through `npm run kit -- voice N` (narrator `ELEVENLABS_VOICE_ID`; characters in `script.json` `voices`) |
 | 5-7 Scenes, pilot, film | **director**; `/lemo-opuscar:lemo-opuscar` (the house style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-*`, `motion-design`; `earshot`, `real-sound`, `openverse` (sound); `ffmpeg`; `npm run kit -- storyboard N`, `npm run kit -- film-check`; the claude-artifacts tools (the storyboard page); **film-critic** |
-| 8 Shorts, thumbnails | **audience-psychologist** (picks and hooks); the film's own scenes re-rendered 9:16; `unslop`; vidIQ `vidiq_score_thumbnail` |
+| 8 Shorts, thumbnails | **audience-psychologist** (picks and hooks); the film's own scenes re-rendered 9:16; `youtube-thumbnail` (the Nano Banana prompts the user runs, then Claude adds the words; the Short cover too) |
 | 9 Finish | `npm run kit -- finish N` |
 | 10 Review | `references/review.md`; `npm run report`; **audience-psychologist**; yt-dlp / vidIQ for rivals |
 
@@ -57,7 +60,11 @@ Voices: ElevenLabs stock or designed voices only (the user's choice, 2026-12-13)
 
 Read `docs/channel.md` and `docs/long-form-pipeline.md` first, every time. **Follow every rule in `docs/channel.md` section 4
 ("Rules from the numbers") and say which ones shaped this episode.**
-- **Review** ("review episode N", "how did it do", the daily report): step 10 only.
+- **Review now** ("run the review", "review the channel", "why are my videos failing", "review episode N"): step 10
+  only, the same as the 11 a.m. scheduled run (`references/review.md`, starting with `npm run report`).
+- **Ideas now** ("find ideas now", "new ideas", "refresh the idea bank"): the 06:00 research on demand: follow
+  `references/ideas.md` with the rules in `docs/channel.md` section 4, write `G:\My Drive\YouTube Factory\ideas\<date>.md`
+  and update `IDEA-BANK.md` there, then show the top ideas in full and stop.
 - **Resume** an episode: continue from the first missing piece in `studio/episode-N/`: no `IDEAS.md` with
   `Picked:` -> 1; no `PACKAGING.md` with `Locked:` -> 2; no `STORY.md` + `script.json` with `Approved:` in
   `STORY.md` -> 2; no `HOOKS.md` -> 3; no `audio/` -> 4; no `film/storyboard/APPROVED` -> 5; no

@@ -11,16 +11,19 @@ an idea outside the lane is shown only when the user asks for one, and marked as
 
 ## 1. Collect signals (spend about 15-20 minutes, log every number with its source)
 
-Run these in parallel where you can. Note the date of every number.
+Run these in parallel where you can. Note the date of every number. **Free sources first**; follow the `yt-research`
+skill's method (every number with its URL and date, sample size stated, observed facts kept apart from guesses) and
+the `yt-ideation` skill for the shortlist. vidIQ is an optional extra when it has credits (check `vidiq_balance`,
+say what was spent), never required.
 
-| Signal | Tool | What to record |
+| Signal | Free tools (always) | What to record |
 |---|---|---|
-| **Outliers**: videos beating their own channel's median, small channels included | vidIQ `vidiq_outliers` (check `vidiq_balance` first, tell the user the credits spent; a call is about 5 credits) | title, channel, subscribers, views, outlier score, published date, length. One outlier is luck; the same subject as an outlier on two or more channels, at least one of them small, is demand |
-| **Trending in the niche** | vidIQ `vidiq_trending_videos`, `vidiq_trend_categories` | what rose this week and why |
-| **Search demand** | vidIQ `vidiq_keyword_research`; YouTube suggest `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=<seed>` (free, try 5-10 seeds and the "why / what if / how" forms) | search volume, competition, the exact phrases people type |
-| **Long-form proof** | vidIQ `vidiq_youtube_search`, `vidiq_channel_videos` on 3-5 channels in the niche (popular=true) | the 8-15 minute videos in the niche with the most views per subscriber |
-| **Outside YouTube**: what people argue about this week | `agent-reach` skill (Reddit, X, Bilibili, V2EX, GitHub), WebSearch (news, Google Trends, Wikipedia most-read), `vidiq_x_trending_post_search`, `vidiq_instagram_tiktok_outlier_search` | the post, its engagement, the question people keep asking |
-| **Saturation check** | `vidiq_youtube_search` and YouTube search for the idea's own phrasing; `vidiq_similar_thumbnails` for the planned look | how many videos already tell it, their views and age |
+| **Outliers**: videos beating their own channel's median, small channels included | yt-dlp: list fast with `yt-dlp "ytsearch50:<topic>" --flat-playlist --print "%(view_count)s|%(duration)s|%(title)s|%(url)s"` (and `ytsearchdate50:` for the newest; flat mode has no subscriber counts), then for the top 10-15 `yt-dlp --skip-download --js-runtimes node --print "%(view_count)s|%(channel_follower_count)s|%(upload_date)s|%(title)s" <url>` and views ÷ subscribers; `agent-reach` YouTube search; optional `vidiq_outliers` | title, channel, subscribers, views, views per subscriber, date, length. One outlier is luck; the same subject as an outlier on two or more channels, at least one small, is demand |
+| **Trending** | Google Trends (`https://trends.google.com/trending?geo=US` and explore with the YouTube Search filter, via WebSearch / web-fetch), YouTube's own search sorted by date (yt-dlp `ytsearchdate`); optional `vidiq_trending_videos` | what rose this week and why |
+| **Search demand** | YouTube autocomplete `https://suggestqueries.google.com/complete/search?client=firefox&ds=yt&q=<seed>` and Google autocomplete (same URL without `&ds=yt`): 5-10 seeds and the "why / what if / how" forms; Google "People also ask" via WebSearch; optional `vidiq_keyword_research` | the exact phrases people type, how many seeds return them |
+| **Long-form proof** | yt-dlp on 3-5 channels in the niche: `yt-dlp "<channel URL>/videos" --flat-playlist --playlist-end 60 --print ...` | the 8-15 minute videos with the most views per subscriber |
+| **Outside YouTube**: what people argue about this week | `agent-reach` (Reddit threads and comments, X, Hacker News, GitHub), WebSearch (news, Wikipedia most-read `https://en.wikipedia.org/wiki/Wikipedia:Top_25_Report`), YouTube subtitles of the top videos (`agent-reach`) for what they already say | the post, its engagement, the question people keep asking |
+| **Saturation check** | yt-dlp search for the idea's own phrasing in 2-3 wordings (`ytsearch30:`), sorted by date for the last 30 days | how many videos already tell it, their views and age |
 
 The lane in `docs/channel.md` decides the subjects. The format is an **8-10 minute story with premium animation**,
 so prefer subjects that are visual (scale, motion, places, machines) and that have a person in them.
@@ -31,7 +34,7 @@ A signal is a topic; an idea is a **story with an angle**. For each strong signa
 - What do the top videos on this all do? Do the opposite or go one level deeper (a different character, a
   different point of view, real scale instead of a list, the one detail they all skip).
 - What question do commenters keep asking that no video answers? (Read the top comments with
-  `vidiq_video_comments` on 2-3 of the outliers.)
+  `yt-dlp --write-comments --skip-download --extractor-args "youtube:max_comments=100" <url>` on 2-3 of the outliers.)
 - Can it be told as a journey, a countdown, a mystery or a person's choice? Lists are not ideas.
 
 Mix the two kinds: **true stories** (a real person, a conflict, a surprising true outcome) and **imagined stories on
@@ -56,7 +59,7 @@ stories before scoring.
 Keep the 5 with the highest total and no score under 3.
 
 **Crowding check: a hard gate before any idea is shown** (`shorts.md` Rule 1; every episode has a Short on the same
-story). Search YouTube for the story in 2-3 wordings (`vidiq_youtube_search` first; YouTube Data API `search.list`
+story). Search YouTube for the story in 2-3 wordings (yt-dlp `ytsearch30:` first; YouTube Data API `search.list`
 with `videoDuration=short` and `publishedAfter` = 30 days ago as the fallback) and count Shorts on the same story
 from the last 30 days: **0-2 green; 3-4 amber**, allowed only with an angle none of them uses (name it in the card);
 **5 or more red: drop it, never offer it.** Prefer evergreen "how does this work / what would happen if" over news;
