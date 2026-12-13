@@ -4,14 +4,17 @@ import { join } from "node:path"
 import { googleAccessToken, type UploadRecord } from "./uploader.js"
 
 /**
- * Read-only daily numbers for the channel's own videos (docs/long-form-pipeline.md 3.8), from the YouTube Analytics
- * API v2 and Data API v3. Each video is matched to its episode folder (output/<ep>/upload.json) so the steepest drop
- * in the retention curve can be tied to the words and the shot on screen at that second.
+ * Read-only daily numbers for the channel's own videos (docs/long-form-pipeline.md 3.8).
+ *
+ * Current numbers (views, likes, comments, title, tags, duration) come from the Data API v3, which is live. The
+ * Analytics API v2 lags 2-3 days, so it is used only for what it alone has: the retention curve, average view %,
+ * engaged views and subscribers gained; a video it has no rows for yet is marked "not in yet", never shown as zeros.
+ * Each video is matched to its episode folder (output/<ep>/upload.json) so the steepest retention drop can be tied
+ * to the words and the shot on screen at that second.
  *
  * Not available from these APIs (YouTube Studio only): Shorts "viewed vs swiped away" and "shown in feed".
  * Thumbnail impressions and their click-through rate exist only in the bulk Reporting API (channel_reach_basic_a1,
- * a daily report job), not here. `engagedViews / views` is the closest proxy for Shorts: `views` counts every start
- * and replay, `engagedViews` only views past the first seconds (the old counting).
+ * a daily report job), not here. `engagedViews / views` is the closest proxy for Shorts.
  */
 
 export class AnalyticsScopeMissing extends Error {
@@ -20,18 +23,21 @@ export class AnalyticsScopeMissing extends Error {
   }
 }
 
-export interface Stats {
-  views: number
+export const LAG_NOTE = "analytics not in yet (2-3 day lag)"
+
+/** Live counters from the Data API. */
+export interface Live { views: number; likes: number; comments: number }
+
+/** What only the Analytics API has (lifetime, lags 2-3 days). */
+export interface Analytics {
   engagedViews: number
   estimatedMinutesWatched: number
   averageViewDuration: number
   averageViewPercentage: number
   subscribersGained: number
-  likes: number
-  comments: number
 }
 
-const METRICS = ["views", "engagedViews", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage", "subscribersGained", "likes", "comments"] as const
+const METRICS = ["engagedViews", "estimatedMinutesWatched", "averageViewDuration", "averageViewPercentage", "subscribersGained"] as const
 
 /** One point of the retention curve: share of the video watched (0-1) and the share of starting viewers still there. */
 export interface RetentionPoint { ratio: number; watch: number; relative: number }
@@ -42,20 +48,29 @@ export interface Moment { section?: string; line?: string; shot?: string }
 
 export interface LocalVideo { episode: number; folder: string; kind: "video" | "short"; uploadedAt: string }
 
+/** Views per day since the previous snapshot (when there is one) and since publish. */
+export interface Velocity { sinceLast?: number; lastDate?: string; sincePublish: number }
+
 export interface VideoReport {
   id: string
   title: string
   kind: "video" | "short"
   episode?: number
-  publishedAt?: string
+  publishedAt: string
   privacy?: string
   durationSec: number
-  last28: Stats
-  lifetime: Stats
+  tags: string[]
+  live: Live
+  /** Undefined while the Analytics API has no data for the video yet. */
+  analytics?: Analytics
   retention: RetentionPoint[]
   drop?: Drop
   moment?: Moment
+  velocity?: Velocity
 }
+
+/** One line of reports/daily/stats.json. */
+export interface Snapshot { date: string; id: string; views: number; likes: number; comments: number }
 
 const ANALYTICS = "https://youtubeanalytics.googleapis.com/v2/reports"
 const DATA = "https://www.googleapis.com/youtube/v3"
@@ -80,11 +95,12 @@ export function isoSeconds(iso: string): number {
   return (Number(m[1] ?? 0) * 86400) + (Number(m[2] ?? 0) * 3600) + (Number(m[3] ?? 0) * 60) + Number(m[4] ?? 0)
 }
 
-async function stats(id: string, start: string, end: string, token: string, fetchImpl: typeof fetch): Promise<Stats> {
+async function analytics(id: string, start: string, end: string, token: string, fetchImpl: typeof fetch): Promise<Analytics | undefined> {
   const q = new URLSearchParams({ ids: "channel==MINE", startDate: start, endDate: end, metrics: METRICS.join(","), filters: `video==${id}` })
-  const body = await getJson(`${ANALYTICS}?${q}`, token, fetchImpl)
-  const row: number[] = body.rows?.[0] ?? []
-  return Object.fromEntries(METRICS.map((m, i) => [m, Number(row[i] ?? 0)])) as unknown as Stats
+  const row: number[] | undefined = (await getJson(`${ANALYTICS}?${q}`, token, fetchImpl)).rows?.[0]
+  // No rows, or a row of zeros, means the lagging Analytics API has not caught up with this video yet.
+  if (!row || row.every((v) => !Number(v))) return undefined
+  return Object.fromEntries(METRICS.map((m, i) => [m, Number(row[i] ?? 0)])) as unknown as Analytics
 }
 
 async function retention(id: string, start: string, end: string, token: string, fetchImpl: typeof fetch): Promise<RetentionPoint[]> {
@@ -147,101 +163,100 @@ export async function momentAt(studioEpisodeDir: string, kind: "video" | "short"
   return moment
 }
 
-/** Fetches every video uploaded from output/ (last 28 days and lifetime), its retention curve and steepest drop. */
+/** Every video uploaded from output/: live counters, plus the lagging analytics and retention curve when they exist. */
 export async function collectReports(opts: { fetchImpl?: typeof fetch; outputDir?: string; studioDir?: string; today?: Date } = {}): Promise<VideoReport[]> {
   const fetchImpl = opts.fetchImpl ?? fetch
-  const today = opts.today ?? new Date()
   const local = await localVideos(opts.outputDir)
   if (!local.size) return []
   const token = await googleAccessToken(fetchImpl)
   const ids = [...local.keys()]
   const meta = new Map<string, any>()
   for (let i = 0; i < ids.length; i += 50) {
-    const q = new URLSearchParams({ part: "snippet,contentDetails,status", id: ids.slice(i, i + 50).join(",") })
+    const q = new URLSearchParams({ part: "statistics,snippet,contentDetails,status", id: ids.slice(i, i + 50).join(",") })
     for (const item of (await getJson(`${DATA}/videos?${q}`, token, fetchImpl)).items ?? []) meta.set(item.id, item)
   }
-  const end = day(today)
-  const start28 = day(new Date(today.getTime() - 27 * 86400_000))
+  const end = day(opts.today ?? new Date())
   const reports: VideoReport[] = []
   for (const [id, lv] of local) {
     const m = meta.get(id)
     if (!m) continue // deleted on YouTube
     const publishedAt: string = m.snippet?.publishedAt ?? lv.uploadedAt
     const durationSec = isoSeconds(m.contentDetails?.duration ?? "")
-    const startLife = publishedAt.slice(0, 10)
-    const curve = await retention(id, startLife, end, token, fetchImpl)
+    const start = publishedAt.slice(0, 10)
+    const curve = await retention(id, start, end, token, fetchImpl)
     const drop = steepestDrop(curve, durationSec)
     const studio = join(opts.studioDir ?? "studio", `episode-${lv.episode}`)
     reports.push({
       id, title: m.snippet?.title ?? id, kind: lv.kind, episode: lv.episode, publishedAt, privacy: m.status?.privacyStatus, durationSec,
-      last28: await stats(id, start28 < startLife ? startLife : start28, end, token, fetchImpl),
-      lifetime: await stats(id, startLife, end, token, fetchImpl),
+      tags: m.snippet?.tags ?? [],
+      live: { views: Number(m.statistics?.viewCount ?? 0), likes: Number(m.statistics?.likeCount ?? 0), comments: Number(m.statistics?.commentCount ?? 0) },
+      analytics: await analytics(id, start, end, token, fetchImpl),
       retention: curve, drop,
       moment: drop && existsSync(studio) ? await momentAt(studio, lv.kind, drop.atSec) : undefined,
     })
   }
-  return reports.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""))
+  return reports
+}
+
+/**
+ * Fills each report's velocity from the snapshot history and returns the history with today's snapshot
+ * (one per video per day; a second run on the same day replaces that day's entry).
+ */
+export function applyHistory(history: Snapshot[], reports: VideoReport[], date: string): Snapshot[] {
+  const days = (from: string, to: string) => (Date.parse(to) - Date.parse(from)) / 86400_000
+  for (const r of reports) {
+    const prev = history.filter((s) => s.id === r.id && s.date < date).sort((a, b) => a.date.localeCompare(b.date)).at(-1)
+    const sincePublish = r.live.views / Math.max(days(r.publishedAt, `${date}T23:59:59Z`), 1)
+    r.velocity = { sincePublish: Math.round(sincePublish) }
+    if (prev) Object.assign(r.velocity, { sinceLast: Math.round((r.live.views - prev.views) / days(prev.date, date)), lastDate: prev.date })
+  }
+  const today = new Set(reports.map((r) => r.id))
+  return [
+    ...history.filter((s) => !(s.date === date && today.has(s.id))),
+    ...reports.map((r) => ({ date, id: r.id, ...r.live })),
+  ]
 }
 
 const mmss = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`
 const pct = (x: number) => `${Math.round(x * 100)}%`
+const perDay = (r: VideoReport) => r.velocity?.sinceLast ?? r.velocity?.sincePublish ?? 0
 
-/** Plain-language notes: what happened, the likely why, what to change. Heuristics on the channel's own numbers. */
-export function notesFor(r: VideoReport): string[] {
-  const s = r.lifetime, notes: string[] = []
-  if (!s.views) {
-    notes.push(r.privacy && r.privacy !== "public" ? `No views yet: the video is ${r.privacy}. Publish it in YouTube Studio to get numbers.` : "No views yet.")
-    return notes
-  }
-  if (r.kind === "short") {
-    const kept = s.engagedViews / s.views
-    notes.push(`${pct(kept)} of plays became engaged views (a proxy for not swiping away; Studio shows the real figure).`)
-    if (kept < 0.5) notes.push("Likely why: the first second does not stop the thumb. Change: open on the most surprising image or line, no lead-in.")
-  } else {
-    if (s.averageViewPercentage < 30) notes.push(`Viewers watch ${Math.round(s.averageViewPercentage)}% on average: most leave early. Change: start mid-action and promise the payoff in the first 15 s.`)
-    const at30 = r.retention.find((p) => p.ratio * r.durationSec >= 30)
-    if (at30 && at30.watch < 0.6) notes.push(`Only ${pct(at30.watch)} are still watching at 0:30: the opening loses people. Change: cut the setup, show the question as an event.`)
-  }
-  if (r.drop) {
-    const m = r.moment
-    const where = [m?.section && `section "${m.section}"`, m?.shot].filter(Boolean).join(", ")
-    notes.push(`Steepest drop at ${mmss(r.drop.atSec)}: ${pct(r.drop.fromWatch)} -> ${pct(r.drop.toWatch)} of viewers${where ? ` (${where})` : ""}${m?.line ? `, while the narrator says "${m.line}"` : ""}. Likely why: the line or picture there stops raising a question. Change: tighten or cut that moment, or put a new question just before it.`)
-  }
-  const subsPer1k = (s.subscribersGained / s.views) * 1000
-  notes.push(`${s.subscribersGained} subscribers from ${s.views} views (${subsPer1k.toFixed(1)} per 1,000; counts the watch page only).`)
-  return notes
-}
-
-/** The day's markdown report and a few summary lines for the console. */
+/** The day's short markdown: a table ranked by views per day, then the steepest retention drops. */
 export function reportMarkdown(date: string, reports: VideoReport[]): { markdown: string; summary: string[] } {
-  const total = (k: keyof Stats) => reports.reduce((a, r) => a + r.last28[k], 0)
+  const ranked = [...reports].sort((a, b) => perDay(b) - perDay(a))
+  const name = (r: VideoReport) => `${r.kind === "short" ? "Short" : "Film"}${r.episode ? ` ${r.episode}` : ""}: ${r.title}`
+  const totalViews = reports.reduce((a, r) => a + r.live.views, 0)
+  const lagging = reports.filter((r) => !r.analytics).length
   const summary = [
-    `${reports.length} videos. Last 28 days: ${total("views")} views, ${Math.round(total("estimatedMinutesWatched"))} minutes watched, ${total("subscribersGained")} subscribers gained.`,
-    ...reports.slice(0, 5).map((r) => `- ${r.kind === "short" ? "Short" : "Film"} ${r.episode ?? ""}: ${r.lifetime.views} views, ${Math.round(r.lifetime.averageViewPercentage)}% watched${r.drop ? `, biggest drop at ${mmss(r.drop.atSec)}` : ""}`),
+    `${reports.length} videos, ${totalViews} views in all.${lagging ? ` ${lagging} with ${LAG_NOTE}.` : ""}`,
+    ...ranked.slice(0, 5).map((r) => `- ${name(r)}: ${perDay(r)} views/day, ${r.live.views} views`),
   ]
-  const row = (label: string, s: Stats) =>
-    `| ${label} | ${s.views} | ${s.engagedViews} | ${Math.round(s.estimatedMinutesWatched)} | ${mmss(s.averageViewDuration)} | ${Math.round(s.averageViewPercentage)}% | ${s.subscribersGained} | ${s.likes} | ${s.comments} |`
-  const sections = reports.map((r) => [
-    `## ${r.kind === "short" ? "Short" : "Film"}${r.episode ? `, episode ${r.episode}` : ""}: ${r.title}`,
-    "",
-    `\`${r.id}\` · ${r.privacy ?? "?"} · ${mmss(r.durationSec)} long · published ${r.publishedAt?.slice(0, 10) ?? "?"}`,
-    "",
-    "| | Views | Engaged views | Minutes watched | Avg duration | Avg % watched | Subs gained | Likes | Comments |",
-    "|---|---|---|---|---|---|---|---|---|",
-    row("Last 28 days", r.last28),
-    row("Lifetime", r.lifetime),
-    "",
-    ...notesFor(r).map((n) => `- ${n}`),
-    "",
-  ].join("\n"))
+  const rows = ranked.map((r, i) => {
+    const likes1k = r.live.views ? ((r.live.likes / r.live.views) * 1000).toFixed(0) : "-"
+    const avg = r.analytics ? `${Math.round(r.analytics.averageViewPercentage)}%` : r.live.views ? LAG_NOTE : `no views yet (${r.privacy ?? "?"})`
+    const vpd = `${perDay(r)}${r.velocity?.sinceLast === undefined ? " (since publish)" : ""}`
+    return `| ${i + 1} | ${name(r)} | ${vpd} | ${r.live.views} | ${likes1k} | ${avg} |`
+  })
+  const drops = ranked.filter((r) => r.drop).map((r) => {
+    const m = r.moment, d = r.drop!
+    const where = [m?.section && `section "${m.section}"`, m?.shot].filter(Boolean).join(", ")
+    return `- ${name(r)}: at ${mmss(d.atSec)}, ${pct(d.fromWatch)} -> ${pct(d.toWatch)} of viewers${where ? ` (${where})` : ""}${m?.line ? `; narrator: "${m.line}"` : ""}`
+  })
   const markdown = [
     `# Daily report, ${date}`,
     "",
-    ...summary,
+    ...summary.slice(0, 1),
+    "",
+    "| # | Video | Views/day | Views | Likes per 1k views | Avg % watched |",
+    "|---|---|---|---|---|---|",
+    ...rows,
+    "",
+    "## Steepest retention drop",
+    "",
+    ...(drops.length ? drops : [`None yet: ${LAG_NOTE}.`]),
     "",
     "Not in the API (see YouTube Studio): thumbnail impressions and click-through rate, Shorts viewed vs swiped away.",
     "",
-    ...sections,
   ].join("\n")
   return { markdown, summary }
 }
