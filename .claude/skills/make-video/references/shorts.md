@@ -36,8 +36,10 @@ long film is unchanged. Where this section and the rules below disagree, this se
   weekly long film keeps the no-generator rule.
 - **Motion like his**: the camera never rests (crane drops, fly-throughs, rush-ins, tracking shots, orbits, snap
   push-ins, a light handheld drift; every move starts fast and is still moving at the cut), cuts on the voice's
-  phrases about every 1 s, characters quick (walk 3.6 units/s, snap reactions in 0.25 s). Check with frame-to-frame
-  motion: his mean is 10.3, the pilot's 11.6; a Short under 9 is too slow.
+  phrases about every 1 s, characters quick (walk 3.6 units/s, snap reactions in 0.25 s). Check with `fable/tools/motion.py`
+  (camera shift by phase correlation): his mean is 2.4 px/frame, the pilot's 7.0, episode 23's 2.1-3.4; a Short
+  under 2 is too slow. (Frame-difference numbers mislead: they count texture, so flat blocky sets score low however
+  fast the camera moves.)
 - **Captions like his** (overrides Rule 4 and `references/film.md` section 7 for these Shorts): one lowercase word at
   a time, white, Montserrat 800 at 84 px with a thin dark outline and soft shadow, centred at y 1150, timed from the
   voice's word timings, gone 0.45 s after the last word. Check `hyperframes check` shows no safe-area warning.
