@@ -17,7 +17,7 @@ video, on one script shape.
   an obstacle, a turn, a payoff), told like a movie by the recurring cast in the house look. True stories keep
   every fact sourced; an imagined story is told as one. Never: medical, legal or money advice; tragedy bait; a
   real person's realistic likeness.
-- **Voices** (the user's decision, 2026-12-13): **no narrator for now.** Every line is spoken by a character of
+- **Voices** (the user's decision, 2026-12-14, replacing 2026-12-13): **the user's own cloned voice narrates every line** (ElevenLabs `8un8i3WNoZf66Op6IEH3`, `ELEVENLABS_VOICE_ID`), acted expressively with v3 audio tags; sound effects stay. Earlier rule, kept for reference: **no narrator for now.** Every line is spoken by a character of
   the recurring cast, each in the ElevenLabs voice the user names for it (`"speaker"` and `"voices"` in
   `script.json`). Later the user becomes the narrator with their own cloned voice (`ELEVENLABS_VOICE_ID`). The
   VoiceStudio narrator profile `71a4ba00` is retired.
@@ -70,12 +70,13 @@ bridge, classroom HEPA filters) and are not models for anything.
 | 22 | Don't Open It. The Man Inside Isn't Me. - Sci-Fi Short Film | a line from the film, quoted (new kind) | original fiction, a psychological sci-fi thriller (the user's own story; new kind) | a scene (airlock camera, the commander begging at the glass) | a callback to the first shot (the same recording plays again), then the user's question card | Lemo-Opuscar 80s Cel Anime + CRT ASCII Terminal screens + Liminal Found Footage feeds, one grade; ElevenLabs v3 cast voices, no narrator, no music | main, 9:24; Shorts later (2-3) | finished, not uploaded (user uploads) |
 | 23 | The Sun Never Sets ☀️ | the world's rule, Title Case + one emoji (the fable format) | original fiction, a fable: a mocked kid's trait saves the town (the SensBloxx format; first fable Short) | "In this town, ..." + one impossible rule | a warm callback that reverses the mockery (Bruno wears sunglasses in the bath) | fable 3D: Blender models + three.js in HyperFrames, the approved pilot's look; hero Niko; ElevenLabs Liam pitched to 190 Hz; earshot music and effects | Short only, 2:04 (fable format, crowding green 0) | finished, QC passed, user uploads |
 | 24 | Your Echo Is Alive 🏔️ | the world's rule, Title Case + one emoji (the fable format) | original fiction, a fable: the kid with the tiniest echo saves the school by whispering (SensBloxx format, built after the ep. 23 post-mortem) | "In this world, ..." + one impossible rule | an unfinished sentence ("That's how I learned that,") and a last frame equal to the first, so the Short loops into its own opening | fable 3D at dusk: Blender models + three.js in HyperFrames; hero Niko; ElevenLabs Charlie, no pauses, +50% speed, +6 semitones; a credited copyrighted song (user's choice) and effects | Short only, 55 s | finished, QC passed, user uploads |
+| 26 | How SpaceX Survived 3 Rocket Failures and Won a $1.6 Billion NASA Deal (story title: The $1.6 Billion Comeback) | the user's own: the outcome plus a hard number | true history: from Falcon 1's three failures (the B-nut, the wobble, the stage that hit itself) to the Starship tower catch; the user's script and director's bible | the Starship tower catch as a world first, then "twenty years earlier" | the nut returns: failures happen at the connections; "the answer is still being built"; funny still credit pages | the doc-film kit: 80s cel anime, halftone dossier, blueprint, 60s cut paper; Curiosaurus brand; the user's ElevenLabs clone; sampled-instrument score | long film, 15:54, 11 chapters | finished, QC passed, user uploads |
 
 ## 4. What the numbers taught us (the daily review, `references/review.md`)
 
 ### Rules from the numbers (followed by `/make-video` and the idea research; each with its evidence and date)
 
-None yet.
+- **2026-12-14: line 2 of a Short is a new surprise, never a definition, place name or backstory; the hook line is one sentence under about 12 words; the first 8 s of picture show the claim itself, not a map or label.** Evidence: ep 14, 15 and 17 each lose 30-45 points of viewers in the first fifth, right after the hook (ep 14 at 0:07 inside a 29-word question; ep 17 at 0:05 on a map label; ep 15 on a backstory line).
 
 ### Review notes
 

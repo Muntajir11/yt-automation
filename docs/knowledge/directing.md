@@ -231,3 +231,5 @@ Empty until the first long-form episode is reviewed.
 4. Once a month, one pass: merge duplicates, remove lessons the newer numbers contradict, and move a lesson into
    sections 1-8 when three episodes confirm it.
 5. Keep the whole file under about 400 lines; cut the weakest general rule before adding past that.
+
+- 2026-12-14: Shorts lose 30-45 points of viewers in the first ~8 s when line 2 explains (label, place, backstory) instead of adding a surprise (ep 14, 15, 17).

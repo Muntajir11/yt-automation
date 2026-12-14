@@ -1,0 +1,46 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "ep20-short-preview",
+      "runtimeExecutable": "node",
+      "runtimeArgs": [
+        "C:/Users/munta/.claude/skills/hyperframes/scripts/plugin-cli.mjs",
+        "preview",
+        "--foreground",
+        "--no-open",
+        "--port=3002",
+        "studio/episode-20/film/short/hf"
+      ],
+      "port": 3002
+    },
+    {
+      "name": "ep20-viewer",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "3003",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "studio/episode-20/film/short"
+      ],
+      "port": 3003
+    },
+    {
+      "name": "short1-viewer",
+      "runtimeExecutable": "python",
+      "runtimeArgs": [
+        "-m",
+        "http.server",
+        "3010",
+        "--bind",
+        "127.0.0.1",
+        "--directory",
+        "studio/fable-short-1"
+      ],
+      "port": 3010
+    }
+  ]
+}

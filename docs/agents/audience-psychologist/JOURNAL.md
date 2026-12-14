@@ -2,6 +2,25 @@
 
 One entry per run, newest first: what it did, what it decided and why, what it was unsure about, what it learned.
 
+### 2026-12-14 18:35 - episode 25 - packaging
+Did: 3 title + thumbnail pairs and the promise in `studio/episode-25/PACKAGING.md`, no Locked line. Read
+audience.md, channel.md (sections 1-4), packaging.md, IDEAS.md, the pilot's PROMPTS.md and dome art, yt-packaging and
+youtube-thumbnail SKILL.md (with ab-variants and the title-formula table), antislop-copywriting headings; NOTES.md is
+empty. Research: yt-dlp searches (Biosphere 2 oxygen, dead/abandoned colony, lichen on Mars, last colony, and each
+candidate title). No vidIQ tools in this session; agent-reach not needed.
+Decided and why: kinds "The X that Y", number first, a belief denied (ep 22-24 used the quote and the world's rule).
+Recommended B, "1 Light Is Still On in a Dead Colony", because the already-made cold open shows that light at frame 1
+and states it at 0:13 (packaging.md promise rule; audience.md 6). A ("The Colony That Ate Its Own Air") has the most
+unusual gap but the cold open says nothing about air before 0:15, so it is the Test & Compare challenger only if a
+typed air line goes into the first 5 s. C ("Something Is Still Breathing") is true (lichen respires) but suggests a
+creature: highest bait risk. "The Last Colony" alone is taken (1.77M-view full movie); "vanished" and "something was
+waiting" are crowded. Suffix "| Sci-Fi Story" labels the fiction. Thumbnail words never repeat the title
+(information split).
+Unsure about: whether the user accepts adding a line to the finished cold open; the lichen fact is not verified;
+the pilot art is Gemini-made with a sparkle watermark bottom right, which sits uneasily with "no AI images in
+packaging": the user should rule on it. Settled by FACTS.md and the user's pick.
+Learned: none (no numbers yet; section 4's Shorts rule applied in spirit: the first seconds show the claim).
+
 ### 2026-12-13 21:32 - episode 22 - hooks
 Did: wrote `studio/episode-22/HOOKS.md`: the first 30 s checked against pair A, 18 named re-hooks with timecodes
 (speech at 2.5 w/s, 8:12 of speech), the ending, 7 Shorts plus one held back, and VISUALS.md mismatches for the
