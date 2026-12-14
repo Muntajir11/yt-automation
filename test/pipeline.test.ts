@@ -141,7 +141,7 @@ describe("full local episode pipeline", () => {
   })
 
   test("qc lets a 9-minute story pass the length check when it targets 9 minutes", () => {
-    const bad = runQcChecks({
+    const input = {
       topic: {
         title: "t",
         subject: "s",
@@ -171,9 +171,13 @@ describe("full local episode pipeline", () => {
       videoBytes: 1000,
       shortBytes: 500,
       thumbBytes: 200,
-    })
+    } as Parameters<typeof runQcChecks>[0]
+    const bad = runQcChecks(input)
     const length = bad.checks.find((c) => c.name === "main_video_duration")!
     assert.equal(length.passed, true, length.detail)
+    // a user-written film longer than the generator's cap passes when its own target says so
+    const long = runQcChecks({ ...input, topic: { ...input.topic, targetDurationSec: 1000 }, video: { ...input.video, durationSec: 992 } })
+    assert.equal(long.checks.find((c) => c.name === "main_video_duration")!.passed, true)
   })
 
   test("validateSceneCode accepts clean SVG/React scene with primitives + lucide and rejects unsafe imports", () => {

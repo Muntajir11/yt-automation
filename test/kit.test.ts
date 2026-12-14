@@ -91,6 +91,9 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.equal(voice.manifest.mainWords.map((w) => w.text).join(" "), sections.map((s) => s.narration).join(" "))
       const voiceJson = JSON.parse(await readFile(join(voice.dir, "voice.json"), "utf8")) as { sections: { heading: string; startSec: number }[] }
       assert.equal(voiceJson.sections[1]!.heading, "Part 2")
+      const transcript = await readFile(join(voice.dir, "..", "TRANSCRIPT.txt"), "utf8")
+      assert.match(transcript, /\[\d+:\d\d\] Part 2\r\n\r\n/)
+      for (const sec of sections) assert.ok(transcript.includes(sec.narration))
 
       // Default narration: the engine's own voice stage, with its provider fallback order.
       const spoken: string[] = []

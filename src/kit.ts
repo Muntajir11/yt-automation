@@ -297,6 +297,22 @@ export async function buildPilotVoice(id: number, sectionNumbers: number[], log:
   }
 }
 
+/** The whole narration as plain text for reading: a "[m:ss] Heading" line where the chapter changes, then its lines. */
+export function transcriptText(title: string, lines: { heading: string; narration: string; startSec?: number }[]): string {
+  const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`
+  const out = [title, ""]
+  let last: string | undefined
+  for (const l of lines) {
+    if (l.heading !== last) {
+      if (last !== undefined) out.push("")
+      out.push(l.startSec === undefined ? l.heading : `[${ts(l.startSec)}] ${l.heading}`, "")
+      last = l.heading
+    }
+    out.push(l.narration)
+  }
+  return out.join("\r\n") + "\r\n"
+}
+
 /**
  * Makes the narration and writes studio/episode-N/audio/: narration + Short audio (-14 LUFS), captions, and
  * voice.json with every word's and every section's timing. Source: the engine's default voice, or the user's
@@ -322,6 +338,7 @@ export async function buildVoice(
     await writeFile(join(dir, "short.srt"), buildSrtFromWords(r.manifest.shortWords, 5), "utf8")
     const sections = doc.beats.map((b, i) => ({ heading: b.heading, narration: b.narration, ...r.manifest.beatTimings?.[i] }))
     await writeFile(join(dir, "voice.json"), JSON.stringify({ ...r.manifest, source: source.kind, sections }, null, 2), "utf8")
+    await writeFile(join(studioDir(id), "TRANSCRIPT.txt"), transcriptText(doc.title, sections), "utf8")
     return { dir, manifest: r.manifest, files }
   } finally {
     await rm(workDir, { recursive: true, force: true })

@@ -34,8 +34,9 @@ export function runQcChecks(input: {
 }): QcReport {
   const foundCliches = findSlopPhrases(`${input.script.fullNarration}\n${input.script.shortScript.narration}`)
 
-  // The video may run up to 30% over its target (closing card, pauses), never past 30% over the longest episode.
-  const maxMainDur = Math.min(Math.round(MAX_EPISODE_SEC * 1.3), Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3)))
+  // The video may run up to 30% over its own target (closing card, credits, pauses). No global cap here: a script the
+  // user wrote sets its own length (the generator still keeps its targets under MAX_EPISODE_SEC).
+  const maxMainDur = Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3))
 
   // A written reason (shorts.md Rule 5) lets a Short run up to YouTube's 3-minute Shorts limit.
   const maxShortDur = input.script.shortScript.lengthReason?.trim() ? 180 : 62
