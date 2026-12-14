@@ -56,6 +56,7 @@ long film is unchanged. Where this section and the rules below disagree, this se
   recordings with the user's OK to download, recorded in `licences.json`), never his tracks or audio. Mix with ffmpeg
   `adelay` cues, a limiter, not `loudnorm` (it flattens the big hit): about -14 LUFS, true peak under -1 dB; cut the
   hit's mids so the word on it stays clear. Check with `earshot timeline` (every cue within 40 ms).
+- **Update 2026-12-14 (episode 24)**: the voice recipe above is superseded by `fable/toolkit/voice.py` (pauses cut by spans, `rubberband` +6 semitones, 1.5x, no stretch). The script is about 55 s with an unfinished last sentence that loops into the opening, and a spoken question for the pinned comment (episode 23 stalled at 1.3K views with 0 shares at 2:05). Lighting is dusk (see `fable/README.md`). The avalanche-style effects use `fable/toolkit/volume.js`.
 - Rules 1 (crowding), 5a (line by line), 6-8 still apply; Rules 2-3 (topic promise, hook patterns) do not.
 
 ## What the first five Shorts taught us
