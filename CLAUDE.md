@@ -17,13 +17,13 @@ The weekly plan is `docs/long-form-pipeline.md`; `.claude/skills/make-video/SKIL
   channel's own numbers; the critics `idea-critic.md` and `film-critic.md`. The director and the psychologist write a journal per run in `docs/agents/<name>/JOURNAL.md`
   (what they decided and why) and follow the user's notes in `docs/agents/<name>/NOTES.md`; each has a home session in
   the sidebar's "Agents" section.
-- **Look**: one house Lemo-Opuscar style for at least 5 episodes (`/lemo-opuscar:lemo-opuscar`), Blender (headless
-  scripts) only for set pieces, HyperFrames for the edit. No AI image or video generators; the user's Nano Banana
-  pictures are references only.
-- **Voices: ElevenLabs** (Starter plan): for now there is **no narrator**; every line is a character's (`"speaker"`
-  on each section and on `shortScript`), each with the ElevenLabs voice the user names, mapped in `script.json`
-  `"voices"`. Later the user clones their own voice and becomes the narrator (`ELEVENLABS_VOICE_ID`). With the key
-  set, `kit voice N` uses ElevenLabs only. Never clone anyone else's voice (the user's own clone is allowed).
+- **Look**: the doc-film kit (`.claude/skills/make-video/doc-film/`): four Lemo-Opuscar 2D styles mixed per act (80s
+  cel anime, halftone dossier, blueprint, 60s cut paper), the Curiosaurus brand on title, chapter and end cards, funny
+  still credit pages; Ep. 26 is the quality bar. Blender only for set pieces. No AI image or video generators on
+  screen; the user's Nano Banana pictures are references (and thumbnail options) only.
+- **Voices: ElevenLabs** (Starter plan): the narrator is the user's own clone (`ELEVENLABS_VOICE_ID`), one line per
+  beat with a v3 `delivery` tag, voiced by `doc-film/tools/voice-lines.ts` and checked by machine listening
+  (`doc-film/tools/stt-check.py`) before any render. Never clone anyone else's voice.
 - **Daily ideas**: a cloud scheduled task researches at 06:00 IST into `G:\My Drive\YouTube Factory\ideas\`
   (Google Drive). **Daily numbers**: `npm run report` (YouTube Analytics, read-only).
 - **The user**: picks the idea, approves the script, the scenes and the pilot, watches the result, runs the upload.
