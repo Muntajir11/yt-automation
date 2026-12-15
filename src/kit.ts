@@ -36,7 +36,7 @@ import { uploadEpisodeFolder, type UploadProgress, type UploadRecord } from "./m
  *                      thumbnails?: [{ file, text }], alteredOrSyntheticDisclosure?, madeWith? (the description's
  *                      "How this video was made" line, when it differs from the pipeline's usual one) }
  *   finish.json        kit finish: where the upload folder is
- * output/episode-N-<slug>/  kit finish: everything YouTube needs + UPLOAD.md + qc.json (what `kit upload` sends)
+ * output/episode-N-<slug>/  kit finish: everything YouTube needs + UPLOAD.md + UPLOAD.txt (all text to paste) + qc.json (what `kit upload` sends)
  */
 
 const execFileAsync = promisify(execFile)
@@ -297,6 +297,19 @@ export async function buildPilotVoice(id: number, sectionNumbers: number[], log:
   }
 }
 
+/** Everything the user pastes into YouTube Studio, in one plain text file (they upload by hand). */
+export function uploadText(m: { titles: string[]; description: string; tags: string[]; hashtags: string[]; pinnedComment: string; thumbnails?: string[] }): string {
+  const block = (head: string, body: string) => [`===== ${head} =====`, body.trim() || "(none)", ""]
+  return [
+    ...block(m.titles.length > 1 ? "TITLES (the first is the main one; the others are for Test & Compare)" : "TITLE", m.titles.join("\n")),
+    ...block("DESCRIPTION (paste the whole block)", m.description),
+    ...block("TAGS (Show more > Tags: paste this line, then Enter)", m.tags.join(", ")),
+    ...block("HASHTAGS (already at the end of the description)", m.hashtags.join(" ")),
+    ...block("PINNED COMMENT (post it, then pin it)", m.pinnedComment),
+    ...(m.thumbnails?.length ? block("THUMBNAILS (in this folder)", m.thumbnails.join("\n")) : []),
+  ].join("\r\n")
+}
+
 /** The whole narration as plain text for reading: a "[m:ss] Heading" line where the chapter changes, then its lines. */
 export function transcriptText(title: string, lines: { heading: string; narration: string; startSec?: number }[]): string {
   const ts = (t: number) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`
@@ -480,8 +493,9 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
     writeFile(join(folder, "script.json"), JSON.stringify(doc, null, 2), "utf8"),
     writeFile(join(folder, "qc.json"), JSON.stringify(qc, null, 2), "utf8"),
     writeFile(join(folder, "UPLOAD.md"), renderUploadSheet(meta, { thumbnails: thumbs, shortDurationSec: shortSec, noShort: !hasShort, qcPassed: qc.passed }), "utf8"),
+    writeFile(join(folder, "UPLOAD.txt"), uploadText({ ...meta, thumbnails: thumbFiles }), "utf8"),
   ])
-  const files = ["UPLOAD.md", "video.mp4", ...(hasShort ? ["short.mp4"] : []), ...thumbFiles, ...coverFiles, "description.txt", "tags.txt", "youtube.json", "narration.srt", "script.json", "qc.json"]
+  const files = ["UPLOAD.md", "UPLOAD.txt", "video.mp4", ...(hasShort ? ["short.mp4"] : []), ...thumbFiles, ...coverFiles, "description.txt", "tags.txt", "youtube.json", "narration.srt", "script.json", "qc.json"]
   await writeFile(join(dir, "finish.json"), JSON.stringify({ folder, qcPassed: qc.passed, finishedAt: new Date().toISOString() }, null, 2), "utf8")
   return { folder, qc, files }
 }
@@ -547,9 +561,10 @@ async function finishShort(a: {
     writeFile(join(folder, "script.json"), JSON.stringify(a.doc, null, 2), "utf8"),
     writeFile(join(folder, "qc.json"), JSON.stringify(qc, null, 2), "utf8"),
     writeFile(join(folder, "UPLOAD.md"), sheet, "utf8"),
+    writeFile(join(folder, "UPLOAD.txt"), uploadText({ titles: [a.meta.short.title], description: a.meta.short.description, tags: a.meta.tags, hashtags: a.meta.short.hashtags, pinnedComment: a.meta.pinnedComment }), "utf8"),
   ])
   await writeFile(join(a.dir, "finish.json"), JSON.stringify({ folder, qcPassed: qc.passed, finishedAt: new Date().toISOString() }, null, 2), "utf8")
-  return { folder, qc, files: ["UPLOAD.md", "short.mp4", ...a.thumbFiles, ...a.coverFiles, "description.txt", "youtube.json", "script.json", "qc.json"] }
+  return { folder, qc, files: ["UPLOAD.md", "UPLOAD.txt", "short.mp4", ...a.thumbFiles, ...a.coverFiles, "description.txt", "youtube.json", "script.json", "qc.json"] }
 }
 
 /** Uploads the finished folder to YouTube as PRIVATE (the user runs this; Claude never does). Resumes if retried. */

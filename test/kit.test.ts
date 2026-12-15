@@ -178,6 +178,11 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.match(meta.description, /Chapters\n0:00 Part 1/)
       assert.match(meta.description, /Sources\n- Lighthouse - Wikipedia: https:\/\/en\.wikipedia\.org\/wiki\/Lighthouse/)
       assert.match(await readFile(join(r.folder, "UPLOAD.md"), "utf8"), /NEVER DARK/)
+      // one plain text file with everything to paste into YouTube Studio by hand
+      const paste = await readFile(join(r.folder, "UPLOAD.txt"), "utf8")
+      assert.match(paste, /===== TITLE[^\r]*=====\r\nThe Keeper Who Never Slept/)
+      assert.match(paste, /===== TAGS[^\r]*=====\r\nlighthouse, history\r\n/)
+      assert.ok(paste.includes(meta.description.trim()))
       assert.ok((await readFile(join(r.folder, "narration.srt"), "utf8")).includes("-->"))
 
       // The next episode is numbered after the finished one and is compared against it for originality.
@@ -263,6 +268,7 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.match(meta.short.description, /^The rule one keeper never broke\.\n\nSources\n- Lighthouse - Wikipedia/)
       assert.match(meta.short.description, /#lighthouse #history$/)
       assert.match(await readFile(join(r.folder, "UPLOAD.md"), "utf8"), /Upload `short\.mp4` \(25 s\)/)
+      assert.ok((await readFile(join(r.folder, "UPLOAD.txt"), "utf8")).includes(meta.short.description.trim()))
     } finally {
       for (const [k, v] of [["STUDIO_DIR", old.studio], ["OUTPUT_DIR", old.output]] as const) {
         if (v === undefined) delete process.env[k]
