@@ -9,6 +9,9 @@
 // Run from the repo root:
 //   node --env-file=.env --import tsx .claude/skills/make-video/doc-film/tools/voice-lines.ts 27          (full film)
 //   node --env-file=.env --import tsx .claude/skills/make-video/doc-film/tools/voice-lines.ts 27 --pilot  (beats with "pilot": true)
+//   node --env-file=.env --import tsx .claude/skills/make-video/doc-film/tools/voice-lines.ts studio/episode-27/shorts/short-1
+//     (a Short: its own script.json in that folder; audio/ and voice.js are written there; copy the film's cached
+//     take-*.mp3/.json into its audio/ first and reused lines cost nothing)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { execFileSync } from "node:child_process"
 import { join, resolve } from "node:path"
@@ -16,11 +19,12 @@ import { createHash } from "node:crypto"
 import { buildSrtFromWords, createElevenLabsProvider, normalizeForSpeech } from "../../../../../src/modules/voice/index.js"
 import { transcriptText } from "../../../../../src/kit.js"
 
-const n = Number(process.argv[2])
-if (!Number.isInteger(n)) throw new Error("usage: voice-lines.ts <episode number> [--pilot]")
+const arg = process.argv[2] ?? ""
+const SHORT = arg !== "" && !/^\d+$/.test(arg)   // a folder path: a Short with its own script.json
+if (!arg) throw new Error("usage: voice-lines.ts <episode number | short folder> [--pilot]")
 const PILOT = process.argv.includes("--pilot")
-const EP = resolve("studio", `episode-${n}`)
-const FILM = join(EP, "film", PILOT ? "pilot" : "full")
+const EP = SHORT ? resolve(arg) : resolve("studio", `episode-${arg}`)
+const FILM = SHORT ? EP : join(EP, "film", PILOT ? "pilot" : "full")
 const OUT = join(FILM, "audio")
 mkdirSync(OUT, { recursive: true })
 const script = JSON.parse(readFileSync(join(EP, "script.json"), "utf8"))
@@ -64,7 +68,7 @@ const voiceJson = JSON.stringify({ durationSec, lines: out }, null, 2)
 writeFileSync(join(OUT, "voice.json"), voiceJson)
 writeFileSync(join(FILM, "voice.js"), `export const VOICE = ${voiceJson};\n`)
 
-if (!PILOT) {
+if (!PILOT && !SHORT) {
   const mainWords = out.flatMap((l) => l.words)
   const beatTimings = out.map((l, i) => ({ id: lines[i].id ?? `b${i + 1}`, startSec: l.startSec, speechEndSec: l.endSec, endSec: i + 1 < out.length ? out[i + 1].startSec : durationSec }))
   const sections = lines.map((b, i) => ({ heading: b.heading, narration: b.narration, ...beatTimings[i] }))
@@ -73,4 +77,4 @@ if (!PILOT) {
   writeFileSync(join(EP, "audio", "narration.srt"), buildSrtFromWords(mainWords, 7))
   writeFileSync(join(EP, "TRANSCRIPT.txt"), transcriptText(script.title, sections))
 }
-console.log(`${PILOT ? "pilot" : "film"} voice: ${out.length} lines, ${durationSec} s -> ${FILM}`)
+console.log(`${SHORT ? "short" : PILOT ? "pilot" : "film"} voice: ${out.length} lines, ${durationSec} s -> ${FILM}`)

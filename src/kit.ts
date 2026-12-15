@@ -67,7 +67,15 @@ async function readJson<T>(path: string, what: string): Promise<T> {
 }
 
 function slugify(s: string): string {
-  return s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48) || "episode"
+  const full = s.toLowerCase().replace(/['\u2019]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "")
+  // whole words only, so a folder name never ends mid-word ("...on-ear"); fits the Library's 100-character name rule
+  const cut = full.length <= 80 ? full : full.slice(0, 80).replace(/-[^-]*$/, "")
+  return cut || "episode"
+}
+
+/** An upload folder's name says what is in it: episode-N-film-..., episode-N-film-and-short-... or episode-N-short-... */
+export function uploadFolderName(id: number, kind: "film" | "film-and-short" | "short", title: string): string {
+  return `episode-${id}-${kind}-${slugify(title)}`
 }
 
 /** The next free episode number across studio/ and output/. */
@@ -481,7 +489,7 @@ export async function finishEpisode(id: number): Promise<FinishResult> {
     pastSimilarity: mostSimilar(doc.fullNarration, history),
   })
 
-  const folder = join(outputRoot({}), `episode-${id}-${slugify(doc.title)}`)
+  const folder = join(outputRoot({}), uploadFolderName(id, hasShort ? "film-and-short" : "film", meta.titles[0] || doc.title))
   await mkdir(folder, { recursive: true })
   const thumbs = thumbFiles.map((file, i) => ({ file, text: draft.thumbnails?.find((t) => t.file === file)?.text ?? draft.thumbnails?.[i]?.text ?? "" }))
   await Promise.all([
@@ -531,7 +539,7 @@ async function finishShort(a: {
     { name: "non_empty_media", passed: a.shortBytes > 0, detail: `short=${a.shortBytes}B` },
   ]
   const qc: QcReport = { ...report, checks, passed: checks.every((c) => c.passed) }
-  const folder = join(outputRoot({}), `episode-${a.id}-${slugify(a.meta.short.title || a.doc.title)}`)
+  const folder = join(outputRoot({}), uploadFolderName(a.id, "short", a.meta.short.title || a.doc.title))
   await mkdir(folder, { recursive: true })
   const sheet = [
     "# Upload sheet: Short",
