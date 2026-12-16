@@ -2,6 +2,24 @@
 
 One entry per run, newest first: what it did, what it decided and why, what it was unsure about, what it learned.
 
+### 2026-12-15 16:28 - episode 27 - packaging
+Did: 3 title + thumbnail pairs, scores and the promise in `studio/episode-27/PACKAGING.md`, no Locked line. Read
+IDEAS.md, channel.md (sections 1-4), audience.md, packaging.md, yt-packaging and youtube-thumbnail SKILL.md (with
+ab-variants.md and thumbnail-ctr-guide.md), antislop-copywriting headings, ep 26 PACKAGING.md and its thumbnail;
+NOTES.md is empty. Research: yt-dlp searches (12 queries plus a duplicate check of each title) and a 320 px grid of
+9 rival thumbnails. No vidIQ tools in this session.
+Decided and why: kinds "they did a thing", "a belief denied", and a new "journey, search phrase first"; none matches
+ep 23, 24 or 26, and no plain How (channel.md section 2). Recommended A, "They Watched Avengers: Doomsday Before
+Filming It" + IT'S A CARTOON: a contradiction the viewer can say (audience.md 2), paid off in the cold open
+(audience.md 6), and Insider's 3.08M at 8:28 shows the same gap pulls. B (the short shoot, 15 MONTHS LATER) meets
+the live "why does Doomsday's VFX look like that" debate (920K) but pays off later; C ($400M BET) rests on a reported,
+not official, budget. Thumbnails are single scenes with a robot face, not a split: every rival uses real actors or
+studio stills, and ep 26 was a split.
+Unsure about: Doomsday's own previs is not sourced yet (fallback title written: "They Watch Every Avengers Movie
+Before Filming It"); the wrap month (September 2025) needs FACTS.md; whether thumbnails come from film frames or the
+user's Nano Banana options (the agent rule and CLAUDE.md differ). Settled by FACTS.md and the user's pick.
+Learned: none (no long-form numbers yet).
+
 ### 2026-12-14 18:35 - episode 25 - packaging
 Did: 3 title + thumbnail pairs and the promise in `studio/episode-25/PACKAGING.md`, no Locked line. Read
 audience.md, channel.md (sections 1-4), packaging.md, IDEAS.md, the pilot's PROMPTS.md and dome art, yt-packaging and
