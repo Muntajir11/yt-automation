@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="en"><head><meta charset="UTF-8" /><meta name="viewport" content="width=1920, height=1080" />
+<script src="https://cdn.jsdelivr.net/npm/gsap@3.15.0/dist/gsap.min.js"></script>
+<style>
+:root { --hl:#FFE14D; --red:#E5322D; --ekg:#39FF88; --paper:#F1ECE0; --ink:#15171b; --blue:#1e5fd8; }
+* { margin:0; padding:0; box-sizing:border-box; }
+html, body { width:1920px; height:1080px; overflow:hidden; background:#000; }
+#root { position:relative; width:1920px; height:1080px; overflow:hidden; font-family:Inter, sans-serif; }
+#stage, #world, .wrap, .lay { position:absolute; inset:0; }
+/* layer 0: environment plates (2340x1316, darkened in advance) */
+.plate { position:absolute; left:-210px; top:-118px; width:2340px; height:1316px; opacity:0; visibility:hidden; }
+/* layer 1: scenes */
+.sc { position:absolute; inset:0; opacity:0; visibility:hidden; }
+.stk { position:absolute; filter:drop-shadow(0 18px 22px rgba(0,0,0,.65)); transform-origin:50% 90%; }
+.prop { position:absolute; filter:drop-shadow(0 22px 26px rgba(0,0,0,.7)); }
+.art { position:absolute; background:var(--paper); padding:34px 40px 30px; box-shadow:0 30px 60px rgba(0,0,0,.6); }
+.art .mast { display:flex; justify-content:space-between; align-items:baseline; border-bottom:4px solid var(--ink); padding-bottom:10px; margin-bottom:16px; gap:24px; }
+.art .mast b { font:700 42px Oswald, sans-serif; letter-spacing:.02em; color:var(--ink); } .art .mast b em { color:var(--red); font-style:normal; }
+.art .mast span { font:700 24px 'JetBrains Mono', monospace; color:#6b2522; letter-spacing:.08em; }
+.art .hd { font:700 30px/1.15 Inter, sans-serif; color:#222; margin-bottom:18px; }
+.art .q { font:600 40px/1.25 Inter, sans-serif; color:#111; }
+.hl { background:linear-gradient(var(--hl), var(--hl)) no-repeat 0 88% / 0% 72%; }
+.plateN { position:absolute; padding:8px 20px 10px; background:var(--ink); color:#fff; font:700 40px/1 Oswald, sans-serif; letter-spacing:.02em; box-shadow:0 10px 20px rgba(0,0,0,.5); white-space:nowrap; }
+.plateN b { color:#6fb6ff; font-weight:700; }
+.badge { position:absolute; filter:drop-shadow(0 0 22px rgba(80,140,255,.75)) drop-shadow(0 16px 20px rgba(0,0,0,.6)); }
+.btag { position:absolute; padding:4px 14px; background:var(--blue); color:#fff; font:700 30px Oswald, sans-serif; letter-spacing:.06em; transform:rotate(-5deg); white-space:nowrap; }
+.tape { position:absolute; background:#efe6c8; padding:8px 18px; font:700 36px Oswald, sans-serif; color:#111; box-shadow:0 4px 8px rgba(0,0,0,.3); white-space:nowrap;
+  background-image:repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 3px, rgba(0,0,0,0) 3px 7px); }
+.stamp { position:absolute; border:12px solid var(--red); color:var(--red); padding:10px 34px 14px; font:700 96px/1 Oswald, sans-serif; letter-spacing:.03em;
+  background:rgba(20,6,6,.4); text-align:center; white-space:nowrap; }
+.monitor { position:absolute; background:#05070a; border:14px solid #22262d; border-radius:12px; box-shadow:0 30px 60px rgba(0,0,0,.7); padding:26px 30px;
+  font:700 34px/1.35 'JetBrains Mono', monospace; color:#ff4a3d; }
+.monitor small { display:block; color:#8fa0b3; font-size:22px; }
+.solved { position:absolute; padding:8px 24px; border:8px solid #2ecc71; color:#2ecc71; background:rgba(6,30,14,.7); font:700 54px/1 Oswald, sans-serif;
+  letter-spacing:.04em; transform:rotate(-8deg); white-space:nowrap; }
+.dot { position:absolute; width:11px; height:11px; margin:-5px; border-radius:50%; background:#fff; box-shadow:0 0 6px rgba(255,255,255,.9); }
+/* layer 2: foreground and captions */
+.bok { position:absolute; width:var(--d); height:var(--d); border-radius:50%; background:radial-gradient(circle, var(--c) 0%, rgba(0,0,0,0) 68%); }
+.cap { position:absolute; left:0; right:0; bottom:96px; text-align:center; font:700 112px/1 Oswald, sans-serif; text-transform:uppercase; color:#fff;
+  letter-spacing:.01em; text-shadow:0 7px 0 rgba(0,0,0,.85), 0 0 34px rgba(0,0,0,.75); opacity:0; visibility:hidden; z-index:5; }
+.cap b { color:var(--hl); font-weight:700; } .cap em { color:var(--red); font-style:normal; } .cap i { color:#5dff9b; font-style:normal; }
+.cap.mid { bottom:auto; top:420px; font-size:150px; } .cap.top { bottom:auto; top:150px; }
+#impact { position:absolute; inset:0; background:rgba(0,0,0,.84); opacity:0; visibility:hidden; }
+/* layer 3: DISNEY'S ACCOUNTANT live cam, grade, transitions */
+#hud { position:absolute; right:32px; top:28px; width:400px; height:96px; border-radius:48px; background:linear-gradient(135deg, rgba(10,24,16,.78), rgba(4,10,8,.66));
+  border:2px solid rgba(57,255,136,.65); box-shadow:0 10px 26px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.14); overflow:hidden; opacity:0; visibility:hidden; z-index:20; }
+#hud .avw { position:absolute; left:12px; top:14px; width:64px; height:64px; border-radius:50%; background:#dfe8ef; border:2px solid #fff; overflow:hidden; }
+.av { position:absolute; left:2px; top:2px; width:58px; height:58px; opacity:0; visibility:hidden; }
+#hud .t { position:absolute; left:88px; top:9px; font:700 18px Oswald, sans-serif; color:#ffe14d; letter-spacing:.06em; }
+#st { position:absolute; left:88px; top:32px; max-width:200px; font:700 15px 'JetBrains Mono', monospace; color:#eafff2; letter-spacing:.06em; white-space:nowrap; overflow:hidden; }
+#bpm { position:absolute; right:26px; top:30px; font:700 30px/1 'JetBrains Mono', monospace; color:#fff; }
+#bpm small { font-size:14px; color:var(--ekg); }
+#hudlab { position:absolute; right:32px; top:132px; max-width:640px; padding:6px 16px; background:rgba(4,10,8,.82); border:2px solid rgba(57,255,136,.55); border-radius:10px;
+  font:700 22px 'JetBrains Mono', monospace; color:#d8ffe8; letter-spacing:.04em; opacity:0; visibility:hidden; z-index:20; white-space:nowrap; }
+#ekgw { position:absolute; left:84px; right:14px; bottom:4px; height:30px; overflow:hidden; }
+#ekg, #ekgflat { position:absolute; left:0; top:0; width:2400px; height:30px; }
+#ekg path, #ekgflat path { fill:none; stroke:var(--ekg); stroke-width:2.4; }
+#ekgflat { opacity:0; visibility:hidden; } #ekgflat path { stroke:#ff4a3d; }
+#streak { position:absolute; inset:0; background:repeating-linear-gradient(0deg, rgba(255,255,255,.10) 0 3px, rgba(255,255,255,0) 3px 9px); opacity:0; visibility:hidden; }
+#flash { position:absolute; inset:0; background:#fff; opacity:0; visibility:hidden; }
+#rew { position:absolute; inset:0; background:repeating-linear-gradient(0deg, rgba(0,0,0,.42) 0 2px, rgba(255,255,255,.05) 2px 4px); opacity:0; visibility:hidden; }
+.trk { position:absolute; left:0; right:0; height:46px; background:linear-gradient(90deg, rgba(255,255,255,.0), rgba(255,255,255,.55), rgba(255,255,255,.0)); opacity:0; visibility:hidden; }
+#osd { position:absolute; left:80px; top:70px; font:700 52px 'JetBrains Mono', monospace; color:#fff; text-shadow:0 0 12px rgba(255,255,255,.6); opacity:0; visibility:hidden; }
+#vig { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 52%, rgba(0,0,0,.6) 100%); }
+#halo { position:absolute; inset:0; background:radial-gradient(ellipse at 50% 20%, rgba(255,190,120,.06), rgba(0,0,0,0) 60%); mix-blend-mode:screen; }
+#grain { position:absolute; left:-200px; top:-200px; width:2320px; height:1480px; opacity:.14; mix-blend-mode:overlay; }
+#key { position:absolute; inset:0; pointer-events:none; background:radial-gradient(ellipse 70% 60% at 50% 8%, rgba(255,214,160,.55), rgba(120,90,60,.12) 55%, rgba(0,0,0,.35) 100%); mix-blend-mode:soft-light; }
+#black { position:absolute; inset:0; background:#000; opacity:0; visibility:hidden; }
+%%CSS%%
+</style></head>
+<body>
+<div id="root" data-composition-id="main" data-start="0" data-duration="%%END%%" data-width="1920" data-height="1080" data-fps="%%FPS%%">
+<audio id="mix" class="clip" src="assets/mix.wav" data-start="0" data-duration="%%END%%" data-track-index="5" data-volume="1"></audio>
+<div id="stage" class="clip" data-start="0" data-duration="%%END%%" data-track-index="0" data-layout-allow-overflow data-layout-allow-overlap>
+<div id="world">
+ <div class="wrap" id="bgP"><div class="lay" id="bgL">
+%%PLATES%%
+ </div></div>
+ <div class="wrap" id="midP"><div class="lay" id="midL">
+%%SCENES%%
+ </div></div>
+ <div id="key"></div>
+ <div class="wrap" id="fgP"><div class="lay" id="fgL">%%BOKEH%%</div></div>
+</div>
+%%CAPS%%
+<div id="impact"></div>
+%%OVL%%
+<div id="hud"><div class="avw">%%AVATARS%%</div><div class="t">DISNEY&rsquo;S ACCOUNTANT</div><div id="st">STATUS: CALM</div><div id="bpm">72<small> BPM</small></div>
+ <div id="ekgw"><svg id="ekg" viewBox="0 0 2400 30"><path d="%%EKG%%" transform="translate(0,-6)"/></svg><svg id="ekgflat" viewBox="0 0 2400 30"><path d="M0 18 H2400"/></svg></div></div>
+<div id="hudlab"></div>
+<div id="streak"></div><div id="rew"></div><div class="trk" id="trk1" style="top:300px"></div><div class="trk" id="trk2" style="top:760px"></div>
+<div id="osd">&#9664;&#9664; REW</div>
+<div id="flash"></div><div id="halo"></div><div id="vig"></div>
+<svg id="grain"><filter id="gn"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="11"/></filter><rect width="100%" height="100%" filter="url(#gn)"/></svg>
+<div id="black"></div>
+</div>
+</div>
+<script>
+const END = %%END%%;
+const HUD = %%HUD%%;
+%%SHARED%%
+%%ACTJS%%
+hudStates(HUD);
+window.__timelines = window.__timelines || {};
+window.__timelines['main'] = tl;
+tl.seek(0);
+</script>
+</body></html>

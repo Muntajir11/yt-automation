@@ -16,8 +16,9 @@ need from them and stop.
 
 **The bar.** YouTube stops paying channels whose videos look templated or feel the same when watched in a row (its
 "inauthentic content" rule). So:
-- **The identity repeats:** the lane, the house format (the doc-film kit: four Lemo-Opuscar 2D styles in every
-  film, `doc-film/README.md`), the Curiosaurus brand on the title card, chapter cards and end card, the narrator's
+- **The identity repeats:** the lane, a house format (the doc-film kit: four Lemo-Opuscar 2D styles in every
+  film, `doc-film/README.md`; or, when the user picks it, the collage kit: real-photo cut-out comedy, `collage/README.md`,
+  Ep. 27), the Curiosaurus brand on the title card, chapter cards and end card, the narrator's
   voice (the user's clone), the funny credit pages, the marks in `docs/channel.md`.
 - **The story never repeats:** its angle, shape, opening, ending and set pieces are made for this one story, proven
   by data, with at least one true detail no other video on the subject uses.
@@ -156,7 +157,9 @@ locked concepts into 3 Nano Banana prompts (the episode's robot or avatar as the
 
 ## 7. The final cut
 
-Follow `doc-film/README.md` (steps 5-12): the film folder from `doc-film/kit/`, `SHOTS.md` (a style and a picture for
+A collage film (real people, films or companies, comedy energy; the user's choice) follows `collage/README.md`
+instead, including its "Lessons" and `collage/tools/audio_qc.py` before every render. A drawn documentary: follow
+`doc-film/README.md` (steps 5-12): the film folder from `doc-film/kit/`, `SHOTS.md` (a style and a picture for
 every line), one placeholder per act, acts built in parallel by subagents (one or two acts each, own files only,
 `BUILD-GUIDE.md` + `examples/ep26/acts/act01.js` first), chapter cards with the user's chapter titles, the title and
 end cards with the Curiosaurus brand, the credit pages (`kit/acts/credits.template.js`, the user's own funny credits),
@@ -214,8 +217,8 @@ swiped away) when it would settle a question.
 - One long film a week (8-10 minutes, longer when the user's own script needs it), 7 Shorts from it. Never print, ask for or commit secrets (`.env`).
 - Never commit `studio/`, `output/`, `images/`, `data/`, the top-level `references/`, `voice-samples/`.
 - Stop at the three gates (script, scenes, pilot) and never start what comes after a gate before the user says yes.
-- The doc-film format (four Lemo-Opuscar 2D styles, `doc-film/`) is the house format for long films; a change is
-  the user's call. Every episode keeps `studio/episode-N/TRANSCRIPT.txt` current.
+- The doc-film format (four Lemo-Opuscar 2D styles, `doc-film/`) is the house format for long films; the collage
+  format (`collage/`, real photos as puppets) is used when the user picks it, as for Ep. 27; a change is the user's call. Every episode keeps `studio/episode-N/TRANSCRIPT.txt` current.
 - Sections 1 and 2 of `docs/channel.md` are the user's: propose a change, never make it alone.
 - Never clone anyone else's voice (the user's own cloned voice is allowed). Never a realistic human face on screen (robots and avatars instead).
 - No AI image or video generators for the film. Only assets and music whose licence allows a monetised video,
@@ -223,3 +226,6 @@ swiped away) when it would settle a question.
   labels are fine).
 - Every number, name, date and quote in the script has a row in `FACTS.md` with its source. No row, no line.
 - The critics' FAIL items are fixed or shown to the user; never hidden. What a critic could not check is said.
+- Voice and sound (learned on Ep. 27): never send an ALL-CAPS word to ElevenLabs (it spells it out: put it lowercase in
+  `say`); no beeps, pings or heartbeat sounds; listen to every recording for speech before it goes in; every sound
+  ends at its act's cut. Chapters and captions follow the film's clock, with viewer-facing chapter names.
