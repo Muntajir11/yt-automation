@@ -28,7 +28,8 @@ const FILM = SHORT ? EP : join(EP, "film", PILOT ? "pilot" : "full")
 const OUT = join(FILM, "audio")
 mkdirSync(OUT, { recursive: true })
 const script = JSON.parse(readFileSync(join(EP, "script.json"), "utf8"))
-type Beat = { heading: string; narration: string; speaker?: string; delivery?: string; pauseAfter?: number; pilot?: boolean; id?: string }
+// "say": optional text sent to the voice instead of "narration" (a phonetic spelling); captions keep "narration"
+type Beat = { heading: string; narration: string; say?: string; speaker?: string; delivery?: string; pauseAfter?: number; pilot?: boolean; id?: string }
 const lines: Beat[] = PILOT ? script.beats.filter((b: Beat) => b.pilot) : script.beats
 const tts = createElevenLabsProvider()
 const ff = process.env.FFMPEG_BIN || "ffmpeg"
@@ -40,12 +41,13 @@ let cursor = 0.15 // a breath before the first line
 const parts: string[] = []
 for (const [i, b] of lines.entries()) {
   const voice = (b.speaker && script.voices?.[b.speaker]) || process.env.ELEVENLABS_VOICE_ID
-  const key = createHash("sha1").update(`${voice}|${b.delivery ?? ""}|${b.narration}`).digest("hex").slice(0, 12)
+  const spoken = b.say ?? b.narration
+  const key = createHash("sha1").update(`${voice}|${b.delivery ?? ""}|${spoken}`).digest("hex").slice(0, 12)
   const mp3 = join(OUT, `take-${key}.mp3`)
   const wj = mp3.replace(".mp3", ".json")
   if (!existsSync(mp3)) {
     if (!voice) throw new Error(`no voice for line ${i + 1}: set ELEVENLABS_VOICE_ID or script.json voices`)
-    const r = await tts.synthesize({ text: normalizeForSpeech(b.narration), voice, delivery: b.delivery })
+    const r = await tts.synthesize({ text: normalizeForSpeech(spoken), voice, delivery: b.delivery })
     writeFileSync(mp3, r.audio)
     writeFileSync(wj, JSON.stringify(r.words))
     console.log(`voiced line ${i + 1}: ${b.narration.length} chars`)
