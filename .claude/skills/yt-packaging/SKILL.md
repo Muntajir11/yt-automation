@@ -41,12 +41,15 @@ are the approved scope and retain them in the packaging document.
    analytics or present view counts as measured demand for a new video.
 3. Draft a manageable set of title options across useful approaches: direct
    benefit, a specific question, a demonstrated comparison or a timely update.
+   Put the most exciting words in the first 40-50 characters, prefer one strong
+   verb to a soft phrase and add a credibility marker the video backs.
    Each promise must fit the actual brief. Avoid unsupported exclusivity,
    “everything,” or earnings/results claims the video cannot substantiate.
 4. Develop thumbnail concepts that complement the strongest titles. Specify the
    focal subject, composition, short text overlay, contrast, assets needed and
    small-size readability. These are design directions, not generated images.
-   Identify which title each concept supports and why they form one message.
+   Identify which title each concept supports and why they form one message:
+   the thumbnail creates curiosity, the title gives it context, never the same words.
 5. Recommend a combination with a rationale and alternatives. Suggest a testable
    variant when useful, labeling it as a proposal rather than an experiment
    already run. Ask the user to select or revise the title and thumbnail direction.

@@ -83,7 +83,7 @@ describe("full local episode pipeline", () => {
   })
 
   test("qc rejects AI-slop clichés and padded 5-minute videos", () => {
-    const bad = runQcChecks({
+    const badInput: Parameters<typeof runQcChecks>[0] = {
       topic: {
         title: "t",
         subject: "s",
@@ -113,16 +113,35 @@ describe("full local episode pipeline", () => {
       videoBytes: 1000,
       shortBytes: 500,
       thumbBytes: 200,
-    })
+    }
+    const bad = runQcChecks(badInput)
     assert.equal(bad.passed, false)
     const failedNames = bad.checks.filter((c) => !c.passed).map((c) => c.name)
     assert.ok(failedNames.includes("main_video_duration"))
     assert.ok(failedNames.includes("no_template_cliches"))
     assert.ok(failedNames.includes("sources_attributed"))
+    // an imagined story (a fable Short) has no facts, so it needs no Sources section
+    const fable = runQcChecks({ ...badInput, fiction: true })
+    assert.ok(fable.checks.find((c) => c.name === "sources_attributed")!.passed)
+  })
+
+  test("qc skips the Short's checks for a long episode whose Shorts come later", () => {
+    const r = runQcChecks({
+      topic: { title: "t", subject: "s", angle: "a", structure: "case-study", visualStyle: "v", musicMood: "m", targetDurationSec: 570, shortAngle: "sa", whyUnique: "u", searchQueries: [] },
+      script: {
+        title: "t", structure: "case-study", visualStyle: "v", musicMood: "m", beats: [], fullNarration: "A plain line.", wordCount: 3, estimatedDurationSec: 560,
+        shortScript: { title: "s", narration: "n", visualCue: "v", estimatedDurationSec: 30 }, description: "x\n\nSources:\n- a",
+      },
+      video: { width: 1920, height: 1080, durationSec: 564, sceneCount: 0 },
+      videoBytes: 1000,
+      thumbBytes: 200,
+    })
+    assert.ok(!r.checks.some((c) => c.name === "short_duration"))
+    assert.equal(r.checks.find((c) => c.name === "non_empty_media")?.passed, true)
   })
 
   test("qc lets a 9-minute story pass the length check when it targets 9 minutes", () => {
-    const bad = runQcChecks({
+    const input = {
       topic: {
         title: "t",
         subject: "s",
@@ -152,9 +171,13 @@ describe("full local episode pipeline", () => {
       videoBytes: 1000,
       shortBytes: 500,
       thumbBytes: 200,
-    })
+    } as Parameters<typeof runQcChecks>[0]
+    const bad = runQcChecks(input)
     const length = bad.checks.find((c) => c.name === "main_video_duration")!
     assert.equal(length.passed, true, length.detail)
+    // a user-written film longer than the generator's cap passes when its own target says so
+    const long = runQcChecks({ ...input, topic: { ...input.topic, targetDurationSec: 1000 }, video: { ...input.video, durationSec: 992 } })
+    assert.equal(long.checks.find((c) => c.name === "main_video_duration")!.passed, true)
   })
 
   test("validateSceneCode accepts clean SVG/React scene with primitives + lucide and rejects unsafe imports", () => {

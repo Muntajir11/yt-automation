@@ -113,6 +113,8 @@ export interface ScriptBeat {
   visualCue: string
   /** Who speaks this section: a name from the script's `voices` map (a character). Absent = the narrator. */
   speaker?: string
+  /** How the line is acted ("breathless, pleading"): sent to ElevenLabs v3 as an audio tag, never spoken or captioned. */
+  delivery?: string
   /** Optional 1-3 word 3D model query for Sketchfab / Poly Pizza (e.g. "cargo ship", "suspension bridge", "satellite"). */
   model3dQuery?: string
   /** Optional real-world `[longitude, latitude]` coordinates for `<MapFlyover3D>`. */
@@ -611,6 +613,7 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
       const heading = typeof b.heading === "string" && b.heading.trim() ? b.heading.trim() : `Beat ${i + 1}`
       const act = typeof b.act === "string" && b.act.trim() ? b.act.trim() : undefined
       const speaker = typeof b.speaker === "string" && b.speaker.trim() ? b.speaker.trim() : undefined
+      const delivery = typeof b.delivery === "string" && b.delivery.trim() ? b.delivery.trim().replace(/[[\]]/g, "") : undefined
       const visual = parseBeatVisualFields(b)
 
       const words = countWords(narration)
@@ -621,6 +624,7 @@ export function parseScriptDoc(raw: unknown, topic: TopicSpec, research: Researc
         narration,
         visualCue,
         ...(speaker ? { speaker } : {}),
+        ...(delivery ? { delivery } : {}),
         ...visual,
         estimatedSec: Math.max(4, Math.round(words / WORDS_PER_SEC)),
       }

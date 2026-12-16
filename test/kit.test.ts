@@ -91,6 +91,9 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.equal(voice.manifest.mainWords.map((w) => w.text).join(" "), sections.map((s) => s.narration).join(" "))
       const voiceJson = JSON.parse(await readFile(join(voice.dir, "voice.json"), "utf8")) as { sections: { heading: string; startSec: number }[] }
       assert.equal(voiceJson.sections[1]!.heading, "Part 2")
+      const transcript = await readFile(join(voice.dir, "..", "TRANSCRIPT.txt"), "utf8")
+      assert.match(transcript, /\[\d+:\d\d\] Part 2\r\n\r\n/)
+      for (const sec of sections) assert.ok(transcript.includes(sec.narration))
 
       // Default narration: the engine's own voice stage, with its provider fallback order.
       const spoken: string[] = []
@@ -167,7 +170,7 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
 
       const r = await finishEpisode(ep.id)
       assert.equal(r.qc.passed, true, JSON.stringify(r.qc.checks.filter((c) => !c.passed)))
-      assert.match(r.folder, /episode-1-the-keeper-who-never-slept$/)
+      assert.match(r.folder, /episode-1-film-and-short-the-keeper-who-never-slept$/)
       const meta = JSON.parse(await readFile(join(r.folder, "youtube.json"), "utf8")) as YouTubeMeta
       assert.equal(meta.titles[0], "The Keeper Who Never Slept")
       assert.deepEqual(meta.tags, ["lighthouse", "history"])
@@ -175,6 +178,11 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.match(meta.description, /Chapters\n0:00 Part 1/)
       assert.match(meta.description, /Sources\n- Lighthouse - Wikipedia: https:\/\/en\.wikipedia\.org\/wiki\/Lighthouse/)
       assert.match(await readFile(join(r.folder, "UPLOAD.md"), "utf8"), /NEVER DARK/)
+      // one plain text file with everything to paste into YouTube Studio by hand
+      const paste = await readFile(join(r.folder, "UPLOAD.txt"), "utf8")
+      assert.match(paste, /===== TITLE[^\r]*=====\r\nThe Keeper Who Never Slept/)
+      assert.match(paste, /===== TAGS[^\r]*=====\r\nlighthouse, history\r\n/)
+      assert.ok(paste.includes(meta.description.trim()))
       assert.ok((await readFile(join(r.folder, "narration.srt"), "utf8")).includes("-->"))
 
       // The next episode is numbered after the finished one and is compared against it for originality.
@@ -222,6 +230,22 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /the Short is/)
       await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, shortScript: { ...script.shortScript, narration: sentence(55, 30), lengthReason: "the user asked for 15 s" } }))
       assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /the Short is/)
+      // A fable (fiction) needs no sources; a true story still needs two.
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, sources: [] }))
+      assert.match((await checkEpisode(ep.id)).problems.join("\n"), /source\(s\)/)
+      await writeFile(join(ep.dir, "script.json"), JSON.stringify({ ...script, sources: [], fiction: true }))
+      assert.doesNotMatch((await checkEpisode(ep.id)).problems.join("\n"), /source\(s\)/)
+      // With no narrator voice, the Short's own speaker covers its one section.
+      const env = { key: process.env.ELEVENLABS_API_KEY, voice: process.env.ELEVENLABS_VOICE_ID }
+      process.env.ELEVENLABS_API_KEY = "test"; delete process.env.ELEVENLABS_VOICE_ID
+      try {
+        const spoken = { ...script, voices: { Niko: "v1" }, shortScript: { ...script.shortScript, speaker: "Niko" } }
+        await writeFile(join(ep.dir, "script.json"), JSON.stringify(spoken))
+        assert.deepEqual((await checkEpisode(ep.id)).problems, [])
+      } finally {
+        if (env.key === undefined) delete process.env.ELEVENLABS_API_KEY; else process.env.ELEVENLABS_API_KEY = env.key
+        if (env.voice !== undefined) process.env.ELEVENLABS_VOICE_ID = env.voice
+      }
       await writeFile(join(ep.dir, "script.json"), JSON.stringify(script))
 
       // Only short.wav is needed.
@@ -239,11 +263,13 @@ describe("episode kit", { skip: !hasFfmpeg && "ffmpeg / ffprobe not installed" }
       assert.equal(r.qc.passed, true, JSON.stringify(r.qc.checks.filter((c) => !c.passed)))
       assert.ok(!r.qc.checks.some((c) => c.name === "main_video_duration"))
       assert.ok(existsSync(join(r.folder, "short.mp4")) && !existsSync(join(r.folder, "video.mp4")))
+      assert.match(r.folder, /episode-\d+-short-[a-z0-9-]+$/)
       const meta = JSON.parse(await readFile(join(r.folder, "youtube.json"), "utf8")) as YouTubeMeta
       assert.deepEqual(meta.short.hashtags, ["#lighthouse", "#history"])
       assert.match(meta.short.description, /^The rule one keeper never broke\.\n\nSources\n- Lighthouse - Wikipedia/)
       assert.match(meta.short.description, /#lighthouse #history$/)
       assert.match(await readFile(join(r.folder, "UPLOAD.md"), "utf8"), /Upload `short\.mp4` \(25 s\)/)
+      assert.ok((await readFile(join(r.folder, "UPLOAD.txt"), "utf8")).includes(meta.short.description.trim()))
     } finally {
       for (const [k, v] of [["STUDIO_DIR", old.studio], ["OUTPUT_DIR", old.output]] as const) {
         if (v === undefined) delete process.env[k]

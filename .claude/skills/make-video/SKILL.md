@@ -16,8 +16,10 @@ need from them and stop.
 
 **The bar.** YouTube stops paying channels whose videos look templated or feel the same when watched in a row (its
 "inauthentic content" rule). So:
-- **The identity repeats:** the lane, the house Opuscar style (kept at least 5 episodes), the recurring cast of
-  robots and avatars, the narrator's voice, the marks in `docs/channel.md`.
+- **The identity repeats:** the lane, a house format (the doc-film kit: four Lemo-Opuscar 2D styles in every
+  film, `doc-film/README.md`; or, when the user picks it, the collage kit: real-photo cut-out comedy, `collage/README.md`,
+  Ep. 27), the Curiosaurus brand on the title card, chapter cards and end card, the narrator's
+  voice (the user's clone), the funny credit pages, the marks in `docs/channel.md`.
 - **The story never repeats:** its angle, shape, opening, ending and set pieces are made for this one story, proven
   by data, with at least one true detail no other video on the subject uses.
 **Quality beats speed at every step.** The film looks like a studio spent weeks on it.
@@ -46,8 +48,8 @@ and cannot load skills as a tool: they read the named skills' `SKILL.md` files (
 | 1 Ideas | the idea bank in Drive (`G:\My Drive\YouTube Factory\ideas\`); `yt-research` + `yt-ideation` (method); free sources: yt-dlp YouTube search and outliers, YouTube and Google autocomplete, Google Trends, WebSearch, `agent-reach` (Reddit, X, subtitles); vidIQ only as an optional extra; **idea-critic** |
 | 2 Packaging + script | **audience-psychologist** with `yt-packaging` (title + thumbnail pairs), the title study in `references/packaging.md`, `youtube-thumbnail` (3 concepts); `write-script`, `youtube-scriptwriting`, `antislop-copywriting`; `npm run kit -- check N`; **idea-critic** |
 | 3 Hooks | **audience-psychologist** |
-| 4 Voice | ElevenLabs through `npm run kit -- voice N` (each character's voice in `script.json` `voices`; a narrator only once `ELEVENLABS_VOICE_ID` is set) |
-| 5-7 Scenes, pilot, film | **director**; `/lemo-opuscar:lemo-opuscar` (the house style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-*`, `motion-design`; `earshot`, `real-sound`, `openverse` (sound); `ffmpeg`; `npm run kit -- storyboard N`, `npm run kit -- film-check`; the claude-artifacts tools (the storyboard page); **film-critic** |
+| 4 Voice | ElevenLabs, the user's clone as narrator: `doc-film/tools/voice-lines.ts N` (one line per beat, v3 `delivery` tags, cached takes), then `doc-film/tools/stt-check.py N` (machine listening against the script) |
+| 5-7 Scenes, pilot, film | **the doc-film kit** (`doc-film/README.md`, `BUILD-GUIDE.md`, `examples/ep26/` = the quality bar); **director**; `/lemo-opuscar:lemo-opuscar` (the house style); Blender 5.2 headless + `blender/shot_template.py` (set pieces); `hyperframes`, `hyperframes-cli`, `hyperframes-registry` (the edit); `gsap-*`, `motion-design`; `earshot`, `real-sound`, `openverse` (sound); `ffmpeg`; `npm run kit -- storyboard N`, `npm run kit -- film-check`; the claude-artifacts tools (the storyboard page); **film-critic** |
 | 8 Shorts, thumbnails | **audience-psychologist** (picks and hooks); the film's own scenes re-rendered 9:16; `youtube-thumbnail` (the Nano Banana prompts the user runs, then Claude adds the words; the Short cover too) |
 | 9 Finish | `npm run kit -- finish N` |
 | 10 Review | `references/review.md`; `npm run report`; **audience-psychologist**; yt-dlp / vidIQ for rivals |
@@ -106,17 +108,17 @@ The **audience-psychologist** rewrites the first 30 seconds, every re-hook and t
 the 7 strongest moments for the Shorts. Apply what keeps the story intact (`HOOKS.md`: what changed and why); show
 the user anything that changes the story.
 
-## 4. Voices (ElevenLabs)
+## 4. Voices (ElevenLabs, the user's clone)
 
-`npm run kit -- voice N`: with `ELEVENLABS_API_KEY` set, ElevenLabs is the only engine (no other voice is mixed in;
-a failure stops the run). **Right now there is no narrator**: every section is a character's (`speaker`), each
-voiced with the ElevenLabs voice the user named for that character (`voices`: name -> voice id; look the id up
-from the name with the ElevenLabs API `GET /v1/voices`); `kit check` refuses a section or Short without one. Later
-the user clones their own voice and becomes the narrator: that voice id goes in `ELEVENLABS_VOICE_ID`, and
-sections without a `speaker` are then narrated (`ELEVENLABS_MODEL`: `eleven_multilingual_v2`, or
-`eleven_v3` for the most expressive read); characters use `script.json` `voices`. The kit masters to -14 LUFS and
-times every word into `audio/voice.json`. Listen-check with earshot (`describe` on two sections: same voice, no
-artefacts) and transcribe a section to confirm every word. The film is cut to these timings.
+The narrator is the user's own ElevenLabs clone (`ELEVENLABS_VOICE_ID`), voicing every line expressively; sound
+effects and music stay. Every beat is one spoken line with a `delivery` (one v3 tag) and a `pauseAfter`.
+1. **Fact-check first** (a subagent, every claim against the cited sources, `FACTS-*.md`), so lines are voiced once.
+2. `node --env-file=.env --import tsx .claude/skills/make-video/doc-film/tools/voice-lines.ts N` (`--pilot` for the
+   pilot's beats): voices only changed lines (cached by voice+delivery+text), masters to -14 LUFS, writes the film's
+   `voice.js`, the kit's `audio/voice.json` + `narration.srt` and `TRANSCRIPT.txt`.
+3. **Machine listening:** `doc-film/tools/stt-check.py N` (faster-whisper) prints every line that differs from the
+   script. Spell out what the voice misreads ("Falcon One", "December twenty-first"), re-voice only those lines,
+   and keep later lines on their timing by adjusting `pauseAfter`. The film is cut to these timings.
 
 ## The director supervises every render (steps 5-8)
 
@@ -155,12 +157,15 @@ locked concepts into 3 Nano Banana prompts (the episode's robot or avatar as the
 
 ## 7. The final cut
 
-The approved pilot is the standard. Chapter by chapter: one HyperFrames sub-composition per section, scenes in
-`film/main/`, Blender shots in `film/blender/` (estimate their render time, `references/qc.md` section 4; start them
-first, in the background). After each chapter: render, then the director's `supervise` loop until APPROVED;
-**film-critic** every third chapter (and every chapter with a set piece). Then `final/video.mp4`
-(16:9, 1920x1080), `kit film-check` and **film-critic** on the whole film until PASS. Confirm the narration is in
-the mix.
+A collage film (real people, films or companies, comedy energy; the user's choice) follows `collage/README.md`
+instead, including its "Lessons" and `collage/tools/audio_qc.py` before every render. A drawn documentary: follow
+`doc-film/README.md` (steps 5-12): the film folder from `doc-film/kit/`, `SHOTS.md` (a style and a picture for
+every line), one placeholder per act, acts built in parallel by subagents (one or two acts each, own files only,
+`BUILD-GUIDE.md` + `examples/ep26/acts/act01.js` first), chapter cards with the user's chapter titles, the title and
+end cards with the Curiosaurus brand, the credit pages (`kit/acts/credits.template.js`, the user's own funny credits),
+a contact sheet every 15 s before the long render, the sampled-instrument score (`examples/ep26/mix.py`), then
+render, mix, mux, `kit film-check`, a phone copy under 30 MB, and the director's and **film-critic**'s review.
+Confirm the narration is in the mix.
 
 ## 8. Shorts and thumbnails
 
@@ -170,15 +175,18 @@ the mix.
   `short-7.mp4`; `kit film-check --vertical`, **film-critic** (Short mode).
   For now `kit finish` and the uploader take one Short: copy `short-1.mp4` to `final/short.mp4`; the other six go
   up through YouTube Studio until the kit uploads all seven (a planned extension).
-- **3 thumbnails** from the user's images in `thumbs-src/` (asked for after the pilot): add the 0-4 words with Pillow,
+- **3 thumbnails from the film's own frames** (`doc-film/examples/ep26/thumbs.py`), plus Nano Banana prompts the
+  user can compare (`doc-film/examples/ep26/NANO-BANANA-PROMPTS.md`); real photos from the web never. With the
+  user's images in `thumbs-src/`: add the 0-4 words with Pillow,
   run the skill's synergy and mobile checks and the side-by-side with the top 10 rival thumbnails, then
   `final/thumbnail.jpg`, `-b`, `-c` (1280x720, under 2 MB) and `final/cover.jpg` for the Short. If an image is
   missing, remind the user; a frame rendered from the film is the fallback only if they say so.
 
 ## 9. Finish
 
-1. `youtube.json` (titles from `PACKAGING.md`, opening, summary, tags, hashtags, pinned comment, `madeWith` true for
-   this episode, thumbnails). The kit adds chapters (one per scene heading), sources and settings. Set
+1. `youtube.json` (titles from `PACKAGING.md`, opening, summary, tags, hashtags, pinned comment, `madeWith` with the
+   synthetic-voice line and any CC BY sample credits, thumbnails). The kit adds chapters (one per scene heading: the
+   user's chapter titles), sources and settings. Set `targetDurationSec` to the film's real length. Set
    `alteredOrSyntheticDisclosure` only when a scene could pass for real footage of a real place or event.
 2. `npm run kit -- finish N` (QC, then `output/episode-N-<slug>/`). Fix and rerun on a QC failure.
 3. Add the episode's row to the log in `docs/channel.md`; the script's 2-3 best lines to `docs/voice.md`.
@@ -206,13 +214,18 @@ failing video, writes `reports/daily/<date>-review.md`, and turns each backed le
 swiped away) when it would settle a question.
 
 ## Rules that always hold
-- One 8-10 minute film a week, 7 Shorts from it. Never print, ask for or commit secrets (`.env`).
+- One long film a week (8-10 minutes, longer when the user's own script needs it), 7 Shorts from it. Never print, ask for or commit secrets (`.env`).
 - Never commit `studio/`, `output/`, `images/`, `data/`, the top-level `references/`, `voice-samples/`.
 - Stop at the three gates (script, scenes, pilot) and never start what comes after a gate before the user says yes.
-- One house Opuscar style for at least 5 episodes; a change of style is the user's call.
+- The doc-film format (four Lemo-Opuscar 2D styles, `doc-film/`) is the house format for long films; the collage
+  format (`collage/`, real photos as puppets) is used when the user picks it, as for Ep. 27; a change is the user's call. Every episode keeps `studio/episode-N/TRANSCRIPT.txt` current.
 - Sections 1 and 2 of `docs/channel.md` are the user's: propose a change, never make it alone.
 - Never clone anyone else's voice (the user's own cloned voice is allowed). Never a realistic human face on screen (robots and avatars instead).
 - No AI image or video generators for the film. Only assets and music whose licence allows a monetised video,
-  recorded in `licences.json`. No background music, no burned-in subtitles (part labels are fine).
+  recorded in `licences.json`. A sampled-instrument score ducked ~9 dB under the voice (no melodic stock tracks); no burned-in subtitles (part
+  labels are fine).
 - Every number, name, date and quote in the script has a row in `FACTS.md` with its source. No row, no line.
 - The critics' FAIL items are fixed or shown to the user; never hidden. What a critic could not check is said.
+- Voice and sound (learned on Ep. 27): never send an ALL-CAPS word to ElevenLabs (it spells it out: put it lowercase in
+  `say`); no beeps, pings or heartbeat sounds; listen to every recording for speech before it goes in; every sound
+  ends at its act's cut. Chapters and captions follow the film's clock, with viewer-facing chapter names.

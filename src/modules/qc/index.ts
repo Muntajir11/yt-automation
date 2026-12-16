@@ -22,17 +22,21 @@ export function runQcChecks(input: {
   topic: TopicSpec
   script: ScriptDoc
   video: VideoManifest
-  short: ShortManifest
+  /** Absent for a long episode whose Shorts come later: the Short's checks are skipped. */
+  short?: ShortManifest
   videoBytes: number
-  shortBytes: number
+  shortBytes?: number
   thumbBytes: number
   /** Highest similarity to any earlier episode's narration (0..1). */
   pastSimilarity?: { score: number; title?: string }
+  /** An imagined story told as one (script.json "fiction"): it has no facts, so it needs no Sources section. */
+  fiction?: boolean
 }): QcReport {
   const foundCliches = findSlopPhrases(`${input.script.fullNarration}\n${input.script.shortScript.narration}`)
 
-  // The video may run up to 30% over its target (closing card, pauses), never past 30% over the longest episode.
-  const maxMainDur = Math.min(Math.round(MAX_EPISODE_SEC * 1.3), Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3)))
+  // The video may run up to 30% over its own target (closing card, credits, pauses). No global cap here: a script the
+  // user wrote sets its own length (the generator still keeps its targets under MAX_EPISODE_SEC).
+  const maxMainDur = Math.max(120, Math.round((input.topic.targetDurationSec || 150) * 1.3))
 
   // A written reason (shorts.md Rule 5) lets a Short run up to YouTube's 3-minute Shorts limit.
   const maxShortDur = input.script.shortScript.lengthReason?.trim() ? 180 : 62
@@ -43,15 +47,17 @@ export function runQcChecks(input: {
       passed: input.video.durationSec >= 60 && input.video.durationSec <= maxMainDur,
       detail: `${input.video.durationSec}s (allowed 60-${maxMainDur}s for target ${input.topic.targetDurationSec}s)`,
     },
-    {
-      name: "short_duration",
-      passed: input.short.durationSec >= 15 && input.short.durationSec <= maxShortDur,
-      detail: `${input.short.durationSec}s (allowed 15-${maxShortDur}s)`,
-    },
+    ...(input.short
+      ? [{
+          name: "short_duration",
+          passed: input.short.durationSec >= 15 && input.short.durationSec <= maxShortDur,
+          detail: `${input.short.durationSec}s (allowed 15-${maxShortDur}s)`,
+        }]
+      : []),
     {
       name: "non_empty_media",
-      passed: input.videoBytes > 0 && input.shortBytes > 0 && input.thumbBytes > 0,
-      detail: `video=${input.videoBytes}B short=${input.shortBytes}B thumb=${input.thumbBytes}B`,
+      passed: input.videoBytes > 0 && (!input.short || (input.shortBytes ?? 0) > 0) && input.thumbBytes > 0,
+      detail: `video=${input.videoBytes}B short=${input.short ? `${input.shortBytes ?? 0}B` : "none yet"} thumb=${input.thumbBytes}B`,
     },
     {
       name: "no_template_cliches",
@@ -60,8 +66,8 @@ export function runQcChecks(input: {
     },
     {
       name: "sources_attributed",
-      passed: input.script.description.includes("Sources:"),
-      detail: input.script.description.includes("Sources:") ? "sources included" : "missing Sources section",
+      passed: Boolean(input.fiction) || input.script.description.includes("Sources:"),
+      detail: input.script.description.includes("Sources:") ? "sources included" : input.fiction ? "fiction: no sources needed" : "missing Sources section",
     },
     {
       name: "original_vs_past_episodes",

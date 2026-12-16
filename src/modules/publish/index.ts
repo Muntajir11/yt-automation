@@ -240,11 +240,29 @@ export const publishModule: FactoryModule = {
 }
 
 /** The human-readable upload sheet saved next to the video: every field in the order YouTube Studio asks for it. */
-export function renderUploadSheet(meta: YouTubeMeta, opts: { thumbnails: { file: string; text: string }[]; shortDurationSec?: number; qcPassed: boolean }): string {
+export function renderUploadSheet(meta: YouTubeMeta, opts: { thumbnails: { file: string; text: string }[]; shortDurationSec?: number; noShort?: boolean; qcPassed: boolean }): string {
+  const short = opts.noShort
+    ? ["## Short", "", "No Short in this folder yet: the Shorts come later, each with this video as its Related video.", ""]
+    : [
+        "## Short",
+        "",
+        `Upload \`short.mp4\`${opts.shortDurationSec ? ` (${Math.round(opts.shortDurationSec)} s)` : ""}. Link it to the main video with the "Related video" field.`,
+        "",
+        "### Title",
+        meta.short.title,
+        "",
+        "### Description",
+        "```",
+        meta.short.description,
+        "```",
+        "",
+      ]
   return [
     "# Upload sheet",
     "",
-    "Upload `video.mp4` and `short.mp4` from this folder. Copy each field below into YouTube Studio.",
+    opts.noShort
+      ? "Upload `video.mp4` from this folder. Copy each field below into YouTube Studio."
+      : "Upload `video.mp4` and `short.mp4` from this folder. Copy each field below into YouTube Studio.",
     "",
     "## Video",
     "",
@@ -275,18 +293,7 @@ export function renderUploadSheet(meta: YouTubeMeta, opts: { thumbnails: { file:
     "### Pinned comment (post it yourself right after publishing, then pin it)",
     meta.pinnedComment,
     "",
-    "## Short",
-    "",
-    `Upload \`short.mp4\`${opts.shortDurationSec ? ` (${Math.round(opts.shortDurationSec)} s)` : ""}. Link it to the main video with the "Related video" field.`,
-    "",
-    "### Title",
-    meta.short.title,
-    "",
-    "### Description",
-    "```",
-    meta.short.description,
-    "```",
-    "",
+    ...short,
     "## Before you publish (keeps the channel safe)",
     "- Watch the whole video once. Fix or cut anything that is wrong, unclear or repetitive.",
     "- Add something of your own: change a title word, answer comments personally, add a line to the description.",

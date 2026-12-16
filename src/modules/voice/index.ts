@@ -18,6 +18,8 @@ export interface TtsRequest {
   text: string
   voice?: string
   speed?: number
+  /** Acting direction; only ElevenLabs v3 uses it (as a leading audio tag). */
+  delivery?: string
   signal?: AbortSignal
 }
 
@@ -417,11 +419,13 @@ export function createElevenLabsProvider(opts: { fetchImpl?: typeof fetch } = {}
       const voiceId = (req.voice && !/^[a-z]{2}_/.test(req.voice) ? req.voice : "") || (process.env.ELEVENLABS_VOICE_ID ?? "").trim()
       if (!key || !voiceId) throw new StageError("ELEVENLABS_API_KEY / ELEVENLABS_VOICE_ID not set", false)
       const model = (process.env.ELEVENLABS_MODEL ?? "").trim() || "eleven_multilingual_v2"
+      const v3 = model.startsWith("eleven_v3")
+      const tag = v3 && req.delivery?.trim() ? `[${req.delivery.trim()}] ` : ""
       const res = await fetchImpl(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}/with-timestamps?output_format=mp3_44100_128`, {
         method: "POST",
         headers: { "xi-api-key": key, "content-type": "application/json", accept: "application/json" },
-        // Eleven v3 accepts only 0 (creative), 0.5 (natural) or 1 (robust) for stability
-        body: JSON.stringify({ text: req.text, model_id: model, voice_settings: { stability: model.startsWith("eleven_v3") ? 0.5 : 0.4, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true } }),
+        // Eleven v3 accepts only 0 (creative), 0.5 (natural) or 1 (robust); creative won the user's listening test (2026-12-13)
+        body: JSON.stringify({ text: tag + req.text, model_id: model, voice_settings: { stability: v3 ? 0 : 0.4, similarity_boost: 0.75, style: 0.3, use_speaker_boost: true } }),
         signal: req.signal,
       })
       if (!res.ok) {
@@ -435,7 +439,10 @@ export function createElevenLabsProvider(opts: { fetchImpl?: typeof fetch } = {}
       if (!data.audio_base64) throw new StageError("ElevenLabs returned no audio", true)
       const audio = Buffer.from(data.audio_base64, "base64")
       const a = data.alignment
-      const words = a?.characters ? wordsFromCharAlignment(a.characters, a.character_start_times_seconds ?? [], a.character_end_times_seconds ?? []) : []
+      const aligned = a?.characters ? wordsFromCharAlignment(a.characters, a.character_start_times_seconds ?? [], a.character_end_times_seconds ?? []) : []
+      // the audio tag is not spoken: drop its words so captions and timings hold only the line
+      const tagEnd = tag && aligned[0]?.text.startsWith("[") ? aligned.findIndex((w) => w.text.includes("]")) : -1
+      const words = tagEnd >= 0 ? aligned.slice(tagEnd + 1) : aligned
       const durationSec = Number(((words.at(-1)?.endSec ?? audio.length / 16_000) + 0.05).toFixed(3))
       return { audio, contentType: "audio/mpeg", durationSec, words }
     },
@@ -908,7 +915,7 @@ export const voiceModule: FactoryModule = {
             const b = script.beats[i]!
             ctx.log(`synthesizing beat ${i + 1}/${script.beats.length} [${b.heading}]`)
             const res = await ctx.call<TtsProvider, TtsResult>("tts", (p) =>
-              p.synthesize({ text: normalizeForSpeech(b.narration), voice: (b.speaker && script.voices?.[b.speaker]) || voice, signal: ctx.signal }),
+              p.synthesize({ text: normalizeForSpeech(b.narration), voice: (b.speaker && script.voices?.[b.speaker]) || voice, delivery: b.delivery, signal: ctx.signal }),
             )
             beatResults.push(res)
           }
